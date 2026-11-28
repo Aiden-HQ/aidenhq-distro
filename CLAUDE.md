@@ -18,17 +18,20 @@ gitignored `CLAUDE.local.md`, never in this file.
 - `.github/workflows/`: `ci` (installer + site), `nightly` (decide, build, cut), `release` (tag run: verify, test,
   publish as pre-release), `graduate` (upgrade a test instance, promote to latest, mirror the release to the product repo). Their scripts are in
   `.github/release/`.
+- `library/`: the library index (`marketplace.json`, `advisories.json`, `CONTRIBUTING.md`, `AUDIT.md`: how third parties list a
+  module or recipe). `.github/workflows/library.yml` checks and audits every PR that touches it with the scripts in `.github/library/`
+  (they run from the base branch; the PR's index is data, never executed).
 - `site/`: the aidenhq.ai pages. Plain HTML with `<!--#include NAME-->` partials from `site/_partials/`; every page has
   a markdown twin (`index.md`) and a sitemap entry.
 - `web/`, `wrangler.jsonc`: the Cloudflare Worker serving the site and get.aidenhq.ai. `web/public/` is generated.
 
 ## Build and test
 
-Offline, no token or key needed. Node 24 runs the scripts; Bun 1.4.5 runs the tests (`sh .github/release/install-bun.sh` installs it, sha256-checked, and prints the bin directory to put on PATH).
+Offline, no token or key needed. Node 24 runs the scripts (the library check runs under Bun: it parses `module.yaml` with `Bun.YAML`); Bun 1.4.5 runs the tests (`sh .github/release/install-bun.sh` installs it, sha256-checked, and prints the bin directory to put on PATH).
 
 ```sh
 sh installer/test.sh && dash installer/test.sh   # installer release checks (CI also runs shellcheck on every .sh)
-bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs
+bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs ./.github/library/check.test.mjs
 sh web/build.sh && bun test ./web/worker.test.mjs   # site build + web/check-site.mjs (tags, links, twins, sitemap)
 ```
 
@@ -42,7 +45,7 @@ Run them before a PR that touches what they cover; CI (`.github/workflows/ci.yml
 - **Graduation is the gate.** Only `graduate.yml` (or a maintainer by hand) makes a release latest; never move latest
   to an older release.
 - **Site changes**: edit `site/`, run `sh web/build.sh`, keep each page's markdown twin and sitemap entry in step. Pages
-  deploy by hand (`sh web/build.sh && bunx wrangler@4.160.0 deploy`); releases need no site deploy.
+  deploy by hand (`RELEASE_READ_TOKEN=… sh web/build.sh && bunx wrangler@4.160.0 deploy`: the token makes `/library/` list the latest graduated release's modules; without it the build uses `web/library-fixture.json`, for CI and local builds only; refresh the fixture with `node web/library.mjs --fixture <product>/modules`); releases need no site deploy.
 - **Package managers**: Bun is the one (pinned 1.4.5, sha256-checked in `.github/release/install-bun.sh`; the product's
   hosts get theirs from its setup). The one exception is `.github/release/kinstall.sh`: a release tree with a `bun.lock`
   installs with `bun install --frozen-lockfile`, an older one (only `package-lock.json`, immutable) with `npm ci`, so

@@ -40,6 +40,14 @@ for (const page of pages) {
   const link = (rel) => [...head.matchAll(/<link\s[^>]*>/g)].map((m) => attrs(m[0])).find((a) => a.rel === rel)?.href;
   const url = ORIGIN + urlOf(page);
 
+  // A moved page: a meta refresh to its new home, canonical pointing there; it is not indexed, so it needs no sitemap entry.
+  const moved = /<meta http-equiv="refresh" content="0; ?url=([^"]+)"/.exec(head)?.[1];
+  if (moved) {
+    if (link("canonical") !== ORIGIN + moved || !resolve(moved)) fail(page, `a moved page needs a canonical ${ORIGIN}${moved} and a target on this site`);
+    if (!all.includes(urlOf(page) + "index.md")) fail(page, "no markdown twin");
+    continue;
+  }
+
   if (!/^<!doctype html>\s*<html lang="[a-z]{2}(-[A-Z]{2})?">/i.test(html)) fail(page, "starts with <!doctype html><html lang=…>");
   if (!/^<meta charset="utf-8">$/m.test(html.slice(0, 1024))) fail(page, '<meta charset="utf-8"> must be in the first 1024 bytes');
   const title = head.match(/<title>([^<]+)<\/title>/)?.[1];

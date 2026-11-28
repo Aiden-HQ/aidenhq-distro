@@ -1,0 +1,122 @@
+# The library index's listing check (library/CONTRIBUTING.md): a pull request to library/ is checked and audited here.
+#   check   (no secrets) the PR's library/marketplace.json is read as DATA through the API and never executed; the base
+#           branch's .github/library/check.mjs validates it (schema, unique names, each new or changed entry's sha is a
+#           commit of its URL, module.yaml matches the entry, the `verified` stamp) and fetches each tree read-only.
+#   audit   (the model key, no write permission) Codex reads each new or changed entry's tree at its sha with
+#           library/AUDIT.md from the base branch; the tree is text in the prompt, nothing of it is run. Its verdict is a
+#           pass or fail, never an approval by itself.
+#   report  (write permission, no secret, no untrusted data run) the `library-check` and `library-audit` checks on the PR's
+#           head commit and one comment.
+# It runs only on PRs to main that touch library/ (and when such a PR is retargeted to main). A label event other than
+# `verified` does nothing; the label name is part of the concurrency group, so it never replaces a head run; `verified` label changes, retargets and pushes share the head group, the rest (other labels, title edits) each get their own.
+# pull_request_target so the secret exists for a fork's PR; safe because nothing from the PR is executed or checked out:
+# the scripts, the brief and the workflow all come from the base branch.
+name: library
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+    branches: [main]
+    paths: ["library/**"]
+permissions: {}
+# One run at a time per PR, none cancelled: a cancelled run would leave its check pending.
+concurrency:
+  group: library-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && (github.event.label.name == 'verified' && 'head' || format('label-{0}', github.event.label.name))) || (github.event.action == 'edited' && (github.event.changes.base && 'head' || 'edit')) || 'head' }}
+  cancel-in-progress: false
+jobs:
+  check:
+    # A title or body edit does nothing; a base change (a retarget to main) and a `verified` label change run the check.
+    if: (github.event.action != 'edited' || github.event.changes.base) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'verified')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
+      issues: read
+      pull-requests: read
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+      entries: ${{ steps.check.outputs.entries }}
+      problems: ${{ steps.check.outputs.problems }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      # The base branch: the scripts and the brief are trusted; nothing of the PR is checked out.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      # The first library-check run on a head sha marks when it arrived: a `verified` label counts only after it.
+      - name: Mark the head commit
+        run: gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name=library-check -f head_sha="$HEAD_SHA" -f status=in_progress -f "output[title]=Checking the listing" -f "output[summary]=In progress." >/dev/null
+      # The PR's own edits are its index against the index where its branch left main (the merge base), so a listing
+      # that main changed since is not read as the PR's edit.
+      - name: Read the PR's index and advisories as data, and the merge base's index
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/head"
+          for f in marketplace advisories; do
+            gh api -H "Accept: application/vnd.github.raw" "repos/$HEAD_REPO/contents/library/$f.json?ref=$HEAD_SHA" > "$RUNNER_TEMP/head/$f.json" || echo "{}" > "$RUNNER_TEMP/head/$f.json"
+          done
+          mb=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" -q .merge_base_commit.sha)
+          [ -n "$mb" ] || { echo "::error::no merge base for $HEAD_SHA"; exit 1; }
+          gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/library/marketplace.json?ref=$mb" > "$RUNNER_TEMP/head/base.json" || echo '{"plugins":[]}' > "$RUNNER_TEMP/head/base.json"
+      - id: check
+        run: bun .github/library/check.mjs check --head "$RUNNER_TEMP/head/marketplace.json" --base "$RUNNER_TEMP/head/base.json" --advisories "$RUNNER_TEMP/head/advisories.json"
+
+  audit:
+    needs: check
+    if: needs.check.outputs.ok == 'true' && needs.check.outputs.entries != '[]'
+    runs-on: ubuntu-latest
+    # Up to 5 entries, each Codex run capped at 10 minutes.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.audit.outputs.verdict }}
+      report: ${{ steps.audit.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - name: Pinned Codex
+        run: sh .github/library/install-codex.sh
+      # The model key (GRADUATE_OPENROUTER_KEY, spend-capped) reaches this one step. Codex runs read-only, drops the key
+      # from every command it starts, and has no file of the tree: the tree is text in its prompt.
+      - id: audit
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
+          ENTRIES: ${{ needs.check.outputs.entries }}
+        run: bun .github/library/check.mjs audit --brief library/AUDIT.md
+
+  report:
+    needs: [check, audit]
+    if: always() && needs.check.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CHECK_OK: ${{ needs.check.outputs.ok }}
+          ENTRIES: ${{ needs.check.outputs.entries }}
+          PROBLEMS: ${{ needs.check.outputs.problems }}
+          AUDIT_VERDICT: ${{ needs.audit.outputs.verdict }}
+          AUDIT_REPORT: ${{ needs.audit.outputs.report }}
+        run: bun .github/library/check.mjs report
