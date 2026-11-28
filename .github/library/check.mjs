@@ -85,13 +85,13 @@ export function advisoryProblems(json) {
     const at = `advisories[${i}]`;
     if (!isMap(a)) return out.push(`${at}: must be an object`);
     const ok = {
-      id: /^[A-Z][A-Z0-9]{1,15}-\d{4}-\d{1,6}$/.test(a.id),
-      module: /^[a-z][a-z0-9-]{0,63}$/.test(a.module),
-      affected: Array.isArray(a.affected) && a.affected.every((s) => SHA.test(s)),
+      id: typeof a.id === "string" && /^[A-Z][A-Z0-9]{1,15}-\d{4}-\d{1,6}$/.test(a.id),
+      module: typeof a.module === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(a.module),
+      affected: Array.isArray(a.affected) && a.affected.every((s) => typeof s === "string" && SHA.test(s)),
       severity: ["low", "medium", "high", "critical"].includes(a.severity),
       summary: typeof a.summary === "string" && a.summary.length >= 1 && a.summary.length <= 2000,
-      fixed: a.fixed == null || SHA.test(a.fixed),
-      url: a.url == null || /^https:\/\/[A-Za-z0-9.~:/?#@!$&+,;=%_-]{1,500}$/.test(a.url),
+      fixed: a.fixed === undefined || (typeof a.fixed === "string" && SHA.test(a.fixed)),
+      url: a.url === undefined || (typeof a.url === "string" && /^https:\/\/[A-Za-z0-9.~:/?#@!$&+,;=%_-]{1,500}$/.test(a.url)),
     };
     for (const [k, v] of Object.entries(ok)) if (!v) out.push(`${at}: ${k} is invalid`);
     for (const k of Object.keys(a)) if (!(k in ok)) out.push(`${at}: unknown field ${plain(k, 40)}`);
@@ -160,9 +160,13 @@ export function fetchTree({ url, path, sha }, { dest, local = false } = {}) {
   const out = dest ?? join(work, "tree");
   mkdirSync(out, { recursive: true });
   const tar = join(work, "tree.tar");
-  writeFileSync(tar, git("archive", "--format=tar", sha, "--", path || "."));
+  // The folder as its own tree (the subtree archive the installer takes), then every listed file must be there: a
+  // .gitattributes export-ignore cannot hide a file from the audit.
+  writeFileSync(tar, git("archive", "--format=tar", path ? `${sha}:${path}` : sha));
   execFileSync("tar", ["-xf", tar, "-C", out], { stdio: "ignore" });
-  return path ? join(out, ...path.split("/")) : out;
+  const have = walk(out).length;
+  if (have !== listing.length) throw new Error(`the archive holds ${have} files of the commit's ${listing.length} (export attributes?): not auditable`);
+  return out;
 }
 
 function walk(dir, base = dir) {
@@ -193,7 +197,7 @@ export function codexRun(prompt) {
   const work = mkdtempSync(join(tmpdir(), "library-codex-"));
   const answer = join(work, "answer.md");
   const r = spawnSync("codex", ["exec", "--skip-git-repo-check", "-s", "read-only", "-C", work, "-m", MODEL, "-c", "model_reasoning_effort=medium", ...OR, "-o", answer, "-"], {
-    input: prompt, timeout: 20 * 60_000, maxBuffer: 64 << 20,
+    input: prompt, timeout: 10 * 60_000, maxBuffer: 64 << 20,
     env: { PATH: process.env.PATH, HOME: work, CODEX_HOME: join(work, "home"), OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "" },
   });
   if (r.status !== 0) throw new Error(`codex exited ${r.status}: ${plain(String(r.stderr ?? "").slice(-300), 300)}`);
@@ -310,11 +314,11 @@ async function report() {
   const entries = JSON.parse(env.ENTRIES || "[]");
   const stale = (await pages(`/repos/${repo()}/commits/${sha}/check-runs?check_name=library-check`)).filter((r) => r.status !== "completed");
   for (const r of stale) await gh(`/repos/${repo()}/check-runs/${r.id}`, { method: "PATCH", body: { status: "completed", conclusion: checked ? "success" : "failure", output: { title: checked ? "Listing is valid" : "Listing needs changes", summary: env.PROBLEMS || "The entries match their modules." } } });
-  if (env.REUSE === "true") return;
   const audited = env.AUDIT_VERDICT || "";
   const auditOk = checked && (entries.length === 0 || audited === "pass");
   const auditTitle = !checked ? "Not run: fix the listing check first" : entries.length === 0 ? "Nothing to audit" : audited === "pass" ? "Audit passed" : audited === "error" ? "The audit could not run" : "Audit found problems";
   await done("library-audit", auditOk, auditTitle, env.AUDIT_REPORT || auditTitle);
+  if (env.TOUCHED !== "true") return;
   const body = [
     "<!-- library-audit -->",
     `**Library listing check:** ${checked ? "valid" : "needs changes"}`,

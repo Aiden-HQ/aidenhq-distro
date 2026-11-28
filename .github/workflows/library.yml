@@ -7,13 +7,15 @@
 #           pass or fail, never an approval by itself.
 #   report  (write permission, no secret, no untrusted data run) the `library-check` and `library-audit` checks on the PR's
 #           head commit and one comment.
+# It runs on every PR to main, so `library-check` and `library-audit` can be required checks: a PR that does not touch
+# library/ gets two green no-op checks and no comment. A label event other than `verified` does nothing.
 # pull_request_target so the secret exists for a fork's PR; safe because nothing from the PR is executed or checked out:
 # the scripts, the brief and the workflow all come from the base branch.
 name: library
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
-    paths: ["library/**"]
+    branches: [main]
 permissions: {}
 # One run at a time per PR, none cancelled: a cancelled run would leave its check pending.
 concurrency:
@@ -21,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
+    if: (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'verified'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -32,7 +35,7 @@ jobs:
       ok: ${{ steps.check.outputs.ok }}
       entries: ${{ steps.check.outputs.entries }}
       problems: ${{ steps.check.outputs.problems }}
-      reuse: ${{ steps.reuse.outputs.reuse }}
+      touched: ${{ steps.touched.outputs.touched }}
     env:
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -48,30 +51,31 @@ jobs:
       # The first library-check run on a head sha marks when it arrived: a `verified` label counts only after it.
       - name: Mark the head commit
         run: gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name=library-check -f head_sha="$HEAD_SHA" -f status=in_progress -f "output[title]=Checking the listing" -f "output[summary]=In progress." >/dev/null
-      - name: Read the PR's index and advisories as data
+      - id: touched
+        run: |
+          n=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[].filename' | grep -c '^library/' || true)
+          echo "touched=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      # The PR's own edits are its index against the index where its branch left main (the merge base), so a listing
+      # that main changed since is not read as the PR's edit.
+      - name: Read the PR's index and advisories as data, and the merge base's index
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/head"
           for f in marketplace advisories; do
             gh api -H "Accept: application/vnd.github.raw" "repos/$HEAD_REPO/contents/library/$f.json?ref=$HEAD_SHA" > "$RUNNER_TEMP/head/$f.json" || echo "{}" > "$RUNNER_TEMP/head/$f.json"
           done
+          mb=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" -q .merge_base_commit.sha)
+          [ -n "$mb" ] || { echo "::error::no merge base for $HEAD_SHA"; exit 1; }
+          gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/library/marketplace.json?ref=$mb" > "$RUNNER_TEMP/head/base.json" || echo '{"plugins":[]}' > "$RUNNER_TEMP/head/base.json"
       - id: check
-        run: bun .github/library/check.mjs check --head "$RUNNER_TEMP/head/marketplace.json" --base library/marketplace.json --advisories "$RUNNER_TEMP/head/advisories.json"
-      # A label change on a PR whose audit already passed reuses that audit: the entries are the same sha.
-      - id: reuse
-        env:
-          ACTION: ${{ github.event.action }}
-        run: |
-          reuse=false
-          if [ "$ACTION" = labeled ] || [ "$ACTION" = unlabeled ]; then
-            ok=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=library-audit" -q '[.check_runs[] | select(.conclusion == "success")] | length')
-            [ "$ok" -gt 0 ] && reuse=true
-          fi
-          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+        run: bun .github/library/check.mjs check --head "$RUNNER_TEMP/head/marketplace.json" --base "$RUNNER_TEMP/head/base.json" --advisories "$RUNNER_TEMP/head/advisories.json"
 
   audit:
     needs: check
-    if: needs.check.outputs.ok == 'true' && needs.check.outputs.entries != '[]' && needs.check.outputs.reuse != 'true'
+    if: needs.check.outputs.ok == 'true' && needs.check.outputs.entries != '[]'
     runs-on: ubuntu-latest
+    # Up to 5 entries, each Codex run capped at 10 minutes.
     timeout-minutes: 60
     permissions:
       contents: read
@@ -96,7 +100,7 @@ jobs:
 
   report:
     needs: [check, audit]
-    if: always()
+    if: always() && needs.check.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -116,7 +120,7 @@ jobs:
           CHECK_OK: ${{ needs.check.outputs.ok }}
           ENTRIES: ${{ needs.check.outputs.entries }}
           PROBLEMS: ${{ needs.check.outputs.problems }}
-          REUSE: ${{ needs.check.outputs.reuse }}
+          TOUCHED: ${{ needs.check.outputs.touched }}
           AUDIT_VERDICT: ${{ needs.audit.outputs.verdict }}
           AUDIT_REPORT: ${{ needs.audit.outputs.report }}
         run: bun .github/library/check.mjs report

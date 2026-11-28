@@ -59,7 +59,7 @@ test("verified needs the label from a member after the last push", async () => {
 
 test("fetchTree reads a commit's folder and refuses symlinks; the audit reads the last verdict line", async () => {
   const repo = mkdtempSync(join(tmpdir(), "lib-repo-"));
-  const g = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: repo, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  const g = (...a) => execFileSync("git", ["-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: repo, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
   g("init", "-q");
   mkdirSync(join(repo, "mod"));
   writeFileSync(join(repo, "mod", "module.yaml"), MODULE);
