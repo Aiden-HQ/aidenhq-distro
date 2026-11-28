@@ -73,7 +73,7 @@
 <!--#include header-->
 <main id="main" class="cloud">
 <style>
-.cloud .steps { max-width: 820px; margin-inline: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; counter-reset: s; }
+.cloud .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); align-items: start; gap: 14px; counter-reset: s; }
 .cloud .step { counter-increment: s; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: 18px clamp(14px, 2vw, 22px); }
 .cloud .step > h2 { font-size: 18px; margin-bottom: 8px; }
 .cloud .step > h2::before { content: counter(s) ". "; color: var(--text-3); }
@@ -111,7 +111,7 @@
 </section>
 
 <section class="section-sm">
-  <div class="wrap steps">
+  <div class="wrap"><div class="steps">
     <div class="step">
       <h2>What you need</h2>
       <ul class="ticks" style="--c: var(--teal)">
@@ -240,7 +240,7 @@
         <li>Lost the link before creating your account? As the service user, in <code class="i">~/aidenhq</code>, run <code class="i">sudo OWNER_EMAIL=&lt;your email&gt; ops/setup.sh --unattended --link</code> for a fresh one.</li>
       </ul>
     </div>
-  </div>
+  </div></div>
 </section>
 
 <script>
