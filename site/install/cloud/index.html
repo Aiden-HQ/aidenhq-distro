@@ -131,6 +131,10 @@
         <input id="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" spellcheck="false">
         <p class="hint" id="email-hint" role="status"></p>
       </div>
+      <div class="field">
+        <label for="name">Your name (optional)</label>
+        <input id="name" type="text" autocomplete="name" placeholder="Jane Doe" spellcheck="false">
+      </div>
     </div>
 
     <div class="step" id="script-step">
@@ -252,8 +256,9 @@
   var templateP = fetch('/install/cloud/aidenhq-cloud.sh').then(function (r) { if (!r.ok) throw new Error('script'); return r.text(); });
 
   var EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
-  var emailEl = $('email'), emailHint = $('email-hint');
+  var emailEl = $('email'), emailHint = $('email-hint'), nameEl = $('name');
   emailEl.value = store.get('ahq-owner-email') || '';
+  nameEl.value = store.get('ahq-owner-name') || '';
 
   function show(box, text, el, copyBtn) { el.textContent = text; copyBtn.setAttribute('data-copy', text); box.hidden = false; }
   function render() {
@@ -263,10 +268,11 @@
     $('script-box').hidden = !ok; $('h-box').hidden = !ok;
     $('script-wait').hidden = ok; $('h-wait').hidden = ok;
     if (!ok) return;
-    store.set('ahq-owner-email', email);
+    var name = nameEl.value.replace(/\s+/g, ' ').trim();
+    store.set('ahq-owner-email', email); store.set('ahq-owner-name', name);
     Promise.all([hashP, templateP]).then(function (r) {
       if (emailEl.value.trim() !== email) return;
-      var script = r[1].replace('{{EMAIL}}', email).replace('{{HASH}}', r[0]);
+      var script = r[1].replace('{{EMAIL}}', function () { return email; }).replace('{{NAME}}', function () { return "'" + name.replace(/'/g, "'\\''") + "'"; }).replace('{{HASH}}', function () { return r[0]; });
       show($('script-box'), script, $('script-text'), $('script-copy'));
       var body = JSON.stringify({ name: 'aidenhq-setup', content: script });
       var call = "curl -sS -X POST https://developers.hostinger.com/api/vps/v1/post-install-scripts \\\n  -H \"Authorization: Bearer $HOSTINGER_TOKEN\" -H 'Content-Type: application/json' \\\n  -d '" + body.replace(/'/g, "'\\''") + "'";
@@ -274,6 +280,7 @@
     }).catch(function () { emailHint.textContent = 'The script could not load. Reload this page.'; });
   }
   emailEl.addEventListener('input', render);
+  nameEl.addEventListener('input', render);
 
   var ipEl = $('ip'), ipHint = $('ip-hint'), openEl = $('open'), copyEl = $('link-copy');
   var IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;

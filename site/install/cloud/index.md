@@ -2,19 +2,20 @@
 
 > Rent a server from Hetzner, DigitalOcean or Hostinger and have AidenHQ installed on first boot, without opening a terminal. Make your private setup link in the browser, paste one script, open the link.
 
-The interactive guide is at https://aidenhq.ai/install/cloud/ . It makes a private setup token in your browser (32 random bytes, base64url), fills the SHA-256 hex of that token and your email into the script below, and builds your link `https://<server ipv4>:8446/setup?token=<token>`. Nothing is sent to aidenhq.ai or the provider; the script carries only the hash.
+The interactive guide is at https://aidenhq.ai/install/cloud/ . It makes a private setup token in your browser (32 random bytes, base64url), fills the SHA-256 hex of that token, your email and your optional name into the script below, and builds your link `https://<server ipv4>:8446/setup?token=<token>`. Nothing is sent to aidenhq.ai or the provider; the script carries only the hash.
 
 You need: a cloud account, an email address, an authenticator app on your phone, and about 15 minutes.
 
-The script (the guide fills `{{EMAIL}}` and `{{HASH}}`):
+The script (the guide fills `{{EMAIL}}`, `{{NAME}}` (your optional name, shell-quoted, `''` when empty) and `{{HASH}}`):
 
 ```sh
 #!/bin/sh
 set -eu
 OWNER_EMAIL='{{EMAIL}}'
+OWNER_NAME={{NAME}}
 SETUP_TOKEN_HASH='{{HASH}}'
 curl -fsSL https://get.aidenhq.ai -o /root/aidenhq-install.sh
-AIDENHQ_OWNER_EMAIL="$OWNER_EMAIL" sh /root/aidenhq-install.sh --one-click --exposure public --setup-token-hash "$SETUP_TOKEN_HASH"
+AIDENHQ_OWNER_EMAIL="$OWNER_EMAIL" AIDENHQ_OWNER_NAME="$OWNER_NAME" sh /root/aidenhq-install.sh --one-click --exposure public --setup-token-hash "$SETUP_TOKEN_HASH"
 ```
 
 ## Hetzner
