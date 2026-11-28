@@ -6,13 +6,13 @@ The interactive guide is at https://aidenhq.ai/install/cloud/ . It makes a priva
 
 You need: a cloud account, an email address, an authenticator app on your phone, and about 15 minutes.
 
-The script (the guide fills `{{EMAIL}}`, `{{NAME}}` (your optional name, shell-quoted, `''` when empty) and `{{HASH}}`):
+The script (the guide fills `{{EMAIL}}`, `{{NAME}}` (your optional name, quote-escaped, empty when left blank) and `{{HASH}}`):
 
 ```sh
 #!/bin/sh
 set -eu
 OWNER_EMAIL='{{EMAIL}}'
-OWNER_NAME={{NAME}}
+OWNER_NAME='{{NAME}}'
 SETUP_TOKEN_HASH='{{HASH}}'
 curl -fsSL https://get.aidenhq.ai -o /root/aidenhq-install.sh
 AIDENHQ_OWNER_EMAIL="$OWNER_EMAIL" AIDENHQ_OWNER_NAME="$OWNER_NAME" sh /root/aidenhq-install.sh --one-click --exposure public --setup-token-hash "$SETUP_TOKEN_HASH"

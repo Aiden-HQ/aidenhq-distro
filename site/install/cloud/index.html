@@ -272,7 +272,7 @@
     store.set('ahq-owner-email', email); store.set('ahq-owner-name', name);
     Promise.all([hashP, templateP]).then(function (r) {
       if (emailEl.value.trim() !== email) return;
-      var script = r[1].replace('{{EMAIL}}', function () { return email; }).replace('{{NAME}}', function () { return "'" + name.replace(/'/g, "'\\''") + "'"; }).replace('{{HASH}}', function () { return r[0]; });
+      var script = r[1].replace('{{EMAIL}}', function () { return email; }).replace('{{NAME}}', function () { return name.replace(/'/g, "'\\''"); }).replace('{{HASH}}', function () { return r[0]; });
       show($('script-box'), script, $('script-text'), $('script-copy'));
       var body = JSON.stringify({ name: 'aidenhq-setup', content: script });
       var call = "curl -sS -X POST https://developers.hostinger.com/api/vps/v1/post-install-scripts \\\n  -H \"Authorization: Bearer $HOSTINGER_TOKEN\" -H 'Content-Type: application/json' \\\n  -d '" + body.replace(/'/g, "'\\''") + "'";
