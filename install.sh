@@ -223,6 +223,7 @@ parse_args() {
     [ "$EXPOSURE" = public ] || die "--one-click needs --exposure public"
     case "$TOKEN_HASH" in *[!0-9a-f]*|'') die "--one-click needs --setup-token-hash: the 64 lowercase hex characters of the token's SHA-256" ;; esac
     [ ${#TOKEN_HASH} = 64 ] || die "--setup-token-hash must be 64 lowercase hex characters (a SHA-256)"
+  elif [ -n "$TOKEN_HASH" ]; then die "--setup-token-hash only goes with --one-click"
   fi
   # No terminal to wait on: curl | sh in CI, cloud-init, or ssh without -t.
   if ! { [ -t 0 ] || (: </dev/tty) 2>/dev/null; }; then NONINT=1; fi
@@ -390,16 +391,20 @@ ensure_sudo() {
 }
 
 ensure_user() {
-  [ "$NEW_USER" = 1 ] || return 0
   step "Service user $SVC"
-  say "creating $SVC (AidenHQ never runs as root); it gets passwordless sudo and root's SSH keys, because setup turns off root SSH login"
-  run useradd -m -u 1000 -s /bin/bash "$SVC"
-  grp=sudo; getent group sudo >/dev/null 2>&1 || grp=wheel
-  run usermod -aG "$grp" "$SVC"
-  echo "$SVC ALL=(ALL) NOPASSWD:ALL" | root_write "/etc/sudoers.d/90-aidenhq-$SVC" 0440 || :
-  if [ -s /root/.ssh/authorized_keys ]; then
+  if [ "$NEW_USER" = 1 ]; then
+    say "creating $SVC (AidenHQ never runs as root); it gets passwordless sudo and root's SSH keys, because setup turns off root SSH login"
+    run useradd -m -u 1000 -s /bin/bash "$SVC"
+    grp=sudo; getent group sudo >/dev/null 2>&1 || grp=wheel
+    run usermod -aG "$grp" "$SVC"
+    echo "$SVC ALL=(ALL) NOPASSWD:ALL" | root_write "/etc/sudoers.d/90-aidenhq-$SVC" 0440 || :
+  else
+    say "using $SVC; root's SSH keys it lacks are added to it, because setup turns off root SSH login"
+  fi
+  # Root's keys the service user lacks are appended: the operator's key always reaches it before setup hardens SSH.
+  if [ "$(id -u)" = 0 ] && [ -s /root/.ssh/authorized_keys ]; then
     run install -d -m 700 -o "$SVC" -g "$SVC" "$SVC_HOME/.ssh"
-    run install -m 600 -o "$SVC" -g "$SVC" /root/.ssh/authorized_keys "$SVC_HOME/.ssh/authorized_keys"
+    run sh -c 'f=$1/.ssh/authorized_keys; touch "$f"; while IFS= read -r k; do [ -z "$k" ] || grep -qxF "$k" "$f" || echo "$k" >>"$f"; done </root/.ssh/authorized_keys; chown "$2:$2" "$f"; chmod 600 "$f"' _ "$SVC_HOME" "$SVC"
   fi
   [ "$DRY" = 1 ] || SVC_UID=$(id -u "$SVC")
   NEW_USER=0
@@ -766,7 +771,7 @@ finish() {
   [ -z "${SETUP_EXPOSURE:-}" ] || printf 'AIDENHQ_EXPOSURE=%s\n' "$SETUP_EXPOSURE"
   [ -z "${BOARD_URL:-}" ] || printf 'AIDENHQ_BOARD_URL=%s\n' "$BOARD_URL"
   [ -z "$SETUP_URL" ] || printf 'AIDENHQ_SETUP_URL=%s\n' "$SETUP_URL"
-  [ "${ONE_CLICK:-0}" = 0 ] || printf 'AIDENHQ_SETUP_PRESET=ok\n'
+  [ "${ONE_CLICK:-0}" = 0 ] || [ "$DRY" = 1 ] || printf 'AIDENHQ_SETUP_PRESET=ok\n'
   [ -z "$SSH_TUNNEL" ] || printf 'AIDENHQ_SSH_TUNNEL=%s\n' "$SSH_TUNNEL"
 }
 
@@ -1129,7 +1134,7 @@ main() {
   exec </dev/null   # with curl | sh, stdin is the script: nothing below may read it (prompts use /dev/tty)
   trap on_exit EXIT
   trap 'exit 130' INT TERM
-  if [ "$(uname -s)" = Darwin ]; then mac_main; return 0; fi
+  if [ "$(uname -s)" = Darwin ]; then [ "$ONE_CLICK" = 0 ] || die "--one-click is for cloud servers (Linux), not macOS"; mac_main; return 0; fi
   detect_platform
   resolve_user
   open_log
