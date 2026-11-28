@@ -60,6 +60,7 @@ jobs:
       packages: write
       issues: write
       actions: write
+      checks: read
     uses: ./.github/workflows/release.yml
     with:
       release: ${{ needs.decide.outputs.name }}
