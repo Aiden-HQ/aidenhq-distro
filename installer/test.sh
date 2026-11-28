@@ -356,6 +356,7 @@ expect "uninstall confirmed with AIDENHQ_CONFIRM_DELETE_VM=1 removes the agent a
 # aidenhq, and anything else is refused (naming the account) before the machine changes. id and getent are stubbed.
 svc() { # PASSWD-LINE-OF-UID-1000 [AIDENHQ_USER]: prints "<SVC> <NEW_USER> <refused?>"
   (
+    # shellcheck disable=SC1091
     . "$work/lib.sh"
     setup_ui; DIR='' REFUSALS=''; [ -z "${2:-}" ] || AIDENHQ_USER=$2
     line=$1
