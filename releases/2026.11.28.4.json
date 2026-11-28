@@ -1,0 +1,134 @@
+{
+  "changelog": {
+    "fixed": [
+      {
+        "text": "Message text and headings inside conversations no longer grow oversized on wide screens, including inside the Ask Aiden panel.",
+        "title": "Board chat"
+      },
+      {
+        "text": "Submitting the first-run setup and sign-in pages on public servers is no longer rejected in Chrome.",
+        "title": "Public sign-in"
+      },
+      {
+        "text": "Installing AidenHQ on a fresh Ubuntu 24.04 cloud server no longer stops during initial SSH setup.",
+        "title": "Cloud server setup"
+      },
+      {
+        "text": "Notifications no longer include made-up links to tasks and now reference tasks by their ID unless a real link is available.",
+        "title": "Agent notifications"
+      }
+    ],
+    "highlights": [
+      {
+        "body": "Browse modules and 15 starter recipes, from daily standup drafts and meeting prep to inbox zero and PR digests, with message previews and trust tiers. Every install clearly shows what access is requested before you confirm, with one-click setup and guided connections. Open Library under Team to explore what is ready to use.",
+        "title": "Module and recipe library"
+      },
+      {
+        "body": "Install the board on your phone to get push notifications for decisions, alerts, and replies from Aiden. Approve or reject requests with one tap right from a notification, while routine updates and digests arrive quietly with a badge count for items that need you. Turn it on in Settings under Notifications.",
+        "title": "Phone app with push approvals"
+      },
+      {
+        "body": "Link your WhatsApp account by QR code or phone number so Intake can triage incoming messages and bring in up to 30 days of recent history. Summon Aiden in any chat by typing cc Aiden, or talk to him in your dedicated Aiden group and reply yes or no to approvals. Connect it from the Library.",
+        "title": "Your own WhatsApp account"
+      }
+    ],
+    "improved": [
+      {
+        "text": "Opening a link to a specific approval or page now takes you straight back to it once you sign in.",
+        "title": "Direct links after sign-in"
+      },
+      {
+        "text": "The Modules page under Fleet now focuses solely on what you already have installed, while discovering new add-ons lives in the Library.",
+        "title": "Installed modules view"
+      },
+      {
+        "text": "Desktop browsers now turn on push alerts in Settings under Notifications, matching how the phone app delivers notifications.",
+        "title": "Unified desktop notifications"
+      }
+    ],
+    "new": [
+      {
+        "text": "Manage all your installed recipes and recurring schedules under Tasks, with their last results, run-now controls, pause toggles, and plain-English timing.",
+        "title": "Scheduled page"
+      },
+      {
+        "text": "Whenever you connect a new service, Aiden suggests up to three matching recipes with examples so you can turn them on right away.",
+        "title": "Recipe suggestions"
+      },
+      {
+        "text": "If you run AidenHQ behind Cloudflare, you can now give the board and sign-in page their own addresses to reach them from your phone.",
+        "title": "Cloudflare phone access"
+      }
+    ],
+    "summary": "This release makes it much easier to extend what your team can do and stay in touch with Aiden wherever you are. You can now browse a built-in Library with 15 ready-to-run recipes, install the board as a phone app with one-tap approvals, and connect your own WhatsApp account.",
+    "under_the_hood": "We added strict permission scoping for every recipe run, single-use verification tokens for push and WhatsApp approvals, and durable message handling so incoming WhatsApp messages are not lost on restart. We also expanded automated test coverage across notifications, installs, and board layout."
+  },
+  "images": {
+    "ai-reviewer-ai-reviewer": "ghcr.io/aiden-hq/ai-reviewer-ai-reviewer@sha256:af9790fb193e1d087afa9455283982a7218e75d11c8addb90ab7526eef59cd46",
+    "apps-mcp": "ghcr.io/aiden-hq/apps-mcp@sha256:4b411f8eae5d1b1b59b0de5d72de6366b3c1b1023b90a06f21522a29461ca680",
+    "aria-aria": "ghcr.io/aiden-hq/aria-aria@sha256:2e05c0adc5953558c5052f9bdc157d6dcc8cb780654084f9060ff94ef6672859",
+    "board": "ghcr.io/aiden-hq/board@sha256:d3454bb61e4f973c3fe8f9a0a9d041aad0b9207650364d7baada30f3f79771f8",
+    "channel-push-push": "ghcr.io/aiden-hq/channel-push-push@sha256:fdb32f84644e7f146bcf3801ca9c855d97e2b57b408b0878d5c71f205d5c2445",
+    "channel-telegram-telegram": "ghcr.io/aiden-hq/channel-telegram-telegram@sha256:639635c085fdfed555f55bffdfd3682ef8f80c8e74d077d6ce2faccc664b30a9",
+    "chat-lane-lane": "ghcr.io/aiden-hq/chat-lane-lane@sha256:077755df2f55f1888a17940931ac2a945067b09c0c6c764534209b7f1b7225b5",
+    "ci-runner": "ghcr.io/aiden-hq/ci-runner@sha256:6914ad6757096d6630db9b863d469f52955352f8ca3dd51344d6bf30ef3f3f7c",
+    "clickhouse-mcp": "ghcr.io/aiden-hq/clickhouse-mcp@sha256:aac04313b0184e3604c4dc017dd7491f33718582813b0bd8349df227633ad612",
+    "code-review-code-review": "ghcr.io/aiden-hq/code-review-code-review@sha256:6bf975f573e58c0855739f153a65daca04eaced9cc3ad61af424af98cb3c3a71",
+    "computer-agent-base": "ghcr.io/aiden-hq/computer-agent-base@sha256:ad38d41b7e02af4b126c072ed293a6f0954815f339094f177d9671cb34cc2c70",
+    "computer-browser": "ghcr.io/aiden-hq/computer-browser@sha256:83a6e540dc03a70320239669415569397d4a5920e3bb22a3d5b5fc25141d600e",
+    "computer-engineer": "ghcr.io/aiden-hq/computer-engineer@sha256:6da57336ba78cd6e84bacddb6c0f97a6b756910ea2cf4286b79a2aa845b3d062",
+    "computer-session": "ghcr.io/aiden-hq/computer-session@sha256:2f98c2134ea553a4baef888e5bc7962b4ab9ff9c3d4bc46a0e5dd4bbbe70d031",
+    "design-design": "ghcr.io/aiden-hq/design-design@sha256:8b53d1b05594b7339ffc57b094ceb2e17654d38d1f39e21a03631e5205372ee4",
+    "dispatch-dispatch": "ghcr.io/aiden-hq/dispatch-dispatch@sha256:77c1f855d3e65809f4a23eeae16c217bd08f29e136726ad2ab49f9b809cf6f16",
+    "fleet-steward-fleet-steward": "ghcr.io/aiden-hq/fleet-steward-fleet-steward@sha256:12b073df2010405595b24f6ee301aa1ab13ef004259bedb834ba06206f007e37",
+    "github-github": "ghcr.io/aiden-hq/github-github@sha256:3fe89f1e2b85a7c5c969eb10b816947aa1037040bd8cf727c9f2ea947e2ccf17",
+    "glean-mcp": "ghcr.io/aiden-hq/glean-mcp@sha256:b32a3350c81a368bf9ebeab19ccaafc9c758a6e3caa6d33afaa30813a8957351",
+    "google-workspace-mcp": "ghcr.io/aiden-hq/google-workspace-mcp@sha256:199c96b352a8cd4ba2b84abc235f37c052c147f02494357ec942eab3ef0ffdc2",
+    "grading-grading": "ghcr.io/aiden-hq/grading-grading@sha256:629bd8c2259c778eb7ba337b177ac6dc2a027feaf74a7376890a25ae7d3828cd",
+    "grafana-mcp": "ghcr.io/aiden-hq/grafana-mcp@sha256:c2bae050200df5f9632f2ea35f5c199bf2d43e5bfa6fb4aa1f37aeb8ad4e55aa",
+    "hubspot-mcp": "ghcr.io/aiden-hq/hubspot-mcp@sha256:53d88ce9e35fe9a48973a6637512e9184fc66a6641e1f2de3456b6f92825d13a",
+    "jira-mcp": "ghcr.io/aiden-hq/jira-mcp@sha256:a75059e59a736c4af7e789b2d3c86b18fea0e8bf340a7b321d76c8e62a531150",
+    "maintainer-watcher": "ghcr.io/aiden-hq/maintainer-watcher@sha256:b8dad6233538354d1d7804c9ac5d5c1227d06d028140cc0e151fdcf62964c3fa",
+    "meetings-ops-mcp": "ghcr.io/aiden-hq/meetings-ops-mcp@sha256:6b4026a838635c23ce9be0b21c669b95d9e36525d9044828fc7fc6dd4f8c314a",
+    "monitoring-alertmanager": "ghcr.io/aiden-hq/monitoring-alertmanager@sha256:788aa2452a1f71b104cf1b33b73bb993f8e980fea43cf4c3d62c0d451ae2217d",
+    "monitoring-cadvisor": "ghcr.io/aiden-hq/monitoring-cadvisor@sha256:c2b72234405b02876c83c571b43df57dfd569726b232ca2aae0bf811b6657782",
+    "monitoring-grafana": "ghcr.io/aiden-hq/monitoring-grafana@sha256:3f38281f577580c37b10e1c6ca1ed33032fa18f2ccce71d15fd501e63037c9d5",
+    "monitoring-mcp-grafana": "ghcr.io/aiden-hq/monitoring-mcp-grafana@sha256:1d755deebf57f2cd260a4e6538855e8cc4b71d26741ea43440aca9396204f69b",
+    "monitoring-node-exporter": "ghcr.io/aiden-hq/monitoring-node-exporter@sha256:c64813deb96799a16c747330ff24280733d12f30166ab76f4a22edfe24493f80",
+    "monitoring-prometheus": "ghcr.io/aiden-hq/monitoring-prometheus@sha256:b59cea5f74a3c81d45bb70fc20cbbfc2e6330a6c187d07f985e4400c0b862784",
+    "owner-channel-notify": "ghcr.io/aiden-hq/owner-channel-notify@sha256:1cad1996ad87a96c77ea39f681ad4ca3a8bde81f46694f8c5f8952597b607b2f",
+    "primer-db": "ghcr.io/aiden-hq/primer-db@sha256:30ad68c1e82755a547e4ee168d71fb01a883631990b6387b7126da737854678c",
+    "primer-mcp": "ghcr.io/aiden-hq/primer-mcp@sha256:c32a9c89fb474474ab21d71fcc437b94a673dbad8d091673d2e7417b5fc770d6",
+    "primer-server": "ghcr.io/aiden-hq/primer-server@sha256:774cf7dcac72eeac1198b1ed28cfb8674c6c60c841428c8a8e3778a1abe1ed8b",
+    "security-scanner": "ghcr.io/aiden-hq/security-scanner@sha256:56aaba835087c23523a5871499d70190fb54bdddcbc18f0692cb4c1c197497b7",
+    "server-manager-ssh": "ghcr.io/aiden-hq/server-manager-ssh@sha256:9e543cb95b11f0de6c9b580f4c35fb3f83a46ff9a09565078e01cdf7ff5215a2",
+    "sessions-sessions": "ghcr.io/aiden-hq/sessions-sessions@sha256:571849297352b0e8b84bef7f9204f102ef50861cbe1548659d5d0e19c10fd5c5",
+    "ship-ship": "ghcr.io/aiden-hq/ship-ship@sha256:1488e69ece165726cae332ed42f0236659cb5c3a733e3da54db0c68f0ead3552",
+    "slack-live": "ghcr.io/aiden-hq/slack-live@sha256:0b0223069ca8da8a9dc02da685aaf0ef4291d9cc848980025e7db09dc5b93288",
+    "slack-mcp": "ghcr.io/aiden-hq/slack-mcp@sha256:d0971227a0b8afc8d29df7cb1fefbb921c8c8a73a26bc66646429f5405b4c6e3",
+    "tasks-mcp": "ghcr.io/aiden-hq/tasks-mcp@sha256:99ac2e88ec1df1a4a32604eb4ed68274bc20a2e6a227e2d16da566bbe653d19d",
+    "telegram-live": "ghcr.io/aiden-hq/telegram-live@sha256:1966e42ac67080796a04ead13eab32e5723a32fee417fdaeda65d5d8d0a18c5f",
+    "voice-whisper": "ghcr.io/aiden-hq/voice-whisper@sha256:11e0af4a87f37c45ff9bf05c7cc86760337d82969ff999fbe10e5d4228b9ac79",
+    "warehouse-search": "ghcr.io/aiden-hq/warehouse-search@sha256:30e2bd98a4ce090840b6e8c101b2998c7c882ae7d45c8c22997b9ba1caea476a",
+    "whatsapp-live": "ghcr.io/aiden-hq/whatsapp-live@sha256:9597305ec6ef66dbfaec3122a7ffceece7234fda817d6c4f416a8338ac32bcd4"
+  },
+  "kernel": "6ffe5628a22aa9b3949c82ec1bb74845a20a3a0f",
+  "kernel_repo": "Aiden-HQ/AidenHQ",
+  "notes": [
+    "Module and recipe library",
+    "Phone app with push approvals",
+    "Your own WhatsApp account",
+    "New: Scheduled page. Manage all your installed recipes and recurring schedules under Tasks, with their last results, run-now controls, pause toggles, and plain-English timing.",
+    "New: Recipe suggestions. Whenever you connect a new service, Aiden suggests up to three matching recipes with examples so you can turn them on right away.",
+    "New: Cloudflare phone access. If you run AidenHQ behind Cloudflare, you can now give the board and sign-in page their own addresses to reach them from your phone.",
+    "Improved: Direct links after sign-in. Opening a link to a specific approval or page now takes you straight back to it once you sign in.",
+    "Improved: Installed modules view. The Modules page under Fleet now focuses solely on what you already have installed, while discovering new add-ons lives in the Library.",
+    "Improved: Unified desktop notifications. Desktop browsers now turn on push alerts in Settings under Notifications, matching how the phone app delivers notifications.",
+    "Fixed: Board chat. Message text and headings inside conversations no longer grow oversized on wide screens, including inside the Ask Aiden panel.",
+    "Fixed: Public sign-in. Submitting the first-run setup and sign-in pages on public servers is no longer rejected in Chrome.",
+    "Fixed: Cloud server setup. Installing AidenHQ on a fresh Ubuntu 24.04 cloud server no longer stops during initial SSH setup.",
+    "Fixed: Agent notifications. Notifications no longer include made-up links to tasks and now reference tasks by their ID unless a real link is available.",
+    "Under the hood: We added strict permission scoping for every recipe run, single-use verification tokens for push and WhatsApp approvals, and durable message handling so incoming WhatsApp messages are not lost on restart. We also expanded automated test coverage across notifications, installs, and bo"
+  ],
+  "release": "2026.11.28.4"
+}
