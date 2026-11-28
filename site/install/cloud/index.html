@@ -147,7 +147,8 @@
           <span class="copy-label">Copy</span>
         </button>
       </div>
-      <p class="fine">The script carries only a fingerprint of your private link, never the link itself. Providers store what you paste, so keep it that way.</p>
+      <p class="fine">The script carries your email, your name and a fingerprint of your private link, and your provider stores it. The link's secret is never in it.</p>
+      <p class="fine">Making a second server? <button class="btn alt" type="button" id="new-server" style="min-height:36px;margin-left:6px">New server</button> gives it its own link.</p>
     </div>
 
     <div class="step">
@@ -200,7 +201,9 @@
             <span id="h-wait">Enter your email above to get this call.</span>
           </li>
           <li>Find the ids: <code class="i">GET /api/vps/v1/templates</code> (the Ubuntu 24.04 entry) and <code class="i">GET /api/vps/v1/virtual-machines</code> (your server), with the header <code class="i">Authorization: Bearer $HOSTINGER_TOKEN</code> on <code class="i">https://developers.hostinger.com</code>.</li>
-          <li>Install: <code class="i">POST /api/vps/v1/virtual-machines/&lt;vm id&gt;/recreate</code> with the JSON body <code class="i">{"template_id": &lt;ubuntu id&gt;, "post_install_script_id": &lt;script id&gt;}</code>. This wipes the server, which is fine on a new one. A VPS still waiting for its first setup takes <code class="i">/setup</code> instead, which also needs <code class="i">data_center_id</code>.</li>
+          <li>Your public SSH key, so you can log in later (<code class="i">cat ~/.ssh/id_ed25519.pub</code> prints it):
+            <div class="field"><label for="ssh">Public SSH key</label><input id="ssh" type="text" autocomplete="off" placeholder="ssh-ed25519 AAAA..." spellcheck="false"><p class="hint" id="ssh-hint" role="status"></p></div></li>
+          <li>Install: <code class="i">POST /api/vps/v1/virtual-machines/&lt;vm id&gt;/recreate</code> with the JSON body <code class="i" id="h-body"></code>. This wipes the server, which is fine on a new one. A VPS still waiting for its first setup takes <code class="i">/setup</code> instead, with the same body plus <code class="i">data_center_id</code>.</li>
           <li>Note the server's IPv4 address from hPanel.</li>
         </ol>
         <p class="fine">Firewall active in hPanel? Allow TCP 22, 443 and 8446.</p>
@@ -219,11 +222,12 @@
         <a class="btn" id="open" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">Open setup</a>
         <button class="btn alt" type="button" id="link-copy" aria-disabled="true">Copy private setup link</button>
       </div>
+      <input id="link-field" type="text" readonly hidden aria-label="Private setup link" style="margin-top:10px">
       <ul class="ticks" style="--c: var(--teal); margin-top: 16px">
         <li>The install takes about 10 minutes after the server is created. If the page does not load, wait a minute and retry.</li>
         <li>A certificate warning means stop. A working install never shows one.</li>
         <li>The link works once and for 24 hours. Treat it like a password.</li>
-        <li>Use this same browser tab: reloading keeps your link, a new tab or window makes a different one.</li>
+        <li>Use this same browser tab: reloading keeps your link, a new tab or window makes a different one. A second server needs New server above.</li>
       </ul>
     </div>
 
@@ -232,8 +236,8 @@
       <ul class="ticks" style="--c: var(--amber)">
         <li>Check the provider's firewall allows TCP 22, 443 and 8446.</li>
         <li>Open the provider's console and read the server's log for errors.</li>
-        <li>Or read the install log over SSH: <code class="i">ssh root@&lt;ip&gt; tail -50 /var/log/aidenhq-install.log</code>. If root is refused the install finished: connect as <code class="i">aidenhq</code> and put <code class="i">sudo</code> in front of the tail.</li>
-        <li>Lost the link before creating your account? As <code class="i">aidenhq</code>, in <code class="i">~/aidenhq</code>, run <code class="i">sudo OWNER_EMAIL=&lt;your email&gt; ops/setup.sh --unattended --link</code> for a fresh one.</li>
+        <li>Read the install log over SSH: <code class="i">ssh root@&lt;ip&gt; tail -50 /var/log/aidenhq-install.log</code>. Once the install has finished, root SSH is switched off. Then connect as <code class="i">aidenhq</code>, or <code class="i">ubuntu</code> if your image already had that user (the log's "service user:" line names it), and put <code class="i">sudo</code> in front of the tail.</li>
+        <li>Lost the link before creating your account? As the service user, in <code class="i">~/aidenhq</code>, run <code class="i">sudo OWNER_EMAIL=&lt;your email&gt; ops/setup.sh --unattended --link</code> for a fresh one.</li>
       </ul>
     </div>
   </div>
@@ -250,12 +254,16 @@
   var b64url = function (bytes) { return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   var hex = function (buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); };
 
-  var token = store.get('ahq-setup-token');
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token || '')) { token = b64url(crypto.getRandomValues(new Uint8Array(32))); store.set('ahq-setup-token', token); }
-  var hashP = crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)).then(function (d) { var h = hex(d); store.set('ahq-setup-hash', h); return h; });
+  var token, hashP;
+  function useToken(t) {
+    token = t; store.set('ahq-setup-token', t);
+    hashP = crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(function (d) { var h = hex(d); store.set('ahq-setup-hash', h); return h; });
+  }
+  var saved = store.get('ahq-setup-token');
+  useToken(/^[A-Za-z0-9_-]{43}$/.test(saved || '') ? saved : b64url(crypto.getRandomValues(new Uint8Array(32))));
   var templateP = fetch('/install/cloud/aidenhq-cloud.sh').then(function (r) { if (!r.ok) throw new Error('script'); return r.text(); });
 
-  var EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+  var EMAIL = /^[A-Za-z0-9._+-]+@[A-Za-z0-9._+-]+\.[A-Za-z0-9._+-]+$/;
   var emailEl = $('email'), emailHint = $('email-hint'), nameEl = $('name');
   emailEl.value = store.get('ahq-owner-email') || '';
   nameEl.value = store.get('ahq-owner-name') || '';
@@ -264,7 +272,7 @@
   function render() {
     var email = emailEl.value.trim();
     var ok = EMAIL.test(email);
-    emailHint.textContent = email && !ok ? 'That does not look like an email address.' : '';
+    emailHint.textContent = email && !ok ? 'Use letters, digits and . _ + - only, like you@example.com.' : '';
     $('script-box').hidden = !ok; $('h-box').hidden = !ok;
     $('script-wait').hidden = ok; $('h-wait').hidden = ok;
     if (!ok) return;
@@ -279,6 +287,17 @@
       show($('h-box'), call, $('h-text'), $('h-copy'));
     }).catch(function () { emailHint.textContent = 'The script could not load. Reload this page.'; });
   }
+  $('new-server').addEventListener('click', function () {
+    useToken(b64url(crypto.getRandomValues(new Uint8Array(32))));
+    ipEl.value = ''; renderIp(); render();
+  });
+  var sshEl = $('ssh');
+  function renderKey() {
+    var k = sshEl.value.trim(), ok = /^(ssh|ecdsa|sk)-[A-Za-z0-9@.-]+ [A-Za-z0-9+\/=]+( .*)?$/.test(k);
+    $('ssh-hint').textContent = k && !ok ? 'Paste the whole public key, one line starting with ssh-.' : '';
+    $('h-body').textContent = '{"template_id": <ubuntu id>, "post_install_script_id": <script id>, "ssh_keys": [' + (ok ? JSON.stringify(k) : '"<your public key>"') + ']}';
+  }
+  sshEl.addEventListener('input', renderKey); renderKey();
   emailEl.addEventListener('input', render);
   nameEl.addEventListener('input', render);
 
@@ -296,10 +315,12 @@
   }
   ipEl.addEventListener('input', renderIp);
   openEl.addEventListener('click', function (e) { if (!link) e.preventDefault(); });
+  var fieldEl = $('link-field');
   copyEl.addEventListener('click', function () {
     if (!link) return;
-    var done = function () { copyEl.textContent = 'Copied'; setTimeout(function () { copyEl.textContent = 'Copy private setup link'; }, 1800); };
-    if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, done); else done();
+    var shown = function () { fieldEl.value = link; fieldEl.hidden = false; fieldEl.focus(); fieldEl.select(); };
+    var done = function () { fieldEl.hidden = true; copyEl.textContent = 'Copied'; setTimeout(function () { copyEl.textContent = 'Copy private setup link'; }, 1800); };
+    if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, shown); else shown();
   });
 
   var tabs = document.querySelectorAll('.tabs button');
