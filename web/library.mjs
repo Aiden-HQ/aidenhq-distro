@@ -67,11 +67,12 @@ const human = (s) => BRANDS[s] ?? s.charAt(0).toUpperCase() + s.slice(1).replace
 const cut = (s, n) => { s = s.replace(/\s+/g, " ").trim(); const one = s.split(/(?<=[.!?])\s/)[0]; if (one.length <= n) return one; return one.slice(0, n).replace(/\s+\S*$/, "") + "…"; };
 const slugOf = (g) => GROUPS.find(([slug, label]) => g === slug || g === label)?.[0] ?? g;
 const entry = (m, tier, marketplace, author) => ({
-  name: m.name, display: m.title || human(m.name), kind: m.kind, summary: m.kind === "recipe" ? m.description : cut(m.description, 150),
+  name: m.name, display: m.kind === "recipe" && m.title ? m.title : human(m.name), kind: m.kind, summary: m.kind === "recipe" ? m.description : cut(m.description, 150),
   needs: m.needs, group: slugOf(m.group), sample: m.sample, schedule: m.schedule, tier, marketplace, author,
 });
 async function load() {
   const token = process.env.RELEASE_READ_TOKEN;
+  if (!token) console.log("library: no RELEASE_READ_TOKEN, using web/library-fixture.json (a deploy must set the token)");
   const official = token ? await officialFromRelease(token) : JSON.parse(readFileSync(FIXTURE, "utf8"));
   const index = JSON.parse(readFileSync(join(here, "..", "library", "marketplace.json"), "utf8")).plugins ?? [];
   return [
@@ -89,8 +90,12 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const needChip = (n) => (n.endsWith("?") ? `<span class="tag opt">${esc(human(n.slice(0, -1)))} (optional)</span>` : `<span class="tag r">${esc(human(n))}</span>`);
 const needText = (n) => (n.endsWith("?") ? `${human(n.slice(0, -1))} (optional)` : human(n));
 const when = (e) => (e.schedule && !/^[\d*/,-]+ /.test(e.schedule) ? cap(e.schedule) : "");
-const groupsOf = (recipes) => [...GROUPS, ...[...new Set(recipes.map((e) => e.group))].filter((g) => g && !GROUPS.some(([s]) => s === g)).map((g) => [g, cap(g)])]
-  .map(([slug, label]) => [slug, label, recipes.filter((e) => e.group === slug)]).filter(([, , l]) => l.length);
+// [anchor, label, entries]: the known groups, then any group a listing names (anchor g1, g2, …, never its raw text), then the ungrouped.
+const groupsOf = (recipes) => {
+  const extra = [...new Set(recipes.map((e) => e.group))].filter((g) => g && !GROUPS.some(([s]) => s === g));
+  return [...GROUPS.map(([s, l]) => [s, l, s]), ...extra.map((g, i) => [`g${i + 1}`, cap(g), g]), ["more", "More recipes", ""]]
+    .map(([anchor, label, g]) => [anchor, label, recipes.filter((e) => e.group === g)]).filter(([, , l]) => l.length);
+};
 
 function card(e) {
   const [label, cls] = TIERS[e.tier];
@@ -266,7 +271,7 @@ function markdown(all) {
   const mods = all.filter((e) => e.kind !== "recipe");
   const line = (e) => [
     `- **${e.display}** (${TIERS[e.tier][0]}${e.author ? `, by ${e.author}` : ""}): ${plain(e.summary)}`,
-    `  - Needs: ${e.needs.length ? e.needs.map(needText).join(", ") : "nothing to connect"}.${when(e) ? ` Runs: ${when(e).toLowerCase()}.` : ""}`,
+    `  - Needs: ${e.needs.length ? e.needs.map(needText).join(", ") : e.kind === "recipe" ? "nothing to connect" : "see your board"}.${when(e) ? ` Runs: ${when(e).toLowerCase()}.` : ""}`,
     e.sample ? `  - Sample: "${plain(e.sample)}"` : "",
     `  - Install: \`<your board>/#/fleet/library?entry=${e.name}@${e.marketplace}\``,
   ].filter(Boolean).join("\n");

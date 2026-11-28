@@ -45,7 +45,7 @@ Run them before a PR that touches what they cover; CI (`.github/workflows/ci.yml
 - **Graduation is the gate.** Only `graduate.yml` (or a maintainer by hand) makes a release latest; never move latest
   to an older release.
 - **Site changes**: edit `site/`, run `sh web/build.sh`, keep each page's markdown twin and sitemap entry in step. Pages
-  deploy by hand (`sh web/build.sh && bunx wrangler@4.160.0 deploy`); releases need no site deploy.
+  deploy by hand (`RELEASE_READ_TOKEN=… sh web/build.sh && bunx wrangler@4.160.0 deploy`: the token makes `/library/` list the latest graduated release's modules; without it the build uses `web/library-fixture.json`, for CI and local builds only; refresh the fixture with `node web/library.mjs --fixture <product>/modules`); releases need no site deploy.
 - **Package managers**: Bun is the one (pinned 1.4.5, sha256-checked in `.github/release/install-bun.sh`; the product's
   hosts get theirs from its setup). The one exception is `.github/release/kinstall.sh`: a release tree with a `bun.lock`
   installs with `bun install --frozen-lockfile`, an older one (only `package-lock.json`, immutable) with `npm ci`, so
