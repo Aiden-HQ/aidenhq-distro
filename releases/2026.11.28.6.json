@@ -1,0 +1,139 @@
+{
+  "changelog": {
+    "fixed": [
+      {
+        "text": "Notifications no longer invent broken task links and now only include real links alongside task IDs.",
+        "title": "Notifications"
+      },
+      {
+        "text": "Built-in module apps like the warehouse now generate their own credentials on a fresh install instead of failing to start.",
+        "title": "Fresh installs"
+      },
+      {
+        "text": "Older Slack apps created before the latest permissions update can now generate a pairing code and link straight to your bot.",
+        "title": "Slack pairing"
+      }
+    ],
+    "highlights": [
+      {
+        "body": "Your agents can now search past the old 25-file limit in Google Drive, page through all recent files across your connected accounts, and filter by folder or modified date. Larger searches and folder or date queries now return complete results instead of stopping early or coming back empty.",
+        "title": "Full Google Drive search"
+      },
+      {
+        "body": "Model setup is now a provider picker, laying the groundwork for signing in with AI plans while OpenRouter keeps working as before. If a provider runs out of quota or needs a fresh sign-in, the board now shows the status without locking you out.",
+        "title": "Model setup provider picker"
+      },
+      {
+        "body": "Scheduled reports from Library recipes now arrive right when you expect them instead of waiting for your next digest. They stay quiet on push notifications, so you can read them when you are ready.",
+        "title": "Scheduled reports on time"
+      }
+    ],
+    "improved": [
+      {
+        "text": "Costs now reads directly from your own usage ledger instead of showing OpenRouter key totals.",
+        "title": "Costs page"
+      },
+      {
+        "text": "Search now falls back to keyword matching when smart search is unavailable, and catches up automatically once it returns.",
+        "title": "Search fallback"
+      },
+      {
+        "text": "Modules you install and pin from the Library now keep working even if the catalog changes or removes an entry.",
+        "title": "Pinned Library installs"
+      },
+      {
+        "text": "Installing from the Library no longer asks you to re-enter settings you have already configured.",
+        "title": "Library setup"
+      },
+      {
+        "text": "Installing from the Library now checks that required connections are set up before starting.",
+        "title": "Library requirements"
+      },
+      {
+        "text": "When Aiden suggests a Library recipe, sample messages are now clearly labeled as examples.",
+        "title": "Recipe suggestions"
+      },
+      {
+        "text": "Your agents can now page through the entire Library catalog instead of getting cut off on long lists.",
+        "title": "Browsing the Library"
+      }
+    ],
+    "new": [
+      {
+        "text": "If a chat reply stops because of a provider quota or sign-in issue, you can reply Resume to run it again.",
+        "title": "Resume interrupted chats"
+      }
+    ],
+    "summary": "This release gives your agents full Google Drive search and prepares your model setup for upcoming AI plan sign-ins. Scheduled reports from Library recipes now arrive right on time, and several fixes smooth out Library installs, Slack pairing, and fresh setups.",
+    "under_the_hood": "Every agent and feature now talks to AI models through a single unified connection layer and role-based defaults, laying the groundwork for new AI providers in an upcoming release."
+  },
+  "images": {
+    "ai-reviewer-ai-reviewer": "ghcr.io/aiden-hq/ai-reviewer-ai-reviewer@sha256:384f26bb878710ac1995ce8cd051bdf932f82bdb2adbd08468cbbe68a2ca9f2a",
+    "apps-mcp": "ghcr.io/aiden-hq/apps-mcp@sha256:d29bf425716430a3ed4655ad25229b90f0545e0620ee726f99fb5713fd0fb5e8",
+    "aria-aria": "ghcr.io/aiden-hq/aria-aria@sha256:2e05c0adc5953558c5052f9bdc157d6dcc8cb780654084f9060ff94ef6672859",
+    "board": "ghcr.io/aiden-hq/board@sha256:a71f7098e1f8036b20b8b5d4504771862ccd1d25da08f5062ec6f67d857e27eb",
+    "channel-push-push": "ghcr.io/aiden-hq/channel-push-push@sha256:fdb32f84644e7f146bcf3801ca9c855d97e2b57b408b0878d5c71f205d5c2445",
+    "channel-telegram-telegram": "ghcr.io/aiden-hq/channel-telegram-telegram@sha256:639635c085fdfed555f55bffdfd3682ef8f80c8e74d077d6ce2faccc664b30a9",
+    "chat-lane-lane": "ghcr.io/aiden-hq/chat-lane-lane@sha256:92383767303ef34d68a0463e17f451f04b7d746807e5087588483b9d630c5afc",
+    "ci-runner": "ghcr.io/aiden-hq/ci-runner@sha256:6914ad6757096d6630db9b863d469f52955352f8ca3dd51344d6bf30ef3f3f7c",
+    "clickhouse-mcp": "ghcr.io/aiden-hq/clickhouse-mcp@sha256:aac04313b0184e3604c4dc017dd7491f33718582813b0bd8349df227633ad612",
+    "code-review-code-review": "ghcr.io/aiden-hq/code-review-code-review@sha256:c6c39e31a0222a58e9d42d47ba4d5b67485e64372ad80d9627b3948b8fcbf975",
+    "computer-agent-base": "ghcr.io/aiden-hq/computer-agent-base@sha256:4de76bb38354ca9b6c9c549818f89aedbcb73b356fb205d5bbc23e1c52a5e63f",
+    "computer-browser": "ghcr.io/aiden-hq/computer-browser@sha256:83a6e540dc03a70320239669415569397d4a5920e3bb22a3d5b5fc25141d600e",
+    "computer-engineer": "ghcr.io/aiden-hq/computer-engineer@sha256:5bdd41bc1b285e4bcc96c4df52461f4a310aacf9ff762d7ba8853ff345a8ceb9",
+    "computer-session": "ghcr.io/aiden-hq/computer-session@sha256:8f6e263466a0e91fc26b8f6d8f10361509f0f1c989780e5c5b5a2e8df0a0a337",
+    "design-design": "ghcr.io/aiden-hq/design-design@sha256:8e5d5110d1d32d1c319d172d34c3a41210900b6823ec5aa952d78c2a43c05936",
+    "dispatch-dispatch": "ghcr.io/aiden-hq/dispatch-dispatch@sha256:77c1f855d3e65809f4a23eeae16c217bd08f29e136726ad2ab49f9b809cf6f16",
+    "fleet-steward-fleet-steward": "ghcr.io/aiden-hq/fleet-steward-fleet-steward@sha256:12b073df2010405595b24f6ee301aa1ab13ef004259bedb834ba06206f007e37",
+    "github-github": "ghcr.io/aiden-hq/github-github@sha256:3fe89f1e2b85a7c5c969eb10b816947aa1037040bd8cf727c9f2ea947e2ccf17",
+    "glean-mcp": "ghcr.io/aiden-hq/glean-mcp@sha256:b32a3350c81a368bf9ebeab19ccaafc9c758a6e3caa6d33afaa30813a8957351",
+    "google-workspace-mcp": "ghcr.io/aiden-hq/google-workspace-mcp@sha256:00de51383a41017931411be316ff4646a04bcb8bbc9f5ddb73f336debe4c4792",
+    "grading-grading": "ghcr.io/aiden-hq/grading-grading@sha256:89cdf566aacedde4dc3878467d11585c0c6ab774dc1864d3248934a2910f8fcf",
+    "grafana-mcp": "ghcr.io/aiden-hq/grafana-mcp@sha256:c2bae050200df5f9632f2ea35f5c199bf2d43e5bfa6fb4aa1f37aeb8ad4e55aa",
+    "hubspot-mcp": "ghcr.io/aiden-hq/hubspot-mcp@sha256:53d88ce9e35fe9a48973a6637512e9184fc66a6641e1f2de3456b6f92825d13a",
+    "jira-mcp": "ghcr.io/aiden-hq/jira-mcp@sha256:e5ff737e6c70cf18633ab4e51e030f1d00f28cc1a673ee8a0a2fc4f059893d80",
+    "maintainer-watcher": "ghcr.io/aiden-hq/maintainer-watcher@sha256:b8dad6233538354d1d7804c9ac5d5c1227d06d028140cc0e151fdcf62964c3fa",
+    "meetings-ops-mcp": "ghcr.io/aiden-hq/meetings-ops-mcp@sha256:6b4026a838635c23ce9be0b21c669b95d9e36525d9044828fc7fc6dd4f8c314a",
+    "monitoring-alertmanager": "ghcr.io/aiden-hq/monitoring-alertmanager@sha256:788aa2452a1f71b104cf1b33b73bb993f8e980fea43cf4c3d62c0d451ae2217d",
+    "monitoring-cadvisor": "ghcr.io/aiden-hq/monitoring-cadvisor@sha256:c2b72234405b02876c83c571b43df57dfd569726b232ca2aae0bf811b6657782",
+    "monitoring-grafana": "ghcr.io/aiden-hq/monitoring-grafana@sha256:3f38281f577580c37b10e1c6ca1ed33032fa18f2ccce71d15fd501e63037c9d5",
+    "monitoring-mcp-grafana": "ghcr.io/aiden-hq/monitoring-mcp-grafana@sha256:1d755deebf57f2cd260a4e6538855e8cc4b71d26741ea43440aca9396204f69b",
+    "monitoring-node-exporter": "ghcr.io/aiden-hq/monitoring-node-exporter@sha256:c64813deb96799a16c747330ff24280733d12f30166ab76f4a22edfe24493f80",
+    "monitoring-prometheus": "ghcr.io/aiden-hq/monitoring-prometheus@sha256:b59cea5f74a3c81d45bb70fc20cbbfc2e6330a6c187d07f985e4400c0b862784",
+    "owner-channel-notify": "ghcr.io/aiden-hq/owner-channel-notify@sha256:1cad1996ad87a96c77ea39f681ad4ca3a8bde81f46694f8c5f8952597b607b2f",
+    "primer-db": "ghcr.io/aiden-hq/primer-db@sha256:30ad68c1e82755a547e4ee168d71fb01a883631990b6387b7126da737854678c",
+    "primer-mcp": "ghcr.io/aiden-hq/primer-mcp@sha256:c32a9c89fb474474ab21d71fcc437b94a673dbad8d091673d2e7417b5fc770d6",
+    "primer-server": "ghcr.io/aiden-hq/primer-server@sha256:774cf7dcac72eeac1198b1ed28cfb8674c6c60c841428c8a8e3778a1abe1ed8b",
+    "security-scanner": "ghcr.io/aiden-hq/security-scanner@sha256:56aaba835087c23523a5871499d70190fb54bdddcbc18f0692cb4c1c197497b7",
+    "server-manager-ssh": "ghcr.io/aiden-hq/server-manager-ssh@sha256:9e543cb95b11f0de6c9b580f4c35fb3f83a46ff9a09565078e01cdf7ff5215a2",
+    "sessions-sessions": "ghcr.io/aiden-hq/sessions-sessions@sha256:571849297352b0e8b84bef7f9204f102ef50861cbe1548659d5d0e19c10fd5c5",
+    "ship-ship": "ghcr.io/aiden-hq/ship-ship@sha256:1488e69ece165726cae332ed42f0236659cb5c3a733e3da54db0c68f0ead3552",
+    "slack-live": "ghcr.io/aiden-hq/slack-live@sha256:4cf2527ee677e99df50a6db5414dda6d7a9316b9ceb6df2b76bae31fcebfe13a",
+    "slack-mcp": "ghcr.io/aiden-hq/slack-mcp@sha256:d0971227a0b8afc8d29df7cb1fefbb921c8c8a73a26bc66646429f5405b4c6e3",
+    "tasks-mcp": "ghcr.io/aiden-hq/tasks-mcp@sha256:8590ef70755366a6975bd64ebd6c0324c7a5680c723e1305db06b52ca5461c84",
+    "telegram-live": "ghcr.io/aiden-hq/telegram-live@sha256:1966e42ac67080796a04ead13eab32e5723a32fee417fdaeda65d5d8d0a18c5f",
+    "voice-whisper": "ghcr.io/aiden-hq/voice-whisper@sha256:11e0af4a87f37c45ff9bf05c7cc86760337d82969ff999fbe10e5d4228b9ac79",
+    "warehouse-search": "ghcr.io/aiden-hq/warehouse-search@sha256:551bcbb2346adb94c761fd5d113571c7443e1a2049eec7a637f724372a452440",
+    "whatsapp-live": "ghcr.io/aiden-hq/whatsapp-live@sha256:9597305ec6ef66dbfaec3122a7ffceece7234fda817d6c4f416a8338ac32bcd4"
+  },
+  "kernel": "43aa28dad85a02564448198b26bfd92d99aef369",
+  "kernel_repo": "Aiden-HQ/AidenHQ",
+  "notes": [
+    "Full Google Drive search",
+    "Model setup provider picker",
+    "Scheduled reports on time",
+    "New: Resume interrupted chats. If a chat reply stops because of a provider quota or sign-in issue, you can reply Resume to run it again.",
+    "Improved: Costs page. Costs now reads directly from your own usage ledger instead of showing OpenRouter key totals.",
+    "Improved: Search fallback. Search now falls back to keyword matching when smart search is unavailable, and catches up automatically once it returns.",
+    "Improved: Pinned Library installs. Modules you install and pin from the Library now keep working even if the catalog changes or removes an entry.",
+    "Improved: Library setup. Installing from the Library no longer asks you to re-enter settings you have already configured.",
+    "Improved: Library requirements. Installing from the Library now checks that required connections are set up before starting.",
+    "Improved: Recipe suggestions. When Aiden suggests a Library recipe, sample messages are now clearly labeled as examples.",
+    "Improved: Browsing the Library. Your agents can now page through the entire Library catalog instead of getting cut off on long lists.",
+    "Fixed: Notifications. Notifications no longer invent broken task links and now only include real links alongside task IDs.",
+    "Fixed: Fresh installs. Built-in module apps like the warehouse now generate their own credentials on a fresh install instead of failing to start.",
+    "Fixed: Slack pairing. Older Slack apps created before the latest permissions update can now generate a pairing code and link straight to your bot.",
+    "Under the hood: Every agent and feature now talks to AI models through a single unified connection layer and role-based defaults, laying the groundwork for new AI providers in an upcoming release."
+  ],
+  "release": "2026.11.28.6"
+}
