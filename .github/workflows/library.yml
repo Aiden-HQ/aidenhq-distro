@@ -8,7 +8,7 @@
 #   report  (write permission, no secret, no untrusted data run) the `library-check` and `library-audit` checks on the PR's
 #           head commit and one comment.
 # It runs only on PRs to main that touch library/ (and when such a PR is retargeted to main). A label event other than
-# `verified` does nothing; the label name is part of the concurrency group, so it never replaces a head run.
+# `verified` does nothing; the label name is part of the concurrency group, so it never replaces a head run; `verified` label changes, retargets and pushes share the head group, the rest (other labels, title edits) each get their own.
 # pull_request_target so the secret exists for a fork's PR; safe because nothing from the PR is executed or checked out:
 # the scripts, the brief and the workflow all come from the base branch.
 name: library
@@ -20,7 +20,7 @@ on:
 permissions: {}
 # One run at a time per PR, none cancelled: a cancelled run would leave its check pending.
 concurrency:
-  group: library-${{ github.event.pull_request.number }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name || 'head' }}
+  group: library-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && (github.event.label.name == 'verified' && 'head' || format('label-{0}', github.event.label.name))) || (github.event.action == 'edited' && (github.event.changes.base && 'head' || 'edit')) || 'head' }}
   cancel-in-progress: false
 jobs:
   check:
