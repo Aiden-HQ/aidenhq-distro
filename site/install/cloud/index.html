@@ -268,8 +268,12 @@
   emailEl.value = store.get('ahq-owner-email') || '';
   nameEl.value = store.get('ahq-owner-name') || '';
 
-  function show(box, text, el, copyBtn) { el.textContent = text; copyBtn.setAttribute('data-copy', text); box.hidden = false; }
+  function show(box, text, el, copyBtn) { el.textContent = text; copyBtn.setAttribute('data-copy', text); copyBtn.disabled = false; box.hidden = false; }
+  function clearCopy(el, copyBtn) { el.textContent = ''; copyBtn.setAttribute('data-copy', ''); copyBtn.disabled = true; }
+  var renderSeq = 0;
   function render() {
+    var seq = ++renderSeq;
+    clearCopy($('script-text'), $('script-copy')); clearCopy($('h-text'), $('h-copy'));
     var email = emailEl.value.trim();
     var ok = EMAIL.test(email);
     emailHint.textContent = email && !ok ? 'Use letters, digits and . _ + - only, like you@example.com.' : '';
@@ -279,7 +283,7 @@
     var name = nameEl.value.replace(/\s+/g, ' ').trim();
     store.set('ahq-owner-email', email); store.set('ahq-owner-name', name);
     Promise.all([hashP, templateP]).then(function (r) {
-      if (emailEl.value.trim() !== email) return;
+      if (seq !== renderSeq) return;
       var script = r[1].replace('{{EMAIL}}', function () { return email; }).replace('{{NAME}}', function () { return name.replace(/'/g, "'\\''"); }).replace('{{HASH}}', function () { return r[0]; });
       show($('script-box'), script, $('script-text'), $('script-copy'));
       var body = JSON.stringify({ name: 'aidenhq-setup', content: script });
@@ -289,6 +293,7 @@
   }
   $('new-server').addEventListener('click', function () {
     useToken(b64url(crypto.getRandomValues(new Uint8Array(32))));
+    fieldEl.hidden = true; fieldEl.value = '';
     ipEl.value = ''; renderIp(); render();
   });
   var sshEl = $('ssh');
