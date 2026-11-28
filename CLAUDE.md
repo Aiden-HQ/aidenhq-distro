@@ -18,17 +18,20 @@ gitignored `CLAUDE.local.md`, never in this file.
 - `.github/workflows/`: `ci` (installer + site), `nightly` (decide, build, cut), `release` (tag run: verify, test,
   publish as pre-release), `graduate` (upgrade a test instance, promote to latest, mirror the release to the product repo). Their scripts are in
   `.github/release/`.
+- `library/`: the library index (`marketplace.json`, `advisories.json`, `CONTRIBUTING.md`, `AUDIT.md`: how third parties list a
+  module or recipe). `.github/workflows/library.yml` checks and audits every PR that touches it with the scripts in `.github/library/`
+  (they run from the base branch; the PR's index is data, never executed).
 - `site/`: the aidenhq.ai pages. Plain HTML with `<!--#include NAME-->` partials from `site/_partials/`; every page has
   a markdown twin (`index.md`) and a sitemap entry.
 - `web/`, `wrangler.jsonc`: the Cloudflare Worker serving the site and get.aidenhq.ai. `web/public/` is generated.
 
 ## Build and test
 
-Offline, no token or key needed. Node 24 runs the scripts; Bun 1.4.5 runs the tests (`sh .github/release/install-bun.sh` installs it, sha256-checked, and prints the bin directory to put on PATH).
+Offline, no token or key needed. Node 24 runs the scripts (the library check runs under Bun: it parses `module.yaml` with `Bun.YAML`); Bun 1.4.5 runs the tests (`sh .github/release/install-bun.sh` installs it, sha256-checked, and prints the bin directory to put on PATH).
 
 ```sh
 sh installer/test.sh && dash installer/test.sh   # installer release checks (CI also runs shellcheck on every .sh)
-bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs
+bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs ./.github/library/check.test.mjs
 sh web/build.sh && bun test ./web/worker.test.mjs   # site build + web/check-site.mjs (tags, links, twins, sitemap)
 ```
 

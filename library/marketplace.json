@@ -1,0 +1,6 @@
+{
+  "name": "library",
+  "owner": { "name": "AidenHQ" },
+  "description": "The AidenHQ library: recipes and modules listed by pull request, each audited at a pinned commit.",
+  "plugins": []
+}
