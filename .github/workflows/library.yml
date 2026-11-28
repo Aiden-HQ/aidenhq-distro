@@ -1,0 +1,122 @@
+# The library index's listing check (library/CONTRIBUTING.md): a pull request to library/ is checked and audited here.
+#   check   (no secrets) the PR's library/marketplace.json is read as DATA through the API and never executed; the base
+#           branch's .github/library/check.mjs validates it (schema, unique names, each new or changed entry's sha is a
+#           commit of its URL, module.yaml matches the entry, the `verified` stamp) and fetches each tree read-only.
+#   audit   (the model key, no write permission) Codex reads each new or changed entry's tree at its sha with
+#           library/AUDIT.md from the base branch; the tree is text in the prompt, nothing of it is run. Its verdict is a
+#           pass or fail, never an approval by itself.
+#   report  (write permission, no secret, no untrusted data run) the `library-check` and `library-audit` checks on the PR's
+#           head commit and one comment.
+# pull_request_target so the secret exists for a fork's PR; safe because nothing from the PR is executed or checked out:
+# the scripts, the brief and the workflow all come from the base branch.
+name: library
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths: ["library/**"]
+permissions: {}
+# One run at a time per PR, none cancelled: a cancelled run would leave its check pending.
+concurrency:
+  group: library-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
+      issues: read
+      pull-requests: read
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+      entries: ${{ steps.check.outputs.entries }}
+      problems: ${{ steps.check.outputs.problems }}
+      reuse: ${{ steps.reuse.outputs.reuse }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      # The base branch: the scripts and the brief are trusted; nothing of the PR is checked out.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      # The first library-check run on a head sha marks when it arrived: a `verified` label counts only after it.
+      - name: Mark the head commit
+        run: gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name=library-check -f head_sha="$HEAD_SHA" -f status=in_progress -f "output[title]=Checking the listing" -f "output[summary]=In progress." >/dev/null
+      - name: Read the PR's index and advisories as data
+        run: |
+          mkdir -p "$RUNNER_TEMP/head"
+          for f in marketplace advisories; do
+            gh api -H "Accept: application/vnd.github.raw" "repos/$HEAD_REPO/contents/library/$f.json?ref=$HEAD_SHA" > "$RUNNER_TEMP/head/$f.json" || echo "{}" > "$RUNNER_TEMP/head/$f.json"
+          done
+      - id: check
+        run: bun .github/library/check.mjs check --head "$RUNNER_TEMP/head/marketplace.json" --base library/marketplace.json --advisories "$RUNNER_TEMP/head/advisories.json"
+      # A label change on a PR whose audit already passed reuses that audit: the entries are the same sha.
+      - id: reuse
+        env:
+          ACTION: ${{ github.event.action }}
+        run: |
+          reuse=false
+          if [ "$ACTION" = labeled ] || [ "$ACTION" = unlabeled ]; then
+            ok=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=library-audit" -q '[.check_runs[] | select(.conclusion == "success")] | length')
+            [ "$ok" -gt 0 ] && reuse=true
+          fi
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+
+  audit:
+    needs: check
+    if: needs.check.outputs.ok == 'true' && needs.check.outputs.entries != '[]' && needs.check.outputs.reuse != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.audit.outputs.verdict }}
+      report: ${{ steps.audit.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - name: Pinned Codex
+        run: sh .github/library/install-codex.sh
+      # The model key (GRADUATE_OPENROUTER_KEY, spend-capped) reaches this one step. Codex runs read-only, drops the key
+      # from every command it starts, and has no file of the tree: the tree is text in its prompt.
+      - id: audit
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
+          ENTRIES: ${{ needs.check.outputs.entries }}
+        run: bun .github/library/check.mjs audit --brief library/AUDIT.md
+
+  report:
+    needs: [check, audit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CHECK_OK: ${{ needs.check.outputs.ok }}
+          ENTRIES: ${{ needs.check.outputs.entries }}
+          PROBLEMS: ${{ needs.check.outputs.problems }}
+          REUSE: ${{ needs.check.outputs.reuse }}
+          AUDIT_VERDICT: ${{ needs.audit.outputs.verdict }}
+          AUDIT_REPORT: ${{ needs.audit.outputs.report }}
+        run: bun .github/library/check.mjs report
