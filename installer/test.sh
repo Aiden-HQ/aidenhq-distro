@@ -352,5 +352,38 @@ expect "uninstall confirmed with AIDENHQ_CONFIRM_DELETE_VM=1 removes the agent a
   mkdir -p "$HOME/Library/LaunchAgents"; : >"$HOME/Library/LaunchAgents/ai.aidenhq.vm.plist"; AIDENHQ_CONFIRM_DELETE_VM=1; mac_uninstall
   calls | grep -qx delete && calls | grep -qx -- --force && grep -q "bootout gui/" "$STUB_DIR/launchctl" && [ ! -e "$HOME/Library/LaunchAgents/ai.aidenhq.vm.plist" ]')"
 
+# The service user (ops/setup.sh needs uid 1000): as root, a normal uid-1000 user is used, a free uid 1000 gets a new
+# aidenhq, and anything else is refused (naming the account) before the machine changes. id and getent are stubbed.
+svc() { # PASSWD-LINE-OF-UID-1000 [AIDENHQ_USER]: prints "<SVC> <NEW_USER> <refused?>"
+  (
+    # shellcheck disable=SC1091
+    . "$work/lib.sh"
+    setup_ui; DIR='' REFUSALS=''; [ -z "${2:-}" ] || AIDENHQ_USER=$2
+    line=$1
+    id() { case "$1" in ubuntu|other|mudit) return 0 ;; -u) if [ $# -eq 1 ]; then echo 0; else case "$2" in ubuntu|mudit) echo 1000 ;; other) echo 1001 ;; *) return 1 ;; esac; fi ;; *) command id "$@" ;; esac; }
+    getent() { [ "$2" = 1000 ] && { [ -z "$line" ] || echo "$line"; return 0; }; case "$2" in ubuntu|other|mudit) echo "$2:x:1000:1000::/home/$2:/bin/bash" ;; esac; return 0; }
+    resolve_user
+    echo "$SVC $NEW_USER ${REFUSALS:+refused: $REFUSALS}"
+  )
+}
+r=$(svc 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash'); if [ "$r" = "ubuntu 0 " ]; then ok "root install on a cloud image uses its uid-1000 user (ubuntu)"; else bad "uid-1000 user not used: $r"; fi
+r=$(svc ''); if [ "$r" = "aidenhq 1 " ]; then ok "a free uid 1000 gets a new aidenhq"; else bad "free uid 1000: $r"; fi
+r=$(svc 'daemon:x:1000:1000::/var/lib/daemon:/usr/sbin/nologin'); case "$r" in "aidenhq 1 refused:"*"uid 1000 belongs to 'daemon'"*) ok "a system account on uid 1000 is refused, naming it" ;; *) bad "system uid 1000: $r" ;; esac
+r=$(svc 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash' other); case "$r" in "other 0 refused:"*"other has uid 1001"*) ok "an explicit user without uid 1000 is refused" ;; *) bad "explicit user: $r" ;; esac
+
+# --one-click: needs the hash and a public exposure, implies non-interactive, never prints a link.
+oc() { ( # shellcheck disable=SC1091
+  . "$work/lib.sh"; setup_ui; unset AIDENHQ_ONE_CLICK AIDENHQ_SETUP_TOKEN_HASH AIDENHQ_EXPOSURE; parse_args "$@"; echo "$ONE_CLICK $NONINT $TOKEN_HASH") 2>&1 || :; }
+H=$(printf '%064d' 7)
+r=$(oc --one-click --exposure public); case "$r" in *"needs --setup-token-hash"*) ok "--one-click without the hash is refused" ;; *) bad "one-click without hash: $r" ;; esac
+r=$(oc --one-click --setup-token-hash "$H"); case "$r" in *"needs --exposure public"*) ok "--one-click without --exposure public is refused" ;; *) bad "one-click without public: $r" ;; esac
+r=$(oc --one-click --exposure public --setup-token-hash ABC); case "$r" in *"64 lowercase hex"*) ok "a malformed hash is refused" ;; *) bad "bad hash: $r" ;; esac
+r=$(oc --exposure public --setup-token-hash "$H"); case "$r" in *"only goes with --one-click"*) ok "a hash without --one-click is refused" ;; *) bad "hash without one-click: $r" ;; esac
+r=$(oc --one-click --exposure public --setup-token-hash "$H")
+if [ "$r" = "1 1 $H" ]; then ok "--one-click with the hash and public implies non-interactive"; else bad "one-click args: $r"; fi
+r=$( # shellcheck disable=SC1091
+  . "$work/lib.sh"; setup_ui; ONE_CLICK=1 DRY=0 REL=2026.11 DIR="$work/oc" LOG=/dev/null INST_YAML='' TMPD=$work SUDO=''; mkdir -p "$work/oc/ops/vm"; : >"$work/oc/ops/vm/pins.json"; echo '--unattended' >"$work/oc/ops/setup.sh"; (check_product) 2>&1 || :)
+case "$r" in *"predates one-click setup"*) ok "a release whose setup.sh predates one-click is refused" ;; *) bad "old setup.sh not refused: $r" ;; esac
+
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
