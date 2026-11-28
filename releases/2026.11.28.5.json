@@ -1,0 +1,139 @@
+{
+  "changelog": {
+    "fixed": [
+      {
+        "text": "Submitting the first-run setup or sign-in form in Chrome on public installs is no longer rejected.",
+        "title": "Public server sign-in"
+      },
+      {
+        "text": "Chat messages and headings inside conversations, including in Ask Aiden, no longer grow oversized on wide screens.",
+        "title": "Chat message sizing"
+      },
+      {
+        "text": "Fresh installs on Ubuntu 24.04 cloud servers no longer fail during the SSH setup step.",
+        "title": "Cloud server installs"
+      }
+    ],
+    "highlights": [
+      {
+        "body": "Browse modules and ready-to-use workflows in one catalog, with sample messages, trust levels, and clear permissions before you install. Fifteen starter recipes, from standup drafts and meeting prep to inbox zero and weekly reviews, turn on with one click. Open Library under Team to see what is ready to use with your connected accounts.",
+        "title": "The Library and starter recipes"
+      },
+      {
+        "body": "Install the board on your phone to get push notifications that ring for decisions and alerts while keeping routine updates quiet. Approve or reject requests in one tap right from a notification, with your badge count clearing as soon as you open Home. Turn it on in Settings under Notifications in the Phone app section.",
+        "title": "Phone app with one-tap approvals"
+      },
+      {
+        "body": "Link your own WhatsApp account with a QR code or phone pairing code so Intake can triage your incoming chats without sending read receipts. Bring Aiden into any chat with cc Aiden, or reply yes or no to requests in your private Aiden group. Install WhatsApp from Library under Team to get started.",
+        "title": "Connect your WhatsApp account"
+      },
+      {
+        "body": "The new Scheduled page under Tasks gathers all your installed recipes and recurring requests into a single list. Run any item right away, pause it, or change its timing in plain English. If a scheduled run fails, you will see a clear next step to fix it, like reconnecting an account.",
+        "title": "Manage schedules in one place"
+      }
+    ],
+    "improved": [
+      {
+        "text": "Opening a direct link to an approval or page now takes you straight back there once you sign in.",
+        "title": "Return after sign-in"
+      },
+      {
+        "text": "Desktop browsers now enroll in push notifications the same way your phone does, giving you one consistent notification setup.",
+        "title": "Unified desktop notifications"
+      },
+      {
+        "text": "Modules under Fleet now shows only what you have installed, since available modules have moved to the Library.",
+        "title": "Installed modules list"
+      },
+      {
+        "text": "Ask Aiden now greets you with starter prompts for scheduling recurring tasks and seeing what Aiden can do.",
+        "title": "Ask Aiden prompts"
+      }
+    ],
+    "new": [
+      {
+        "text": "When you connect a new service, Aiden automatically suggests up to three recipes that fit your setup.",
+        "title": "Recipe suggestions"
+      },
+      {
+        "text": "Messages from your recipes include actions to pause them or change their schedule right away.",
+        "title": "Quick recipe controls"
+      },
+      {
+        "text": "You can now access your board and sign-in pages on dedicated Cloudflare tunnel addresses.",
+        "title": "Cloudflare board addresses"
+      }
+    ],
+    "summary": "This release makes it much easier to expand what your team can do and stay in touch wherever you are. You can now browse the new Library to turn on 15 starter recipes in one click, install the board as a phone app with one-tap approvals, and link your own WhatsApp account.",
+    "under_the_hood": "Recipes now run with strict permission boundaries so each one can only access what it explicitly requests, and live WhatsApp messages are saved before being acknowledged so restarts will not drop them. We also expanded automated test coverage across notifications, chat layout, WhatsApp, and public server routing."
+  },
+  "images": {
+    "ai-reviewer-ai-reviewer": "ghcr.io/aiden-hq/ai-reviewer-ai-reviewer@sha256:af9790fb193e1d087afa9455283982a7218e75d11c8addb90ab7526eef59cd46",
+    "apps-mcp": "ghcr.io/aiden-hq/apps-mcp@sha256:4b411f8eae5d1b1b59b0de5d72de6366b3c1b1023b90a06f21522a29461ca680",
+    "aria-aria": "ghcr.io/aiden-hq/aria-aria@sha256:2e05c0adc5953558c5052f9bdc157d6dcc8cb780654084f9060ff94ef6672859",
+    "board": "ghcr.io/aiden-hq/board@sha256:08fa055d4a935103fab2dc7aeb9ff2de964dc7a7ce61ea87b3814666e0e4366c",
+    "channel-push-push": "ghcr.io/aiden-hq/channel-push-push@sha256:c3a2983c4eff7ef54fe0829e49f8a31bb17c7f55785f04568aee09464f3a4ff7",
+    "channel-telegram-telegram": "ghcr.io/aiden-hq/channel-telegram-telegram@sha256:37e458c6b78be527da5301d22566c536841e748557ef7c7a2355d867d173a021",
+    "chat-lane-lane": "ghcr.io/aiden-hq/chat-lane-lane@sha256:077755df2f55f1888a17940931ac2a945067b09c0c6c764534209b7f1b7225b5",
+    "ci-runner": "ghcr.io/aiden-hq/ci-runner@sha256:6914ad6757096d6630db9b863d469f52955352f8ca3dd51344d6bf30ef3f3f7c",
+    "clickhouse-mcp": "ghcr.io/aiden-hq/clickhouse-mcp@sha256:aac04313b0184e3604c4dc017dd7491f33718582813b0bd8349df227633ad612",
+    "code-review-code-review": "ghcr.io/aiden-hq/code-review-code-review@sha256:6bf975f573e58c0855739f153a65daca04eaced9cc3ad61af424af98cb3c3a71",
+    "computer-agent-base": "ghcr.io/aiden-hq/computer-agent-base@sha256:ad38d41b7e02af4b126c072ed293a6f0954815f339094f177d9671cb34cc2c70",
+    "computer-browser": "ghcr.io/aiden-hq/computer-browser@sha256:83a6e540dc03a70320239669415569397d4a5920e3bb22a3d5b5fc25141d600e",
+    "computer-engineer": "ghcr.io/aiden-hq/computer-engineer@sha256:6da57336ba78cd6e84bacddb6c0f97a6b756910ea2cf4286b79a2aa845b3d062",
+    "computer-session": "ghcr.io/aiden-hq/computer-session@sha256:2f98c2134ea553a4baef888e5bc7962b4ab9ff9c3d4bc46a0e5dd4bbbe70d031",
+    "design-design": "ghcr.io/aiden-hq/design-design@sha256:8b53d1b05594b7339ffc57b094ceb2e17654d38d1f39e21a03631e5205372ee4",
+    "dispatch-dispatch": "ghcr.io/aiden-hq/dispatch-dispatch@sha256:77c1f855d3e65809f4a23eeae16c217bd08f29e136726ad2ab49f9b809cf6f16",
+    "fleet-steward-fleet-steward": "ghcr.io/aiden-hq/fleet-steward-fleet-steward@sha256:12b073df2010405595b24f6ee301aa1ab13ef004259bedb834ba06206f007e37",
+    "github-github": "ghcr.io/aiden-hq/github-github@sha256:3fe89f1e2b85a7c5c969eb10b816947aa1037040bd8cf727c9f2ea947e2ccf17",
+    "glean-mcp": "ghcr.io/aiden-hq/glean-mcp@sha256:b32a3350c81a368bf9ebeab19ccaafc9c758a6e3caa6d33afaa30813a8957351",
+    "google-workspace-mcp": "ghcr.io/aiden-hq/google-workspace-mcp@sha256:199c96b352a8cd4ba2b84abc235f37c052c147f02494357ec942eab3ef0ffdc2",
+    "grading-grading": "ghcr.io/aiden-hq/grading-grading@sha256:629bd8c2259c778eb7ba337b177ac6dc2a027feaf74a7376890a25ae7d3828cd",
+    "grafana-mcp": "ghcr.io/aiden-hq/grafana-mcp@sha256:c2bae050200df5f9632f2ea35f5c199bf2d43e5bfa6fb4aa1f37aeb8ad4e55aa",
+    "hubspot-mcp": "ghcr.io/aiden-hq/hubspot-mcp@sha256:53d88ce9e35fe9a48973a6637512e9184fc66a6641e1f2de3456b6f92825d13a",
+    "jira-mcp": "ghcr.io/aiden-hq/jira-mcp@sha256:a75059e59a736c4af7e789b2d3c86b18fea0e8bf340a7b321d76c8e62a531150",
+    "maintainer-watcher": "ghcr.io/aiden-hq/maintainer-watcher@sha256:b8dad6233538354d1d7804c9ac5d5c1227d06d028140cc0e151fdcf62964c3fa",
+    "meetings-ops-mcp": "ghcr.io/aiden-hq/meetings-ops-mcp@sha256:6b4026a838635c23ce9be0b21c669b95d9e36525d9044828fc7fc6dd4f8c314a",
+    "monitoring-alertmanager": "ghcr.io/aiden-hq/monitoring-alertmanager@sha256:788aa2452a1f71b104cf1b33b73bb993f8e980fea43cf4c3d62c0d451ae2217d",
+    "monitoring-cadvisor": "ghcr.io/aiden-hq/monitoring-cadvisor@sha256:c2b72234405b02876c83c571b43df57dfd569726b232ca2aae0bf811b6657782",
+    "monitoring-grafana": "ghcr.io/aiden-hq/monitoring-grafana@sha256:3f38281f577580c37b10e1c6ca1ed33032fa18f2ccce71d15fd501e63037c9d5",
+    "monitoring-mcp-grafana": "ghcr.io/aiden-hq/monitoring-mcp-grafana@sha256:1d755deebf57f2cd260a4e6538855e8cc4b71d26741ea43440aca9396204f69b",
+    "monitoring-node-exporter": "ghcr.io/aiden-hq/monitoring-node-exporter@sha256:c64813deb96799a16c747330ff24280733d12f30166ab76f4a22edfe24493f80",
+    "monitoring-prometheus": "ghcr.io/aiden-hq/monitoring-prometheus@sha256:b59cea5f74a3c81d45bb70fc20cbbfc2e6330a6c187d07f985e4400c0b862784",
+    "owner-channel-notify": "ghcr.io/aiden-hq/owner-channel-notify@sha256:bf4b1545734ea4b15134dd1a117ecde5ffd24c77979447e3928e686cce50f5f7",
+    "primer-db": "ghcr.io/aiden-hq/primer-db@sha256:30ad68c1e82755a547e4ee168d71fb01a883631990b6387b7126da737854678c",
+    "primer-mcp": "ghcr.io/aiden-hq/primer-mcp@sha256:c32a9c89fb474474ab21d71fcc437b94a673dbad8d091673d2e7417b5fc770d6",
+    "primer-server": "ghcr.io/aiden-hq/primer-server@sha256:774cf7dcac72eeac1198b1ed28cfb8674c6c60c841428c8a8e3778a1abe1ed8b",
+    "security-scanner": "ghcr.io/aiden-hq/security-scanner@sha256:56aaba835087c23523a5871499d70190fb54bdddcbc18f0692cb4c1c197497b7",
+    "server-manager-ssh": "ghcr.io/aiden-hq/server-manager-ssh@sha256:9e543cb95b11f0de6c9b580f4c35fb3f83a46ff9a09565078e01cdf7ff5215a2",
+    "sessions-sessions": "ghcr.io/aiden-hq/sessions-sessions@sha256:571849297352b0e8b84bef7f9204f102ef50861cbe1548659d5d0e19c10fd5c5",
+    "ship-ship": "ghcr.io/aiden-hq/ship-ship@sha256:1488e69ece165726cae332ed42f0236659cb5c3a733e3da54db0c68f0ead3552",
+    "slack-live": "ghcr.io/aiden-hq/slack-live@sha256:0b0223069ca8da8a9dc02da685aaf0ef4291d9cc848980025e7db09dc5b93288",
+    "slack-mcp": "ghcr.io/aiden-hq/slack-mcp@sha256:d0971227a0b8afc8d29df7cb1fefbb921c8c8a73a26bc66646429f5405b4c6e3",
+    "tasks-mcp": "ghcr.io/aiden-hq/tasks-mcp@sha256:99ac2e88ec1df1a4a32604eb4ed68274bc20a2e6a227e2d16da566bbe653d19d",
+    "telegram-live": "ghcr.io/aiden-hq/telegram-live@sha256:1966e42ac67080796a04ead13eab32e5723a32fee417fdaeda65d5d8d0a18c5f",
+    "voice-whisper": "ghcr.io/aiden-hq/voice-whisper@sha256:11e0af4a87f37c45ff9bf05c7cc86760337d82969ff999fbe10e5d4228b9ac79",
+    "warehouse-search": "ghcr.io/aiden-hq/warehouse-search@sha256:30e2bd98a4ce090840b6e8c101b2998c7c882ae7d45c8c22997b9ba1caea476a",
+    "whatsapp-live": "ghcr.io/aiden-hq/whatsapp-live@sha256:9597305ec6ef66dbfaec3122a7ffceece7234fda817d6c4f416a8338ac32bcd4"
+  },
+  "kernel": "9e3c1fd3161d8d250d8831131a0677d2d38937f8",
+  "kernel_repo": "Aiden-HQ/AidenHQ",
+  "notes": [
+    "The Library and starter recipes",
+    "Phone app with one-tap approvals",
+    "Connect your WhatsApp account",
+    "Manage schedules in one place",
+    "New: Recipe suggestions. When you connect a new service, Aiden automatically suggests up to three recipes that fit your setup.",
+    "New: Quick recipe controls. Messages from your recipes include actions to pause them or change their schedule right away.",
+    "New: Cloudflare board addresses. You can now access your board and sign-in pages on dedicated Cloudflare tunnel addresses.",
+    "Improved: Return after sign-in. Opening a direct link to an approval or page now takes you straight back there once you sign in.",
+    "Improved: Unified desktop notifications. Desktop browsers now enroll in push notifications the same way your phone does, giving you one consistent notification setup.",
+    "Improved: Installed modules list. Modules under Fleet now shows only what you have installed, since available modules have moved to the Library.",
+    "Improved: Ask Aiden prompts. Ask Aiden now greets you with starter prompts for scheduling recurring tasks and seeing what Aiden can do.",
+    "Fixed: Public server sign-in. Submitting the first-run setup or sign-in form in Chrome on public installs is no longer rejected.",
+    "Fixed: Chat message sizing. Chat messages and headings inside conversations, including in Ask Aiden, no longer grow oversized on wide screens.",
+    "Fixed: Cloud server installs. Fresh installs on Ubuntu 24.04 cloud servers no longer fail during the SSH setup step.",
+    "Under the hood: Recipes now run with strict permission boundaries so each one can only access what it explicitly requests, and live WhatsApp messages are saved before being acknowledged so restarts will not drop them. We also expanded automated test coverage across notifications, chat layout, WhatsA"
+  ],
+  "release": "2026.11.28.5"
+}

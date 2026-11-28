@@ -17,6 +17,10 @@
 #                                                Default: tailscale on a tailnet, else public, else (behind NAT, a Mac's VM)
 #                                                local; a rerun keeps the mode. Run again with another mode to switch.
 #   --no-tailscale      AIDENHQ_NO_TAILSCALE=1   the same as --exposure local
+#   --one-click         AIDENHQ_ONE_CLICK=1      the cloud's one-click install: needs --setup-token-hash and --exposure public, implies
+#                                                --non-interactive; no setup link is printed (the user already has it) and a failed
+#                                                public HTTPS fails the install instead of falling back to local
+#   --setup-token-hash <hex>  AIDENHQ_SETUP_TOKEN_HASH  SHA-256 (64 lowercase hex) of the setup token the user holds
 #   --uninstall         AIDENHQ_UNINSTALL=1      stop and remove services; keeps data, vault and packages
 #   --verbose           AIDENHQ_VERBOSE=1        stream every command's output, not just the steps
 # Other inputs: AIDENHQ_OWNER_EMAIL (the board's owner account; asked for on a terminal when unset), AIDENHQ_OWNER_NAME
@@ -187,7 +191,7 @@ sha256() { if have sha256sum; then sha256sum "$1" | cut -d' ' -f1; else shasum -
 parse_args() {
   REL="${AIDENHQ_RELEASE:-$DEFAULT_RELEASE}" DIR="${AIDENHQ_DIR:-}" NONINT="${AIDENHQ_NON_INTERACTIVE:-0}"
   DRY="${AIDENHQ_DRY_RUN:-0}" NO_TS="${AIDENHQ_NO_TAILSCALE:-0}" UNINSTALL="${AIDENHQ_UNINSTALL:-0}"
-  VERBOSE="${AIDENHQ_VERBOSE:-0}" EXPOSURE="${AIDENHQ_EXPOSURE:-}"
+  VERBOSE="${AIDENHQ_VERBOSE:-0}" EXPOSURE="${AIDENHQ_EXPOSURE:-}" ONE_CLICK="${AIDENHQ_ONE_CLICK:-0}" TOKEN_HASH="${AIDENHQ_SETUP_TOKEN_HASH:-}"
   while [ $# -gt 0 ]; do
     case "$1" in
       --release) [ $# -ge 2 ] || die "--release needs a name"; REL="$2"; shift ;;
@@ -199,6 +203,9 @@ parse_args() {
       --no-tailscale) NO_TS=1 ;;
       --exposure) [ $# -ge 2 ] || die "--exposure needs a mode: public, tailscale or local"; EXPOSURE="$2"; shift ;;
       --exposure=*) EXPOSURE="${1#*=}" ;;
+      --one-click) ONE_CLICK=1 ;;
+      --setup-token-hash) [ $# -ge 2 ] || die "--setup-token-hash needs a SHA-256 hex"; TOKEN_HASH="$2"; shift ;;
+      --setup-token-hash=*) TOKEN_HASH="${1#*=}" ;;
       --uninstall) UNINSTALL=1 ;;
       --verbose|-v) VERBOSE=1 ;;
       -h|--help) usage; exit 0 ;;
@@ -207,10 +214,17 @@ parse_args() {
     shift
   done
   case "$REL" in *[!0-9.]*|'') die "release names look like 2026.11.18 or 2026.11.18.1, not '$REL'" ;; esac
-  for v in DRY NO_TS UNINSTALL VERBOSE NONINT; do eval "case \$$v in 1|true|yes) $v=1 ;; *) $v=0 ;; esac"; done
+  for v in DRY NO_TS UNINSTALL VERBOSE NONINT ONE_CLICK; do eval "case \$$v in 1|true|yes) $v=1 ;; *) $v=0 ;; esac"; done
   # --no-tailscale is local; local is passed to setup as --no-tailscale, which every release's setup knows.
   [ "$NO_TS" = 0 ] || EXPOSURE="${EXPOSURE:-local}"
   case "$EXPOSURE" in ''|public|tailscale) ;; local) NO_TS=1 ;; *) die "--exposure is public, tailscale or local, not '$EXPOSURE'" ;; esac
+  if [ "${ONE_CLICK:-0}" = 1 ]; then
+    NONINT=1
+    [ "$EXPOSURE" = public ] || die "--one-click needs --exposure public"
+    case "$TOKEN_HASH" in *[!0-9a-f]*|'') die "--one-click needs --setup-token-hash: the 64 lowercase hex characters of the token's SHA-256" ;; esac
+    [ ${#TOKEN_HASH} = 64 ] || die "--setup-token-hash must be 64 lowercase hex characters (a SHA-256)"
+  elif [ -n "$TOKEN_HASH" ]; then die "--setup-token-hash only goes with --one-click"
+  fi
   # No terminal to wait on: curl | sh in CI, cloud-init, or ssh without -t.
   if ! { [ -t 0 ] || (: </dev/tty) 2>/dev/null; }; then NONINT=1; fi
 }
@@ -222,6 +236,8 @@ usage() {
     '  --dry-run          detect and plan only (AIDENHQ_DRY_RUN=1)' \
     '  --exposure <mode>  public, tailscale or local (AIDENHQ_EXPOSURE; default: tailscale on a tailnet, else public)' \
     '  --no-tailscale     the same as --exposure local (AIDENHQ_NO_TAILSCALE=1)' \
+    '  --one-click        cloud one-click install: needs --setup-token-hash and --exposure public (AIDENHQ_ONE_CLICK=1)' \
+    '  --setup-token-hash <hex>  SHA-256 of the setup token the user holds (AIDENHQ_SETUP_TOKEN_HASH)' \
     '  --uninstall        stop and remove services, keep data (AIDENHQ_UNINSTALL=1)' \
     '  --verbose          stream every command (AIDENHQ_VERBOSE=1)' \
     'More: https://github.com/'"$DISTRO_REPO"'/blob/main/INSTALL.md'
@@ -330,10 +346,20 @@ resolve_user() {
     SUDO=sudo SVC="$(id -un)"
     [ -z "${AIDENHQ_USER:-}" ] || [ "$AIDENHQ_USER" = "$SVC" ] || die "AIDENHQ_USER only applies when run as root"
   fi
+  # The product's Paperclip container runs as the service user's uid and only works as 1000 (ops/setup.sh dies otherwise).
+  if [ "$(id -u)" = 0 ] && [ -z "${AIDENHQ_USER:-}" ]; then
+    u1000=$(getent passwd 1000 | awk -F: '$6 ~ "^/home/" && $7 !~ "(nologin|false)$" { print $1 }')
+    [ -z "$u1000" ] || SVC=$u1000
+  fi
   case "$SVC" in root) die "AidenHQ runs as a normal user; set AIDENHQ_USER" ;; *[!a-z0-9_-]*|'') die "AIDENHQ_USER must be a plain user name" ;; esac
   if id "$SVC" >/dev/null 2>&1; then
     SVC_HOME=$(getent passwd "$SVC" | cut -d: -f6) SVC_UID=$(id -u "$SVC") NEW_USER=0
-  else SVC_HOME="/home/$SVC" SVC_UID='?' NEW_USER=1; fi
+    [ "$SVC_UID" = 1000 ] || refuse "$SVC has uid $SVC_UID, but AidenHQ's service user must have uid 1000: set AIDENHQ_USER to a normal user whose uid is 1000"
+  else
+    SVC_HOME="/home/$SVC" SVC_UID='?' NEW_USER=1
+    owner1000=$(getent passwd 1000 | cut -d: -f1)
+    [ -z "$owner1000" ] || refuse "uid 1000 belongs to '$owner1000', which isn't a normal login user, and AidenHQ's service user must have uid 1000: free it, or set AIDENHQ_USER to a normal user whose uid is 1000"
+  fi
   [ -n "$DIR" ] || DIR="$SVC_HOME/aidenhq"
   STATE_DIR="$SVC_HOME/.aidenhq"
 }
@@ -365,16 +391,22 @@ ensure_sudo() {
 }
 
 ensure_user() {
-  [ "$NEW_USER" = 1 ] || return 0
   step "Service user $SVC"
-  say "creating $SVC (AidenHQ never runs as root); it gets passwordless sudo and root's SSH keys, because setup turns off root SSH login"
-  run useradd -m -s /bin/bash "$SVC"
-  grp=sudo; getent group sudo >/dev/null 2>&1 || grp=wheel
-  run usermod -aG "$grp" "$SVC"
-  echo "$SVC ALL=(ALL) NOPASSWD:ALL" | root_write "/etc/sudoers.d/90-aidenhq-$SVC" 0440 || :
-  if [ -s /root/.ssh/authorized_keys ]; then
-    run install -d -m 700 -o "$SVC" -g "$SVC" "$SVC_HOME/.ssh"
-    run install -m 600 -o "$SVC" -g "$SVC" /root/.ssh/authorized_keys "$SVC_HOME/.ssh/authorized_keys"
+  if [ "$NEW_USER" = 1 ]; then
+    say "creating $SVC (AidenHQ never runs as root); it gets passwordless sudo and root's SSH keys, because setup turns off root SSH login"
+    run useradd -m -u 1000 -s /bin/bash "$SVC"
+    grp=sudo; getent group sudo >/dev/null 2>&1 || grp=wheel
+    run usermod -aG "$grp" "$SVC"
+    echo "$SVC ALL=(ALL) NOPASSWD:ALL" | root_write "/etc/sudoers.d/90-aidenhq-$SVC" 0440 || :
+  else
+    say "using $SVC; root's SSH keys it lacks are added to it, because setup turns off root SSH login"
+  fi
+  # Root's keys the service user lacks are appended, written as that user (never through its symlinks as root): the
+  # operator's key always reaches it before setup hardens SSH.
+  if [ "$(id -u)" = 0 ] && [ -s /root/.ssh/authorized_keys ]; then
+    run runuser -u "$SVC" -- sh -c 'umask 077; d=$1/.ssh; mkdir -p "$d" && chmod 700 "$d" || exit 1; f=$d/authorized_keys; touch "$f"
+      [ ! -s "$f" ] || [ -z "$(tail -c1 "$f")" ] || echo >>"$f"
+      while IFS= read -r k || [ -n "$k" ]; do [ -z "$k" ] || grep -qxF "$k" "$f" || printf "%s\n" "$k" >>"$f"; done' _ "$SVC_HOME" </root/.ssh/authorized_keys
   fi
   [ "$DRY" = 1 ] || SVC_UID=$(id -u "$SVC")
   NEW_USER=0
@@ -486,6 +518,9 @@ check_product() {
     [ "$DRY" = 1 ] && { say "(no checkout in a dry run: the kernel check is skipped)"; return 0; }
     die "$DIR isn't a kernel with the unattended setup (no ops/vm/pins.json, or no --unattended in ops/setup.sh)"
   fi
+  if [ "${ONE_CLICK:-0}" = 1 ] && [ "$DRY" = 0 ] && ! grep -q AIDENHQ_SETUP_TOKEN_HASH "$DIR/ops/setup.sh"; then
+    die "release $REL predates one-click setup (its ops/setup.sh doesn't take AIDENHQ_SETUP_TOKEN_HASH); use a newer release"
+  fi
   jq -e --arg c "$CODENAME" '.releases | has($c)' "$DIR/ops/vm/pins.json" >/dev/null \
     || refuse "$OS_NAME isn't supported by this kernel (Ubuntu 22.04, 24.04, 26.04; Debian 12, 13)"
   :
@@ -560,6 +595,10 @@ ensure_owner_email() {
     ?*@?*.?*) ;;
     *) refuse "set AIDENHQ_OWNER_EMAIL=<email>: the board's owner account is made for it" ;;
   esac
+  # No name given: the email's local part, words split on . _ - + and capitalised (jane.doe@x -> Jane Doe).
+  if [ -z "${AIDENHQ_OWNER_NAME:-}" ] && [ -n "${AIDENHQ_OWNER_EMAIL:-}" ]; then
+    AIDENHQ_OWNER_NAME=$(printf '%s' "${AIDENHQ_OWNER_EMAIL%%@*}" | tr '._+-' '    ' | awk '{ for (i = 1; i <= NF; i++) printf "%s%s%s", (i > 1 ? " " : ""), toupper(substr($i, 1, 1)), substr($i, 2) }')
+  fi
 }
 # The owner's timezone: AIDENHQ_TIMEZONE, a plain IANA zone name, passed to setup as TIMEZONE. Unset on a Mac it is this
 # Mac's zone (the VM's clock is UTC); unset on Linux setup uses the host's.
@@ -649,6 +688,7 @@ run_setup() {
   { $SUDO env AIDENHQ_USER="$SVC" AIDENHQ_EXPOSURE="${EXPOSURE:-}" OWNER_EMAIL="$AIDENHQ_OWNER_EMAIL" OWNER_NAME="${AIDENHQ_OWNER_NAME:-$SVC}" TIMEZONE="${AIDENHQ_TIMEZONE:-}" MODULES="${MODULES:-}" \
       AIDENHQ_RELEASE="${REL_COMMIT:+$REL}" AIDENHQ_RELEASE_REPO="${REL_COMMIT:+$DISTRO_REPO}" AIDENHQ_RELEASE_SHA="$REL_COMMIT" \
       MAX_CONCURRENT="$MAX_CONCURRENT" TIMEOUT_MINUTES="$JOB_TIMEOUT" CI_RUNNERS="$CI_RUNNERS" AIDENHQ_PROGRESS_BASE="${PROGRESS_SLICE:-}" \
+      ${TOKEN_HASH:+AIDENHQ_SETUP_TOKEN_HASH="$TOKEN_HASH" AIDENHQ_NO_FALLBACK=1} \
       bash "$KCOPY/ops/setup.sh" "$@" </dev/null 2>&1 && echo 0 >"$TMPD/rc" || echo $? >"$TMPD/rc"; } \
     | tee -a "$LOG" "$TMPD/setup.out" | while IFS= read -r l; do
         case "$l" in "• "*) say "${l#• }" ;; AIDENHQ_PROGRESS=*) printf '%s\n' "$l" ;; *) if [ "$VERBOSE" = 1 ]; then printf '    %s\n' "$l"; fi ;; esac
@@ -658,6 +698,10 @@ run_setup() {
   [ "$rc" = 0 ] || die "ops/setup.sh failed (exit $rc)"
   # This run's output only (the log keeps earlier runs): the last of each line wins.
   SETUP_URL=$(sed -n 's/^AIDENHQ_SETUP_URL=//p' "$TMPD/setup.out" | tail -1)
+  if [ "${ONE_CLICK:-0}" = 1 ]; then
+    grep -qx 'AIDENHQ_SETUP_PRESET=ok' "$TMPD/setup.out" || die "one-click setup didn't finish (no AIDENHQ_SETUP_PRESET=ok from ops/setup.sh); see $LOG"
+    SETUP_URL=''
+  fi
   SSH_TUNNEL=$(sed -n 's/^AIDENHQ_SSH_TUNNEL=//p' "$TMPD/setup.out" | tail -1)
   BOARD_URL=$(sed -n 's/^AIDENHQ_BOARD_URL=//p' "$TMPD/setup.out" | tail -1)
   # The mode setup ended in (public falls back to local without a certificate); empty from a release before it said so.
@@ -692,7 +736,7 @@ EOF
 
 finish() {
   if [ "$DRY" = 1 ]; then
-    printf '\n%sDry run done.%s A real run ends with:\n' "$Y" "$N"; SETUP_URL="https://<board-host>:8446/setup?token=<one-time-token>"
+    printf '\n%sDry run done.%s A real run ends with:\n' "$Y" "$N"; SETUP_URL="https://<board-host>:8446/setup?token=<one-time-token>"; [ "${ONE_CLICK:-0}" = 0 ] || SETUP_URL=''
     SETUP_EXPOSURE="${EXPOSURE:-}"
     [ "$NO_TS" = 0 ] || SSH_TUNNEL="ssh -N -L 3121:127.0.0.1:3121 -L 3120:127.0.0.1:3120 -L 3130:127.0.0.1:3130 $SVC@<this-host>"
   fi
@@ -708,9 +752,11 @@ finish() {
   if [ -n "$SSH_TUNNEL" ]; then
     printf '  The board listens on this server only. On your laptop, open this tunnel first and leave it running:\n\n    %s%s%s\n\n' "$B" "$SSH_TUNNEL" "$N"
   fi
-  if [ -n "$SETUP_URL" ]; then
+  if [ "${ONE_CLICK:-0}" = 1 ]; then
+    printf '  Setup is ready at the link you already have: open it to finish in your browser.\n'
+  elif [ -n "$SETUP_URL" ]; then
     printf '  Open this link to finish in your browser (one use, %s hours):\n\n    %s%s%s\n\n' "$([ "${SETUP_EXPOSURE:-}" = public ] && echo 24 || echo 72)" "$B" "$SETUP_URL" "$N"
-    printf '  It sets up your account and authenticator, your model key and your channels.\n'
+    printf '  It sets up your account and authenticator, an AI model and your channels.\n'
     case "${SETUP_EXPOSURE:-}" in
       public) printf '  The board is on the public Internet (%s), behind your password and authenticator. To keep it off\n' "${BOARD_URL:-https on this server}"
               printf '  the Internet, run this installer again with --exposure tailscale (it installs Tailscale and says how to sign in).\n' ;;
@@ -731,6 +777,7 @@ finish() {
   [ -z "${SETUP_EXPOSURE:-}" ] || printf 'AIDENHQ_EXPOSURE=%s\n' "$SETUP_EXPOSURE"
   [ -z "${BOARD_URL:-}" ] || printf 'AIDENHQ_BOARD_URL=%s\n' "$BOARD_URL"
   [ -z "$SETUP_URL" ] || printf 'AIDENHQ_SETUP_URL=%s\n' "$SETUP_URL"
+  [ "${ONE_CLICK:-0}" = 0 ] || [ "$DRY" = 1 ] || printf 'AIDENHQ_SETUP_PRESET=ok\n'
   [ -z "$SSH_TUNNEL" ] || printf 'AIDENHQ_SSH_TUNNEL=%s\n' "$SSH_TUNNEL"
 }
 
@@ -1093,7 +1140,7 @@ main() {
   exec </dev/null   # with curl | sh, stdin is the script: nothing below may read it (prompts use /dev/tty)
   trap on_exit EXIT
   trap 'exit 130' INT TERM
-  if [ "$(uname -s)" = Darwin ]; then mac_main; return 0; fi
+  if [ "$(uname -s)" = Darwin ]; then [ "$ONE_CLICK" = 0 ] || die "--one-click is for cloud servers (Linux), not macOS"; mac_main; return 0; fi
   detect_platform
   resolve_user
   open_log

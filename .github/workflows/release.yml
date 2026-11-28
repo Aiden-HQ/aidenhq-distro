@@ -8,8 +8,9 @@
 # the release's product checkout (its kernel and its modules/) builds locally for amd64 and arm64 (only the ones whose content key, .github/release/image-key.mjs, isn't in the registry yet; each platform on its native runner), pushes them, and prints the `images` block (and keeps it
 # as the `images.json` artifact) to paste into releases/<release>.json. The tag run then checks that each digest is there for
 # both platforms and names an image this release builds. A release file without `images` installs by building, as before.
-# RELEASE_READ_TOKEN (contents: read) is optional: only a private product repo needs it; public repos fetch
-# anonymously, and an unset secret gives the fetch no token.
+# RELEASE_READ_TOKEN (contents: read) is optional: only a private product repo needs it. The kernel-check API reads use
+# it when set and otherwise the run's own token, so they never go out unauthenticated; the fetched set uses no token when
+# it is unset.
 # A tag run is a push of the tag, or this workflow dispatched on the tag (Run workflow, "Use workflow from" = the tag; the
 # nightly does this, since a tag it pushes with GITHUB_TOKEN starts no workflow). Any other run builds images.
 # The nightly (nightly.yml) calls this workflow (workflow_call) for plan/images/collect with its release file as `manifest`,
@@ -51,6 +52,7 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
+      checks: read
     env:
       TAG: ${{ github.ref_name }}
     steps:
@@ -76,13 +78,14 @@ jobs:
             and ((has("upgrade_from_previous") | not) or .upgrade_from_previous == "manual")' "$f" >/dev/null \
             || { echo "::error::$f has a placeholder or malformed sha, isn't release $TAG, pins modules apart from the product (marketplace/modules), its notes aren't an array of strings, or it sets upgrade_from_previous to anything but \"manual\""; exit 1; }
       # Product CI already ran every suite on this exact commit: the kernel must be on product main with its `ci-required`
-      # check green there (two reads of the commit through the API; nothing fetched runs). Both reads go through
-      # gh-get.sh, which retries a transient failure (curl --retry 3 --retry-all-errors: a rate limit, a 5xx, a network
-      # error) and then stops the step naming the status and body: an empty answer must never read as "isn't on main" or
-      # "not success" and cost this release its tag.
+      # check green there (two reads of the commit through the API; nothing fetched runs). Both reads authenticate with
+      # RELEASE_READ_TOKEN when it is set, else the run's github.token, so they never go out unauthenticated and exhaust the
+      # shared per-IP budget. They go through gh-get.sh, which retries a transient failure (curl --retry 3
+      # --retry-all-errors: a rate limit, a 5xx, a network error) and then stops the step naming the status and body: an
+      # empty answer must never read as "isn't on main" or "not success" and cost this release its tag.
       - name: The kernel is on product main and its CI passed
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_READ_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_READ_TOKEN || github.token }}
         run: |
           repo=$(jq -er '.kernel_repo // "Aiden-HQ/AidenHQ"' "releases/$TAG.json") sha=$(jq -er .kernel "releases/$TAG.json")
           # Each read is its own assignment, guarded: a failed read fails the step here (gh-get names the status and body)
