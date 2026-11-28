@@ -74,6 +74,8 @@ has an environment form.
 | `--dry-run` | `AIDENHQ_DRY_RUN=1` | detect and print the plan; change nothing |
 | `--exposure <mode>` | `AIDENHQ_EXPOSURE` | how you reach the board: `public` (HTTPS on the server's public IP, behind your password and authenticator), `tailscale` (your tailnet) or `local` (loopback, through the SSH tunnel the installer prints). Unset, the release's setup picks (a rerun keeps the mode). Run the installer again with another mode to switch |
 | `--no-tailscale` | `AIDENHQ_NO_TAILSCALE=1` | the same as `--exposure local` |
+| `--one-click` | `AIDENHQ_ONE_CLICK=1` | the cloud one-click install: needs `--setup-token-hash` and `--exposure public`, implies `--non-interactive`. It prints no setup link (you already hold it), and a public HTTPS that doesn't come up fails the install instead of falling back to local. Refuses a release that predates one-click setup |
+| `--setup-token-hash <hex>` | `AIDENHQ_SETUP_TOKEN_HASH` | the SHA-256 (64 lowercase hex) of the setup token you hold; only the hash reaches the server |
 | `--uninstall` | `AIDENHQ_UNINSTALL=1` | stop and remove the services; keep data, vault, instance repo and packages |
 | `--verbose` | `AIDENHQ_VERBOSE=1` | stream every command's output |
 
@@ -84,8 +86,10 @@ Other inputs:
 - `AIDENHQ_OWNER_NAME`: the owner's name (default: the service user's name).
 - `AIDENHQ_TIMEZONE`: the owner's IANA timezone (`Asia/Dubai`), used for schedules and the morning brief. Default: the host's
   zone; on a Mac, this Mac's (the VM's clock is UTC).
-- `AIDENHQ_USER`: the service user when you run as root. The default is `aidenhq`, created with passwordless sudo and root's SSH keys,
-  because setup turns off root SSH login.
+- `AIDENHQ_USER`: the service user when you run as root. The service user must have uid 1000 (the Paperclip container runs as
+  that uid). Unset, the installer uses the server's normal login user with uid 1000 (a cloud image's `ubuntu`); if uid 1000
+  is free it creates `aidenhq` with uid 1000, passwordless sudo and root's SSH keys (setup turns off root SSH login); if
+  uid 1000 belongs to a system account it refuses before changing anything.
 - `OPENROUTER_KEY` (or `OPENROUTER_MANAGEMENT_KEY`) and `TS_AUTHKEY`: optional secrets. They go to the product's setup in a
   root-only config file (deleted afterwards) and are never printed. Without a model key the first-run page asks for it; without
   `TS_AUTHKEY` a host off the tailnet keeps the board on loopback, reached through the SSH tunnel the installer prints.
