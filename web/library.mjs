@@ -1,0 +1,313 @@
+// The /library page: web/public/library/index.html and index.md, from two lists.
+//   - library/marketplace.json: the community and verified entries (their display fields are already checked against the
+//     listing's module.yaml by the library workflow, so nothing is fetched per entry).
+//   - the official modules and recipes: each modules/*/module.yaml of the latest graduated release's product commit when
+//     RELEASE_READ_TOKEN is set (a deploy), else web/library-fixture.json (local and CI builds, offline).
+//   node web/library.mjs                           write the page (web/build.sh runs it before the include pass)
+//   node web/library.mjs --fixture <modules-dir>   regenerate web/library-fixture.json from a product checkout's modules/
+// The page is plain HTML with `<!--#include NAME-->` lines, resolved by web/build.sh like every page.
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const FIXTURE = join(here, "library-fixture.json");
+const GROUPS = [
+  ["start-your-day", "Start your day"],
+  ["code", "Stay on top of code"],
+  ["follow-ups", "Never drop a follow-up"],
+  ["meetings", "Prepare for meetings"],
+  ["week", "Keep your week on track"],
+];
+const BRANDS = { github: "GitHub", jira: "Jira", slack: "Slack", google: "Google", "open-loops": "Open loops", meetings: "Meeting notes" };
+const TIERS = { official: ["Official", "on"], verified: ["Verified", "r"], community: ["Community", "w"] };
+const GUIDE = "https://github.com/Aiden-HQ/aidenhq-distro/blob/main/library/CONTRIBUTING.md";
+
+// ---- reading a module.yaml: only the few fields the page shows, no YAML library (the build runs under plain Node) ----
+const scalar = (v) => {
+  v = v.trim();
+  if (v.startsWith('"')) { try { return JSON.parse(v); } catch { return v.slice(1, -1); } }
+  return v.replace(/^'(.*)'$/, "$1");
+};
+export function readModule(text) {
+  const top = (k) => { const m = text.match(new RegExp(`^${k}:[ \\t]*(.*)$`, "m")); return m ? scalar(m[1]) : ""; };
+  const needs = (text.match(/^needs:[ \t]*\[([^\]]*)\]/m)?.[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const routines = text.split(/^routines:[ \t]*$/m)[1] ?? "";
+  const first = (k) => { const m = routines.match(new RegExp(`^[ \\t-]*${k}:[ \\t]*(.*)$`, "m")); return m ? scalar(m[1]) : ""; };
+  return {
+    name: top("name"), kind: top("kind") || "module", description: top("description"), needs,
+    group: top("group"), sample: top("sample"), title: first("title"), schedule: first("schedule"),
+  };
+}
+
+// ---- the official list ----
+async function api(token, path, raw = false) {
+  const res = await fetch(`https://api.github.com/${path}`, {
+    headers: { authorization: `Bearer ${token}`, accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
+  });
+  if (!res.ok) throw new Error(`library: GitHub ${path} answered ${res.status}`);
+  return raw ? res.text() : res.json();
+}
+async function officialFromRelease(token) {
+  const { tag_name: tag } = await api(token, "repos/Aiden-HQ/aidenhq-distro/releases/latest");
+  const manifest = JSON.parse(await api(token, `repos/Aiden-HQ/aidenhq-distro/contents/releases/${tag}.json`, true));
+  const repo = manifest.kernel_repo || "Aiden-HQ/AidenHQ";
+  const { tree } = await api(token, `repos/${repo}/git/trees/${manifest.kernel}?recursive=1`);
+  const paths = tree.map((t) => t.path).filter((p) => /^modules\/[^/]+\/module\.yaml$/.test(p));
+  const mods = await Promise.all(paths.map(async (p) => readModule(await api(token, `repos/${repo}/contents/${p}?ref=${manifest.kernel}`, true))));
+  console.log(`library: official list from release ${tag} (${manifest.kernel.slice(0, 9)}), ${mods.length} modules`);
+  return mods;
+}
+function officialFromDir(dir) {
+  return readdirSync(dir).filter((d) => existsSync(join(dir, d, "module.yaml"))).sort().map((d) => readModule(readFileSync(join(dir, d, "module.yaml"), "utf8")));
+}
+
+// ---- entries ----
+const human = (s) => BRANDS[s] ?? s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ");
+const cut = (s, n) => { s = s.replace(/\s+/g, " ").trim(); const one = s.split(/(?<=[.!?])\s/)[0]; if (one.length <= n) return one; return one.slice(0, n).replace(/\s+\S*$/, "") + "…"; };
+const slugOf = (g) => GROUPS.find(([slug, label]) => g === slug || g === label)?.[0] ?? g;
+const entry = (m, tier, marketplace, author) => ({
+  name: m.name, display: m.title || human(m.name), kind: m.kind, summary: m.kind === "recipe" ? m.description : cut(m.description, 150),
+  needs: m.needs, group: slugOf(m.group), sample: m.sample, schedule: m.schedule, tier, marketplace, author,
+});
+async function load() {
+  const token = process.env.RELEASE_READ_TOKEN;
+  const official = token ? await officialFromRelease(token) : JSON.parse(readFileSync(FIXTURE, "utf8"));
+  const index = JSON.parse(readFileSync(join(here, "..", "library", "marketplace.json"), "utf8")).plugins ?? [];
+  return [
+    ...official.map((m) => entry(m, "official", "aidenhq", "AidenHQ")),
+    ...index.map((p) => entry({ name: p.name, kind: p.kind || "module", description: p.summary || "", needs: p.needs ?? [], group: p.group ?? "", sample: p.sample ?? "", title: "", schedule: "" },
+      p.tier === "verified" ? "verified" : "community", "library", p.author || "")),
+  ];
+}
+
+// ---- rendering ----
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const bold = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+const plain = (s) => s.replace(/\*\*/g, "");
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const needChip = (n) => (n.endsWith("?") ? `<span class="tag opt">${esc(human(n.slice(0, -1)))} (optional)</span>` : `<span class="tag r">${esc(human(n))}</span>`);
+const needText = (n) => (n.endsWith("?") ? `${human(n.slice(0, -1))} (optional)` : human(n));
+const when = (e) => (e.schedule && !/^[\d*/,-]+ /.test(e.schedule) ? cap(e.schedule) : "");
+const groupsOf = (recipes) => [...GROUPS, ...[...new Set(recipes.map((e) => e.group))].filter((g) => g && !GROUPS.some(([s]) => s === g)).map((g) => [g, cap(g)])]
+  .map(([slug, label]) => [slug, label, recipes.filter((e) => e.group === slug)]).filter(([, , l]) => l.length);
+
+function card(e) {
+  const [label, cls] = TIERS[e.tier];
+  const color = { official: "teal", verified: "blue", community: "amber" }[e.tier];
+  const rows = [
+    e.needs.length ? `<div><dt>Needs</dt><dd>${e.needs.map(needChip).join(" ")}</dd></div>` : e.kind === "recipe" ? `<div><dt>Needs</dt><dd class="lib-none">Nothing to connect</dd></div>` : "",
+    when(e) ? `<div><dt>Runs</dt><dd>${esc(when(e))}</dd></div>` : "",
+    e.author && (e.kind === "recipe" || e.tier !== "official") ? `<div><dt>By</dt><dd>${esc(e.author)}</dd></div>` : "",
+  ].join("");
+  return `<li class="lib-card" style="--c: var(--${color})" id="${esc(e.name)}">
+  <div class="lib-top"><h3>${esc(e.display)}</h3><span class="tag ${cls}">${label}</span></div>
+  <p class="lib-sum">${esc(e.summary)}</p>
+  ${e.sample ? `<p class="lib-sample">${bold(e.sample)}</p>` : ""}
+  <dl class="lib-meta">${rows}</dl>
+  <a class="btn btn-ghost btn-sm lib-install" href="/start/" data-entry="${esc(e.name)}@${e.marketplace}">Install from your board</a>
+</li>`;
+}
+const section = (id, title, intro, list) => `<section class="section-sm" id="${id}">
+  <div class="wrap">
+    <div class="lib-h"><h2>${esc(title)}</h2>${intro ? `<p>${esc(intro)}</p>` : ""}</div>
+    <ul class="lib-grid">
+${list.map(card).join("\n")}
+    </ul>
+  </div>
+</section>`;
+
+function page(all) {
+  const recipes = all.filter((e) => e.kind === "recipe");
+  const mods = all.filter((e) => e.kind !== "recipe");
+  const groups = groupsOf(recipes);
+  const listed = mods.filter((e) => e.tier !== "official").length;
+  const title = "Library: ready-made recipes and modules for AidenHQ";
+  const desc = `${recipes.length} ready-made recipes and ${mods.length} modules for AidenHQ, each with what it needs, what it sends you and when it runs. Install one from your board in a click; list your own by pull request.`;
+  const url = "https://aidenhq.ai/library/";
+  const ld = {
+    "@context": "https://schema.org",
+    "@graph": [{
+      "@type": "CollectionPage", "@id": `${url}#webpage`, url, name: title, description: desc, inLanguage: "en",
+      isPartOf: { "@id": "https://aidenhq.ai/#website" }, about: { "@id": "https://aidenhq.ai/#software" },
+      primaryImageOfPage: "https://aidenhq.ai/og/aidenhq.png",
+      breadcrumb: { "@type": "BreadcrumbList", itemListElement: [
+        { "@type": "ListItem", position: 1, name: "AidenHQ", item: "https://aidenhq.ai/" },
+        { "@type": "ListItem", position: 2, name: "Library", item: url }] },
+    }],
+  };
+  const alt = "AidenHQ: the workspace that runs itself. AI agents plan, build, ship and follow up around the clock, on a server you own.";
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+<link rel="canonical" href="${url}">
+<link rel="alternate" type="text/markdown" href="/library/index.md">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AidenHQ">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="https://aidenhq.ai/og/aidenhq.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${alt}">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(desc)}">
+<meta name="twitter:image" content="https://aidenhq.ai/og/aidenhq.png">
+<meta name="twitter:image:alt" content="${alt}">
+<!--#include head-->
+<script type="application/ld+json">
+${JSON.stringify(ld, null, 1)}
+</script>
+</head>
+<body>
+<!--#include header-->
+<main id="main">
+
+<section class="ph" style="--c: var(--violet)">
+  <div class="wrap ph-in">
+    <div>
+      <p class="eyebrow">Library</p>
+      <h1>See what AidenHQ can do for you, then install it in a click.</h1>
+      <p class="lede">The library lists ready-made recipes and modules. A recipe is one small job on a schedule you choose: a morning pull request digest, a prep sheet before each meeting, a Friday review. Each card shows what it needs, a sample of what it sends you and when it runs.</p>
+      <div class="btn-row">${[...groups.map(([slug, label]) => [slug, label]), ["modules", "Modules"]].map(([slug, label]) => `<a class="btn btn-ghost btn-sm" href="#${slug}">${esc(label)}</a>`).join("")}</div>
+    </div>
+    <div class="lib-board" id="lib-board">
+      <h2>Install from your board</h2>
+      <p>Enter your board's address once. Every Install button then opens that entry on your board, with every permission shown before you confirm.</p>
+      <form class="lib-form" id="lib-form" action="#" onsubmit="return false">
+        <label for="lib-url">Your board</label>
+        <div class="lib-row"><input id="lib-url" type="text" inputmode="url" placeholder="https://aidenhq.example.com" autocomplete="url" spellcheck="false"><button class="btn btn-primary btn-sm" type="submit">Save</button></div>
+        <p class="lib-note" id="lib-note" role="status">No board yet? <a class="lnk" href="/start/">Get AidenHQ running</a> and come back.</p>
+      </form>
+      <ul class="lib-tiers">
+        <li><span class="tag on">Official</span> Made and tested by the AidenHQ team.</li>
+        <li><span class="tag r">Verified</span> Passed the AI audit, then read by an AidenHQ maintainer.</li>
+        <li><span class="tag w">Community</span> Passed the AI audit. Not read by a person.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+${groups.map(([slug, label, list]) => section(slug, label, "", list)).join("\n\n")}
+
+${section("modules", "Modules", `Modules add agents, tools and connections. ${mods.length} are listed here${listed ? `, ${listed} of them from the community` : ""}.`, mods)}
+
+<section class="section-sm band" id="publish">
+  <div class="wrap">
+    <div class="lib-h"><h2>Publish your own</h2><p>Anyone can list a recipe or a module. Listing is a pull request, so every entry is checked before it appears here and on every board.</p></div>
+    <ol class="lib-steps">
+      <li><b>Publish it in a public repository.</b> A recipe is a <code>module.yaml</code> with one routine: its instructions, a schedule and what it needs.</li>
+      <li><b>Open a pull request.</b> Add one entry to <code>library/marketplace.json</code> in the AidenHQ distro repository: your repository and one exact commit.</li>
+      <li><b>An AI audit reads that exact commit.</b> It looks for data sent out, credential access, prompt injection and anything the description does not say. A failing audit blocks the listing.</li>
+      <li><b>Listed as Community, or Verified.</b> A maintainer who reads the version and stamps the pull request makes it Verified.</li>
+    </ol>
+    <div class="btn-row"><a class="btn btn-primary" href="${GUIDE}">Read the listing guide</a></div>
+  </div>
+</section>
+
+<section class="section-sm" id="safe">
+  <div class="wrap">
+    <div class="lib-h"><h2>How we keep it safe</h2><p>A library anyone can add to needs checks that do not depend on trusting the author.</p></div>
+    <ul class="lib-safe">
+      <li style="--c: var(--teal)"><h3>Three tiers</h3><p>Official, Verified and Community are set by the index and the review, never by an author's own claim.</p></li>
+      <li style="--c: var(--violet)"><h3>Audited at an exact commit</h3><p>Every entry is one repository at one commit. A new version is a new pull request and a new audit.</p></li>
+      <li style="--c: var(--pink)"><h3>Takedown by advisory</h3><p>If a listed version turns out to be harmful, a maintainer publishes an advisory and your board tells you. Nothing you installed changes under you.</p></li>
+      <li style="--c: var(--amber)"><h3>Every permission shown first</h3><p>Before you install, your board lists everything the entry can read and do, the serious permissions first, and you confirm it.</p></li>
+    </ul>
+  </div>
+</section>
+
+<!--#include cta-->
+
+</main>
+<!--#include footer-->
+<script>
+(function () {
+  var input = document.getElementById('lib-url'), note = document.getElementById('lib-note'), key = 'ahq-board-url';
+  var empty = note.innerHTML;
+  function load() { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } }
+  function clean(v) {
+    v = v.trim();
+    if (!v) return '';
+    if (!/^https?:\\/\\//i.test(v)) v = 'https://' + v;
+    try { var u = new URL(v); return u.origin + u.pathname.replace(/\\/+$/, ''); } catch (e) { return null; }
+  }
+  function apply(board) {
+    document.querySelectorAll('.lib-install').forEach(function (a) {
+      a.href = board ? board + '/#/fleet/library?entry=' + encodeURIComponent(a.dataset.entry).replace('%40', '@') : '/start/';
+    });
+    if (board) { note.textContent = 'Install buttons open '; var b = document.createElement('b'); b.textContent = board; note.appendChild(b); }
+    else note.innerHTML = empty;
+  }
+  var saved = load();
+  if (saved) { input.value = saved; apply(clean(saved)); }
+  document.getElementById('lib-form').addEventListener('submit', function () {
+    var board = clean(input.value);
+    if (board === null) { note.textContent = 'That does not look like an address.'; return; }
+    try { if (board) localStorage.setItem(key, board); else localStorage.removeItem(key); } catch (e) {}
+    apply(board);
+  });
+})();
+</script>
+</body>
+</html>
+`;
+}
+
+function markdown(all) {
+  const recipes = all.filter((e) => e.kind === "recipe");
+  const mods = all.filter((e) => e.kind !== "recipe");
+  const line = (e) => [
+    `- **${e.display}** (${TIERS[e.tier][0]}${e.author ? `, by ${e.author}` : ""}): ${plain(e.summary)}`,
+    `  - Needs: ${e.needs.length ? e.needs.map(needText).join(", ") : "nothing to connect"}.${when(e) ? ` Runs: ${when(e).toLowerCase()}.` : ""}`,
+    e.sample ? `  - Sample: "${plain(e.sample)}"` : "",
+    `  - Install: \`<your board>/#/fleet/library?entry=${e.name}@${e.marketplace}\``,
+  ].filter(Boolean).join("\n");
+  return `# See what AidenHQ can do for you, then install it in a click.
+
+> ${recipes.length} ready-made recipes and ${mods.length} modules for AidenHQ, each with what it needs, what it sends you and when it runs. Install one from your board in a click; list your own by pull request.
+
+The library lists ready-made recipes and modules. A recipe is one small job on a schedule you choose. Each entry has a tier: **Official** (made and tested by the AidenHQ team), **Verified** (passed the AI audit, then read by an AidenHQ maintainer) or **Community** (passed the AI audit, not read by a person).
+
+To install, open your board's Fleet, Library page, or use an entry's link below with your board's address in front. No board yet? See https://aidenhq.ai/start/.
+
+${groupsOf(recipes).map(([, label, list]) => `## ${label}\n\n${list.map(line).join("\n")}`).join("\n\n")}
+
+## Modules
+
+${mods.map(line).join("\n")}
+
+## Publish your own
+
+Anyone can list a recipe or a module by pull request. Publish it in a public repository, then add one entry (your repository and one exact commit) to \`library/marketplace.json\` in the AidenHQ distro repository. An AI audit reads that exact commit for data sent out, credential access, prompt injection and anything the description does not say; a failing audit blocks the listing. It is listed as Community, or Verified once a maintainer has read the version and stamped the pull request. The guide: ${GUIDE}
+
+## How we keep it safe
+
+- **Three tiers**, set by the index and the review, never by an author's own claim.
+- **Audited at an exact commit.** A new version is a new pull request and a new audit.
+- **Takedown by advisory.** A maintainer publishes an advisory and your board tells you; nothing you installed changes under you.
+- **Every permission shown first.** Before you install, your board lists everything the entry can read and do, the serious permissions first.
+`;
+}
+
+// ---- main ----
+const arg = process.argv.indexOf("--fixture");
+if (arg > 0) {
+  const mods = officialFromDir(process.argv[arg + 1]);
+  writeFileSync(FIXTURE, JSON.stringify(mods, null, 1) + "\n");
+  console.log(`library: ${mods.length} modules written to web/library-fixture.json`);
+} else {
+  const all = await load();
+  const out = join(here, "public", "library");
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "index.html"), page(all));
+  writeFileSync(join(out, "index.md"), markdown(all));
+  console.log(`library: page written (${all.filter((e) => e.kind === "recipe").length} recipes, ${all.filter((e) => e.kind !== "recipe").length} modules)`);
+}

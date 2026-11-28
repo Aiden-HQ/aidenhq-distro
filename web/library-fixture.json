@@ -1,0 +1,633 @@
+[
+ {
+  "name": "agent-builder",
+  "kind": "module",
+  "description": "The Agent Architect (designs, builds and improves agents; onboards each on its first work) and the agent templates it starts from.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "ai-reviewer",
+  "kind": "module",
+  "description": "The AI reviewer: blocks only explicit malice and approves everything else (fail open), one schema-bound model call of another family than the requester's whose only tools read the request's own change (any size).",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "apps-platform",
+  "kind": "module",
+  "description": "The apps platform: the DevOps Engineer, apps-mcp (the apps connection and the deploy, run, restart, rollback and app API write kinds, each a kernel record it executes), the gate, the app starter and the design system. Always installed (core requires it).",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "App incident",
+  "schedule": ""
+ },
+ {
+  "name": "aria",
+  "kind": "module",
+  "description": "Aria: your executive assistant for the calendar. She answers quick asks from your calendar, mail and documents, books and moves your meetings with a free time the code computed (booking first, never a menu), sorts out the back-and-forth with the other person in the chat you summon her in, sets reminders, and can tidy your week overnight if you turn that on.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "Aria first look",
+  "schedule": ""
+ },
+ {
+  "name": "board",
+  "kind": "module",
+  "description": "The owner's board (still the root compose's board service): the points other modules extend it through. board.signins: a vendor sign-in the board shows as a banner and connects at its https address (or on loopback). board.setup_flows: a module's guided setup. board.pages: a module's Fleet page. board.reads: a read tool the board calls for the owner's own view (Home), by id. board.reach: a way people reach a teammate (its own app, an email address), shown on the teammate's page.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "calendar-guard",
+  "kind": "recipe",
+  "description": "Every weekday at 7:00, the calendar problems in your next few days: double bookings, meetings with no agenda, and days packed back to back.",
+  "needs": [
+   "google"
+  ],
+  "group": "meetings",
+  "sample": "**Thursday has a double booking:** 11:00 Design review overlaps 11:30 Vendor call. Wednesday: 6 meetings back to back, no break before 15:00. 2 meetings this week with 5+ people have no agenda attached.",
+  "title": "Calendar guard",
+  "schedule": "every weekday at 7:00"
+ },
+ {
+  "name": "channel-telegram",
+  "kind": "module",
+  "description": "The owner's Telegram: their chat with Aiden (typed, and voice notes with the voice module), approval cards decided with single-use decision tokens, and a transport for owner-channel's notify. In the default bundle; Telegram itself is optional.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "chat-lane",
+  "kind": "module",
+  "description": "The fast chat lane: agents with a `chat:` block answer their chat (one task each, written on the board or to their own Telegram bots) in seconds with a light model, plus wake_at, wake_list and chat_send. Always installed (core requires it).",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "chief-of-staff",
+  "kind": "module",
+  "description": "Aiden (the chief of staff the owner talks to, who delegates and follows up), the Researcher (long research, drafts, task replies and recurring reports) and the daily brief.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "Prepare daily brief",
+  "schedule": ""
+ },
+ {
+  "name": "ci",
+  "kind": "module",
+  "description": "Self-hosted GitHub Actions runners (labels self-hosted, aidenhq) for the fleet org's app repos and any other org the owner's GitHub sign-in registers runners in (the product repo's): one fresh container per job.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "clickhouse",
+  "kind": "module",
+  "description": "ClickHouse Cloud's MCP server, passed through as the owner: its services, schemas and read-only SELECT queries.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "code-review",
+  "kind": "module",
+  "description": "Code Review: reviews pull requests on the repos you list, or one PR on request, and reviews a whole repository at a commit on request. Each moment (a PR opens, each push) runs a list of combos (engine: Codex, Claude Code or Codegenie; model; effort) in a credential-free box; each combo posts its own GitHub review, a write the AI reviewer approves, and its cost and findings are kept for later analysis. A repo review runs the ready-made options you pick (tools, upstream skills, deepsec) and publishes a report to Primer, private to you. Idle until a repo is added or a review is asked for: nothing runs or spends by itself.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "codehost-local",
+  "kind": "module",
+  "description": "Repositories on this server as the code host: bare repos under the data dir, change requests as git refs, the checks receipt, and an atomic squash merge. No GitHub needed.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "design",
+  "kind": "module",
+  "description": "The UI/UX Designer (mockups the Engineer builds from, the design system, design advice, an audit when an app moves to the starter) and the UI Reviewer (a designer's review of a PR or an app, on request: ranked design improvements with rendered fixes, and verified bugs).",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "dispatch",
+  "kind": "module",
+  "description": "Turns the kernel's wakes into jobs for every agent: which inbox rows start work (the asker rules), the job's prompt, and its outcome posted once.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "end-of-day-wrap",
+  "kind": "recipe",
+  "description": "Every weekday evening, what got done today, what slipped, and tomorrow's top three.",
+  "needs": [
+   "google",
+   "slack?"
+  ],
+  "group": "week",
+  "sample": "**Today: 6 done, 2 slipped.** Done: contract redline, Q1 hiring plan, 4 reviews. Slipped: WOR-231 (vendor call), WOR-240. Tomorrow's top 3: board deck (due Thu), 10:00 Priya 1:1, WOR-231. You told Lee you'd send the draft.",
+  "title": "End-of-day wrap",
+  "schedule": "every weekday at 18:00"
+ },
+ {
+  "name": "engine-codex",
+  "kind": "module",
+  "description": "Codex as the engine for runner jobs, on OpenRouter models through the model gateway, in an agent computer (codex-openrouter).",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "engine-opencode",
+  "kind": "module",
+  "description": "opencode as the engine for long-lived sessions, on OpenRouter models through the model gateway, in the standing session computer. It ships fully set up (gateway, models, connections, plugins, skills), so there is nothing to configure.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "engineering",
+  "kind": "module",
+  "description": "The Engineer agent for coding jobs (code, apps, the fleet's own setup and the product), run by the kernel in an engineer computer (OpenRouter models on Codex through the model gateway).",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "fleet-steward",
+  "kind": "module",
+  "description": "Fleet Steward, the fleet's operator: answers agents' questions from the owner's decisions, settles stuck work, owns each incident until it is resolved live (pause, stop, restart, roll back, the repair seen to production), routes every fix to its source, reviews other agents' outcomes, and keeps the notes, the people directory and agents' memory tidy.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "Owner tasks: re-triage",
+  "schedule": ""
+ },
+ {
+  "name": "follow-up-chaser",
+  "kind": "recipe",
+  "description": "Every weekday morning, what others owe you, oldest first, each with a short nudge drafted in your voice. Nothing is sent.",
+  "needs": [
+   "open-loops"
+  ],
+  "group": "follow-ups",
+  "sample": "**2 people owe you an answer.** Priya, the audit scope (WOR-210, 6 days). Sam, the vendor quote (WOR-198, 4 days). Nudges are drafted below; nothing was sent.",
+  "title": "Follow-up chaser",
+  "schedule": "every weekday at 10:00"
+ },
+ {
+  "name": "github",
+  "kind": "module",
+  "description": "One GitHub sign-in (a code typed at github.com). Agents read and write GitHub as you, labelled as AidenHQ: issues, pull requests, reviews, checks, Projects boards and code (GitHub's own MCP server, read-only, and AidenHQ's GitHub tools). The code host runs on your account too: task workspaces and cache clones, push, PR, merge at the reviewed head once green, create_repo, land, and the git rules that tier those writes.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "glean",
+  "kind": "module",
+  "description": "The organization's Glean, passed through whole as the owner: search, documents, people and meetings, and its writes (memory, artifacts, images) by name and reviewed.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "google",
+  "kind": "module",
+  "description": "Google Workspace: Gmail, Calendar, Drive and Docs (reads), plus calendar changes and Gmail drafts, sends and labels as you, each reviewed first.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "grading",
+  "kind": "module",
+  "description": "Completion checks as housekeeping: a delegated task's rubric, one check of it after the task closes (read from the agent's own report), and the result on the board. Nothing is held or sent back. In the default bundle.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "grafana",
+  "kind": "module",
+  "description": "Grafana for the runner's Engineer jobs (loopback MCP).",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "hubspot",
+  "kind": "module",
+  "description": "HubSpot CRM through HubSpot's remote MCP server, signed in as the owner on the board: reads, reviewed writes, and contacts, companies, deals and activities in the shared warehouse.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "inbox-zero",
+  "kind": "recipe",
+  "description": "Twice every weekday, your unread mail sorted into reply, delegate and archive suggestions. Nothing is sent, archived or deleted.",
+  "needs": [
+   "google"
+  ],
+  "group": "follow-ups",
+  "sample": "**4 emails need a reply**, 11 can be archived. Reply: Dana (contract redline, asks by Friday), Lee (board deck question). Delegate: invoice from Acme to Finance. Open Gmail to archive the rest.",
+  "title": "Inbox zero",
+  "schedule": "every weekday at 9:00 and 16:00"
+ },
+ {
+  "name": "intake",
+  "kind": "module",
+  "description": "Intake: turns what needs you in your inbox, Slack, Telegram and Primer comments into deduplicated tasks.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "Inbox scan",
+  "schedule": ""
+ },
+ {
+  "name": "jira",
+  "kind": "module",
+  "description": "Jira and Confluence through Atlassian's remote MCP server, passed through whole, signed in as the owner on the board with the scopes the owner picks.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "jira-sprint-pulse",
+  "kind": "recipe",
+  "description": "Every weekday morning, the Jira issues in your projects that are blocked or slipping toward the end of the sprint.",
+  "needs": [
+   "jira"
+  ],
+  "group": "code",
+  "sample": "**2 issues are blocked, 3 are slipping.** Blocked: PLAT-88 (waiting on Infra, 4 days), PLAT-91 (no owner). Slipping: PLAT-77, PLAT-80, PLAT-84 are still To Do with the sprint ending Friday.",
+  "title": "Jira sprint pulse",
+  "schedule": "every weekday at 9:30"
+ },
+ {
+  "name": "maintainer",
+  "kind": "module",
+  "description": "Watches, triages and fixes the GitHub repos you list (setting maintainer_repos): validates each issue labelled for a fix, hands the fix to an engineer, and sees it through to a merged PR that closes the issue. Per repo you can also have it label feature requests and build the ones you mark agent-build. Issues only: pull requests are Ship's.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "Maintainer: external triage",
+  "schedule": ""
+ },
+ {
+  "name": "meeting-prep",
+  "kind": "recipe",
+  "description": "Through the working day, a one-pager before each meeting in the next two hours: who is in it, what changed since last time, and what to decide.",
+  "needs": [
+   "google",
+   "meetings?"
+  ],
+  "group": "meetings",
+  "sample": "**Next: Roadmap sync at 14:00** (Dana, Lee, Priya). Last time: scope cut to 3 items; Priya owes the cost estimate (not yet sent). Decide today: ship date. Prep doc: Roadmap Q1 (Drive).",
+  "title": "Meeting prep",
+  "schedule": "every 2 hours on weekdays between 8:00 and 18:00"
+ },
+ {
+  "name": "meetings",
+  "kind": "module",
+  "description": "Nora (meeting notes): turns transcripts and Google Meet documents into notes in the Obsidian vault (ops-mcp) and the owner's action items into tasks.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "Meeting scan",
+  "schedule": ""
+ },
+ {
+  "name": "memory",
+  "kind": "module",
+  "description": "Agent memory: each crew agent keeps its own facts and lessons (memory_note, memory_forget, memory_rewrite), stored by the kernel and read into its handbook at every job and its fast chat lane each turn.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "model-tools",
+  "kind": "module",
+  "description": "The advisor (advisor_ask: a stronger model on a hard call) and fan-out workers (fanout_map: cheap tool-less workers over many items), and how agents use them.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "models-openrouter",
+  "kind": "module",
+  "description": "OpenRouter as the model provider: its key, set up on the first run. The gateway prices every call from OpenRouter's own models list, so any model OpenRouter lists works by its id.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "monitoring",
+  "kind": "module",
+  "description": "Host and fleet monitoring: Prometheus, node-exporter, cAdvisor, Alertmanager and Grafana. Every alert opens or updates a Fleet Steward task; critical ones also tell the owner in one line.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "one-on-one-prep",
+  "kind": "recipe",
+  "description": "Every Monday morning, a short prep for each 1:1 this week: what you owe them, what they owe you, and what you last talked about.",
+  "needs": [
+   "google",
+   "meetings?"
+  ],
+  "group": "meetings",
+  "sample": "**4 one-on-ones this week.** Tue Priya: you owe the budget answer; she owes the audit scope (WOR-210). Wed Sam: last time you discussed the promotion case. Thu Lee, Fri Dana: nothing open.",
+  "title": "1:1 prep",
+  "schedule": "every Monday at 8:00"
+ },
+ {
+  "name": "open-loops",
+  "kind": "module",
+  "description": "Tracks what others owe you (the waiting-on tasks Intake files) and drafts the chasers.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "Open loops sweep",
+  "schedule": ""
+ },
+ {
+  "name": "overdue-tasks-nudge",
+  "kind": "recipe",
+  "description": "Every weekday at 11:00, your board tasks that are past a date they carry, so nothing quietly slips.",
+  "needs": [],
+  "group": "follow-ups",
+  "sample": "**2 of your tasks are past their date.** WOR-231 Vendor call (due Tue, 3 days late). WOR-240 Board deck review (due Mon). Reply on a task to move it, snooze it or close it.",
+  "title": "Overdue tasks nudge",
+  "schedule": "every weekday at 11:00"
+ },
+ {
+  "name": "owner-channel",
+  "kind": "module",
+  "description": "The one way a message reaches the owner: agents' `notify`, and every message the kernel, the board and the runner have for them. Each one lands once: on its chat on the board, and on the first channel that delivers it (slack and channel-telegram are its transports). Duplicates drop, muted and routine messages wait for the board or the digest, and a message waits while every channel is down. In the default bundle.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "platform",
+  "kind": "module",
+  "description": "The product's own gate: the platform check on every push, PR and merge (the owner-approval records change alone), the fork switch-back routine and the improving prompts.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "Platform: fork switch-back",
+  "schedule": ""
+ },
+ {
+  "name": "pr-digest",
+  "kind": "recipe",
+  "description": "Every weekday morning, the pull requests that need you: waiting on your review, failing checks on yours, and reviews that went stale.",
+  "needs": [
+   "github"
+  ],
+  "group": "code",
+  "sample": "**3 pull requests need you.** Review requested: api#412 (2 days), web#98. Yours, failing: api#405 (lint). Waiting 5 days on your review: infra#77.",
+  "title": "PR digest",
+  "schedule": "every weekday at 8:30"
+ },
+ {
+  "name": "primer",
+  "kind": "module",
+  "description": "Primer: read, and publish documents when asked.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "release-notes-draft",
+  "kind": "recipe",
+  "description": "Every Friday afternoon, release notes drafted from the pull requests merged since your last release.",
+  "needs": [
+   "github"
+  ],
+  "group": "code",
+  "sample": "**Release notes drafted for api: 9 changes since v2.4.** New: webhook retries, CSV export. Fixed: 4 bugs. Internal: 3. The full draft is on the run's task, ready to edit and publish.",
+  "title": "Release notes draft",
+  "schedule": "every Friday at 15:00"
+ },
+ {
+  "name": "security",
+  "kind": "module",
+  "description": "Security Watch (CVE scans of everything we run, verified with the web, fix tasks) and the Red Teamer (attacks our own apps and agents, reports with a proof of concept, never patches).",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "Security scan triage",
+  "schedule": ""
+ },
+ {
+  "name": "server-manager",
+  "kind": "module",
+  "description": "Server Manager: keeps the Linux servers you list (Ubuntu LTS and Debian stable) patched over SSH, inside a quiet window, with one approval record per maintenance run and one status row per server. It checks, patches and reboots through typed operations only: no arbitrary commands, no ad hoc service restarts.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "sessions",
+  "kind": "module",
+  "description": "Sessions: long-lived work that waits on events or time. The Session agent holds one task as a real coding session in the always-on computer, idles at no cost, and wakes when a watched pull request changes or a timer is due; the event watches it arms are this module's service.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "ship",
+  "kind": "module",
+  "description": "Ship: owns every pull request's lifecycle on the repos it covers (the fleet's own, and the ones you add to Ship): per-repo settings and presets (cautious, full), one round engine for every PR, a task's own and a member's hand-off alike (repair, update-branch, wakes for red checks and code review's findings, holds that tell their owner, the merge on code review's pass, App approval), CI re-runs, and per repo Dependabot tasks and quiet contributor PRs (nudged, then closed). Pull requests are Ship's; the Maintainer does issues.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "slack",
+  "kind": "module",
+  "description": "Slack, basic and advanced. Basic: sign in and agents read Slack as you through Slack's MCP server (search, read, drafts, reviewed sends). Advanced, with your own Slack app: the instance's bot and live listener (Socket Mode) that feeds triage and src_slack, the owner's Slack command channel as chat with Aiden, a transport for owner-channel's notify (Slack DMs to the owner), slack_post (the slack.post write kind) and channel binding (/aiden assign-channel: @mentions in a bound channel become the agent's tasks).",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "slack-catchup",
+  "kind": "recipe",
+  "description": "Every weekday at noon, the Slack threads and direct messages you have not answered yet, most important first.",
+  "needs": [
+   "slack"
+  ],
+  "group": "follow-ups",
+  "sample": "**3 Slack threads wait on you.** Priya in DM: asked about the launch date (5 h). #platform: Lee asks you to approve the migration plan (yesterday). Dana mentioned you in #ops about the invoice.",
+  "title": "Slack catch-up",
+  "schedule": "every weekday at 12:00"
+ },
+ {
+  "name": "stale-pr-nudge",
+  "kind": "recipe",
+  "description": "Twice a week, your own pull requests that went quiet, each with the next step that would move it.",
+  "needs": [
+   "github"
+  ],
+  "group": "code",
+  "sample": "**2 of your pull requests went quiet.** api#405 (4 days): lint is failing, fix `no-unused-vars`. web#98 (3 days): approved by Dana, ready to merge.",
+  "title": "Stale PR nudge",
+  "schedule": "every Monday and Thursday at 10:00"
+ },
+ {
+  "name": "standup-draft",
+  "kind": "recipe",
+  "description": "Every weekday morning, your standup update drafted from what you did yesterday (pull requests, tickets, Slack threads), ready to paste.",
+  "needs": [
+   "github",
+   "jira?",
+   "slack?"
+  ],
+  "group": "start-your-day",
+  "sample": "Standup draft is ready. Yesterday: merged #412 (retry on webhook timeouts), reviewed #418 and #421, moved PLAT-88 to Done. Today: finish #425. Blocked: none. Full text to paste is below.",
+  "title": "Standup draft",
+  "schedule": "every weekday at 8:45"
+ },
+ {
+  "name": "tasks",
+  "kind": "module",
+  "description": "Task tools for every agent: read, create, delegate, comment on and close Paperclip tasks, as the calling agent.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "telegram",
+  "kind": "module",
+  "description": "Your own Telegram account: every chat in the warehouse (src_telegram), Intake triage of what you owe or are asked, and agents that read, draft and (reviewed) send as you.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "topic-watch",
+  "kind": "recipe",
+  "description": "Every weekday morning, the news from the last day on the topics you name, from the open web, with links.",
+  "needs": [],
+  "group": "start-your-day",
+  "sample": "**2 stories on your topics.** Stablecoin rules: the EU published its final technical standards (Reuters). Rollups: a new fraud-proof client shipped on testnet (The Block). Links below.",
+  "title": "Topic watch",
+  "schedule": "every weekday at 8:00"
+ },
+ {
+  "name": "voice",
+  "kind": "module",
+  "description": "Voice notes: talk to Aiden on Telegram and your voice notes are transcribed on this server (audio never leaves it). Off by default; turn it on here, nothing to set up. Typed messages work without it. Adds a 2 GB speech-to-text service and about 8 GB of disk.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "warehouse",
+  "kind": "module",
+  "description": "The shared Postgres warehouse (an app) every source ingests into, and the warehouse.sources point each source module contributes its schema and views to.",
+  "needs": [],
+  "group": "",
+  "sample": "",
+  "title": "",
+  "schedule": ""
+ },
+ {
+  "name": "weekly-review",
+  "kind": "recipe",
+  "description": "Every Friday afternoon, your week in review: wins, open loops, and how heavy next week's calendar is.",
+  "needs": [
+   "google"
+  ],
+  "group": "week",
+  "sample": "**Week in review: 14 tasks done.** Wins: vendor contract signed, Q1 plan approved. Open loops: 5, oldest is Sam's quote (9 days). Next week: 17 hours of meetings, Wednesday is the heaviest (5 meetings).",
+  "title": "Weekly review",
+  "schedule": "every Friday at 16:00"
+ }
+]

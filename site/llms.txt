@@ -40,7 +40,7 @@ user pays for their own server and their model usage.
 - [Apps](https://aidenhq.ai/apps/index.md): internal apps built from one sentence, shared behind your company login, and maintained automatically
 - [Safety](https://aidenhq.ai/safety/index.md): approval levels, deterministic guardrails, sovereign by design, model choice with zero data retention, budgets
 - [Integrations](https://aidenhq.ai/integrations/index.md): Slack, Telegram, Google, GitHub, Jira, Glean, Grafana, ClickHouse, OpenRouter; connect once, grant per agent and per tool
-- [Modules and distros](https://aidenhq.ai/modules/index.md): the kernel, the module list, one-step module add, distros, the open marketplace and licences
+- [Library](https://aidenhq.ai/library/index.md): ready-made recipes and modules (official, verified, community), what each needs, how to install from your board and how to list your own
 - [Get started](https://aidenhq.ai/start/index.md): install with your AI assistant in one line, open the link, set up your first teammate, then Home
 - [Install guide](https://aidenhq.ai/install/index.md): three ways to install, requirements, what happens next, cost and licence
 - [Installer script](https://get.aidenhq.ai): the POSIX shell installer itself, served as plain text (`--help` lists its options)

@@ -7,6 +7,8 @@ cd "$(dirname "$0")/.."
 rm -rf web/public && mkdir -p web/public
 cp -R site/. web/public/
 rm -rf web/public/_partials
+# The library page is generated (official list + library/marketplace.json); its includes resolve in the pass below.
+node web/library.mjs
 find web/public -name '*.html' | while IFS= read -r page; do
   awk '
     /^[ \t]*<!--#include [a-z0-9-]+-->[ \t]*$/ {
@@ -25,9 +27,9 @@ if grep -rl '<!--#include' web/public --include='*.html'; then echo "build.sh: u
 # llms-full.txt: every page's markdown twin and the agent install guide in one file, so it never drifts from the pages.
 {
   printf '# AidenHQ: the full site as markdown\n\n> Every page of https://aidenhq.ai as markdown, then the agent install guide (https://aidenhq.ai/prompt.md). The index is https://aidenhq.ai/llms.txt.\n'
-  for md in index.md start/index.md install/index.md workspace/index.md agents/index.md apps/index.md safety/index.md integrations/index.md modules/index.md prompt.md; do
+  for md in index.md start/index.md install/index.md workspace/index.md agents/index.md apps/index.md safety/index.md integrations/index.md library/index.md prompt.md; do
     printf '\n\n---\n\nSource: https://aidenhq.ai/%s\n\n' "$md"
-    cat "site/$md"
+    cat "web/public/$md"
   done
 } > web/public/llms-full.txt
 # get.aidenhq.ai serves the latest tagged release's install.sh (web/worker.js), not this copy.

@@ -41,7 +41,7 @@ owe you), Designer and reviewer (mockups and screenshot reviews) and Engineer (b
 - **Swap anytime:** turn agents on and off, or replace one with a better one. Every change is in your history and rolls
   back in a step.
 
-[Browse all agents and modules](https://aidenhq.ai/modules/index.md)
+[Browse the library](https://aidenhq.ai/library/index.md)
 
 ## Build agents without code
 
