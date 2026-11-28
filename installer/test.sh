@@ -63,6 +63,25 @@ else
   printf '%s\n' "$out" | sed 's/^/     /'
 fi
 
+# The release kernel check's two API reads must be authenticated. On the public product repo the optional
+# RELEASE_READ_TOKEN is unset, so a GH_TOKEN without the run-token fallback sends both reads out unauthenticated; they
+# then share GitHub-hosted runners' per-IP budget, and exhausting it fails the read and costs the release its tag (#143).
+# The step and its job are read from release.yml, so losing either the fallback or the check-runs permission fails here.
+release_yml=$here/.github/workflows/release.yml
+kernel_step=$(awk '/^      - name: The kernel is on product main and its CI passed$/{step=1; next} step && /^      - /{exit} step' "$release_yml")
+if printf '%s\n' "$kernel_step" | grep -qF 'GH_TOKEN: ${{ secrets.RELEASE_READ_TOKEN || github.token }}'; then
+  ok "the release kernel check falls back to the run token, never reading unauthenticated"
+else
+  bad "the release kernel check falls back to the run token, never reading unauthenticated"
+  printf '%s\n' "$kernel_step" | sed 's/^/     /'
+fi
+test_job=$(awk '/^  test:$/{job=1} job && /^  [a-z][a-z0-9-]*:$/ && !/^  test:$/{exit} job' "$release_yml")
+if printf '%s\n' "$test_job" | grep -qE '^      checks: read$'; then
+  ok "the release test job can read check runs"
+else
+  bad "the release test job can read check runs"
+fi
+
 case_ "a real release verifies, fetching only the product" pass "$K" '[ ! -e "$STATE_DIR/modules" ]'
 case_ "a placeholder sha stops it"               stop "TODO-kernel-sha"
 case_ "one flipped hex digit in the kernel sha"  stop "$(flip "$K")"
