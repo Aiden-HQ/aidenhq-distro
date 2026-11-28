@@ -756,7 +756,7 @@ finish() {
     printf '  Setup is ready at the link you already have: open it to finish in your browser.\n'
   elif [ -n "$SETUP_URL" ]; then
     printf '  Open this link to finish in your browser (one use, %s hours):\n\n    %s%s%s\n\n' "$([ "${SETUP_EXPOSURE:-}" = public ] && echo 24 || echo 72)" "$B" "$SETUP_URL" "$N"
-    printf '  It sets up your account and authenticator, your model key and your channels.\n'
+    printf '  It sets up your account and authenticator, an AI model and your channels.\n'
     case "${SETUP_EXPOSURE:-}" in
       public) printf '  The board is on the public Internet (%s), behind your password and authenticator. To keep it off\n' "${BOARD_URL:-https on this server}"
               printf '  the Internet, run this installer again with --exposure tailscale (it installs Tailscale and says how to sign in).\n' ;;
