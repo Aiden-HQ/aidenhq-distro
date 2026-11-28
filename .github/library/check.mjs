@@ -318,7 +318,6 @@ async function report() {
   const auditOk = checked && (entries.length === 0 || audited === "pass");
   const auditTitle = !checked ? "Not run: fix the listing check first" : entries.length === 0 ? "Nothing to audit" : audited === "pass" ? "Audit passed" : audited === "error" ? "The audit could not run" : "Audit found problems";
   await done("library-audit", auditOk, auditTitle, env.AUDIT_REPORT || auditTitle);
-  if (env.TOUCHED !== "true") return;
   const body = [
     "<!-- library-audit -->",
     `**Library listing check:** ${checked ? "valid" : "needs changes"}`,

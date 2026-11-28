@@ -7,23 +7,25 @@
 #           pass or fail, never an approval by itself.
 #   report  (write permission, no secret, no untrusted data run) the `library-check` and `library-audit` checks on the PR's
 #           head commit and one comment.
-# It runs on every PR to main, so `library-check` and `library-audit` can be required checks: a PR that does not touch
-# library/ gets two green no-op checks and no comment. A label event other than `verified` does nothing.
+# It runs only on PRs to main that touch library/ (and when such a PR is retargeted to main). A label event other than
+# `verified` does nothing; the label name is part of the concurrency group, so it never replaces a head run.
 # pull_request_target so the secret exists for a fork's PR; safe because nothing from the PR is executed or checked out:
 # the scripts, the brief and the workflow all come from the base branch.
 name: library
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
     branches: [main]
+    paths: ["library/**"]
 permissions: {}
 # One run at a time per PR, none cancelled: a cancelled run would leave its check pending.
 concurrency:
-  group: library-${{ github.event.pull_request.number }}
+  group: library-${{ github.event.pull_request.number }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name || 'head' }}
   cancel-in-progress: false
 jobs:
   check:
-    if: (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'verified'
+    # A title or body edit does nothing; a base change (a retarget to main) and a `verified` label change run the check.
+    if: (github.event.action != 'edited' || github.event.changes.base) && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'verified')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -35,7 +37,6 @@ jobs:
       ok: ${{ steps.check.outputs.ok }}
       entries: ${{ steps.check.outputs.entries }}
       problems: ${{ steps.check.outputs.problems }}
-      touched: ${{ steps.touched.outputs.touched }}
     env:
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -51,10 +52,6 @@ jobs:
       # The first library-check run on a head sha marks when it arrived: a `verified` label counts only after it.
       - name: Mark the head commit
         run: gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name=library-check -f head_sha="$HEAD_SHA" -f status=in_progress -f "output[title]=Checking the listing" -f "output[summary]=In progress." >/dev/null
-      - id: touched
-        run: |
-          n=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[].filename' | grep -c '^library/' || true)
-          echo "touched=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       # The PR's own edits are its index against the index where its branch left main (the merge base), so a listing
       # that main changed since is not read as the PR's edit.
       - name: Read the PR's index and advisories as data, and the merge base's index
@@ -120,7 +117,6 @@ jobs:
           CHECK_OK: ${{ needs.check.outputs.ok }}
           ENTRIES: ${{ needs.check.outputs.entries }}
           PROBLEMS: ${{ needs.check.outputs.problems }}
-          TOUCHED: ${{ needs.check.outputs.touched }}
           AUDIT_VERDICT: ${{ needs.audit.outputs.verdict }}
           AUDIT_REPORT: ${{ needs.audit.outputs.report }}
         run: bun .github/library/check.mjs report

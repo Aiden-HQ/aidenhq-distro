@@ -19,7 +19,7 @@ gitignored `CLAUDE.local.md`, never in this file.
   publish as pre-release), `graduate` (upgrade a test instance, promote to latest, mirror the release to the product repo). Their scripts are in
   `.github/release/`.
 - `library/`: the library index (`marketplace.json`, `advisories.json`, `CONTRIBUTING.md`, `AUDIT.md`: how third parties list a
-  module or recipe). `.github/workflows/library.yml` checks and audits every PR to it with the scripts in `.github/library/`
+  module or recipe). `.github/workflows/library.yml` checks and audits every PR that touches it with the scripts in `.github/library/`
   (they run from the base branch; the PR's index is data, never executed).
 - `site/`: the aidenhq.ai pages. Plain HTML with `<!--#include NAME-->` partials from `site/_partials/`; every page has
   a markdown twin (`index.md`) and a sitemap entry.
