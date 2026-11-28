@@ -349,8 +349,8 @@ resolve_user() {
   # The user that already has an install (reruns, --uninstall) wins; else, the product's Paperclip container runs as the
   # service user's uid and only works as 1000 (ops/setup.sh dies otherwise), so a normal uid-1000 user is used.
   if [ "$(id -u)" = 0 ] && [ -z "${AIDENHQ_USER:-}" ]; then
-    inst=$(getent passwd | awk -F: '$7 !~ "(nologin|false)$" { print $1 ":" $6 }' | while IFS=: read -r name home; do
-      [ ! -f "$home/aidenhq/ops/setup.sh" ] || { echo "$name"; break; }
+    inst=$(getent passwd | awk -F: -v any="$UNINSTALL" '$1 != "root" && $7 !~ "(nologin|false)$" && (any == 1 || $3 == 1000) { print $1 ":" $6 }' | while IFS=: read -r name home; do
+      [ ! -f "$home/aidenhq-instance/instance.yaml" ] || { echo "$name"; break; }
     done)
     u1000=$(getent passwd 1000 | awk -F: '$6 ~ "^/home/" && $7 !~ "(nologin|false)$" { print $1 }')
     SVC=${inst:-${u1000:-$SVC}}
