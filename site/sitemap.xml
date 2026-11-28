@@ -2,7 +2,8 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://aidenhq.ai/</loc><lastmod>2026-11-26</lastmod></url>
   <url><loc>https://aidenhq.ai/start/</loc><lastmod>2026-11-26</lastmod></url>
-  <url><loc>https://aidenhq.ai/install/</loc><lastmod>2026-11-26</lastmod></url>
+  <url><loc>https://aidenhq.ai/install/</loc><lastmod>2026-11-28</lastmod></url>
+  <url><loc>https://aidenhq.ai/install/cloud/</loc><lastmod>2026-11-28</lastmod></url>
   <url><loc>https://aidenhq.ai/workspace/</loc><lastmod>2026-11-26</lastmod></url>
   <url><loc>https://aidenhq.ai/agents/</loc><lastmod>2026-11-26</lastmod></url>
   <url><loc>https://aidenhq.ai/apps/</loc><lastmod>2026-11-26</lastmod></url>
@@ -12,7 +13,8 @@
   <url><loc>https://aidenhq.ai/prompt.md</loc><lastmod>2026-11-26</lastmod></url>
   <url><loc>https://aidenhq.ai/index.md</loc><lastmod>2026-11-26</lastmod></url>
   <url><loc>https://aidenhq.ai/start/index.md</loc><lastmod>2026-11-26</lastmod></url>
-  <url><loc>https://aidenhq.ai/install/index.md</loc><lastmod>2026-11-26</lastmod></url>
+  <url><loc>https://aidenhq.ai/install/index.md</loc><lastmod>2026-11-28</lastmod></url>
+  <url><loc>https://aidenhq.ai/install/cloud/index.md</loc><lastmod>2026-11-28</lastmod></url>
   <url><loc>https://aidenhq.ai/workspace/index.md</loc><lastmod>2026-11-26</lastmod></url>
   <url><loc>https://aidenhq.ai/agents/index.md</loc><lastmod>2026-11-26</lastmod></url>
   <url><loc>https://aidenhq.ai/apps/index.md</loc><lastmod>2026-11-26</lastmod></url>

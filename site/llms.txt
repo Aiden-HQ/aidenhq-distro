@@ -43,6 +43,7 @@ user pays for their own server and their model usage.
 - [Library](https://aidenhq.ai/library/index.md): ready-made recipes and modules (official, verified, community), what each needs, how to install from your board and how to list your own
 - [Get started](https://aidenhq.ai/start/index.md): install with your AI assistant in one line, open the link, set up your first teammate, then Home
 - [Install guide](https://aidenhq.ai/install/index.md): three ways to install, requirements, what happens next, cost and licence
+- [Cloud server guide](https://aidenhq.ai/install/cloud/index.md): rent a server at Hetzner, DigitalOcean or Hostinger and have AidenHQ install itself on first boot
 - [Installer script](https://get.aidenhq.ai): the POSIX shell installer itself, served as plain text (`--help` lists its options)
 
 ## Optional

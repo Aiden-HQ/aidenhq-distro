@@ -22,7 +22,7 @@ _Animation: the install command runs on a fresh server, checks it, installs what
 
 ## Pick the one that suits you.
 
-All three end in the same place: your own workspace, with its agents ready for their first job.
+All four end in the same place: your own workspace, with its agents ready for their first job.
 
 ### Ask your coding agent
 
@@ -39,6 +39,12 @@ On the server, as root or a user with sudo. It installs Docker and Node itself, 
 ```sh
 curl -fsSL https://get.aidenhq.ai | sh
 ```
+
+### Rent a server
+
+No terminal. Create a server at Hetzner, DigitalOcean or Hostinger with one pasted script, then open your private link.
+
+[Read the cloud server guide](https://aidenhq.ai/install/cloud/index.md)
 
 ### Step by step
 
