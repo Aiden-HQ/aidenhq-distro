@@ -401,10 +401,12 @@ ensure_user() {
   else
     say "using $SVC; root's SSH keys it lacks are added to it, because setup turns off root SSH login"
   fi
-  # Root's keys the service user lacks are appended: the operator's key always reaches it before setup hardens SSH.
+  # Root's keys the service user lacks are appended, written as that user (never through its symlinks as root): the
+  # operator's key always reaches it before setup hardens SSH.
   if [ "$(id -u)" = 0 ] && [ -s /root/.ssh/authorized_keys ]; then
-    run install -d -m 700 -o "$SVC" -g "$SVC" "$SVC_HOME/.ssh"
-    run sh -c 'f=$1/.ssh/authorized_keys; touch "$f"; while IFS= read -r k; do [ -z "$k" ] || grep -qxF "$k" "$f" || echo "$k" >>"$f"; done </root/.ssh/authorized_keys; chown "$2:$2" "$f"; chmod 600 "$f"' _ "$SVC_HOME" "$SVC"
+    run runuser -u "$SVC" -- sh -c 'umask 077; d=$1/.ssh; mkdir -p "$d" && chmod 700 "$d" || exit 1; f=$d/authorized_keys; touch "$f"
+      [ ! -s "$f" ] || [ -z "$(tail -c1 "$f")" ] || echo >>"$f"
+      while IFS= read -r k || [ -n "$k" ]; do [ -z "$k" ] || grep -qxF "$k" "$f" || printf "%s\n" "$k" >>"$f"; done' _ "$SVC_HOME" </root/.ssh/authorized_keys
   fi
   [ "$DRY" = 1 ] || SVC_UID=$(id -u "$SVC")
   NEW_USER=0
@@ -593,6 +595,10 @@ ensure_owner_email() {
     ?*@?*.?*) ;;
     *) refuse "set AIDENHQ_OWNER_EMAIL=<email>: the board's owner account is made for it" ;;
   esac
+  # No name given: the email's local part, words split on . _ - + and capitalised (jane.doe@x -> Jane Doe).
+  if [ -z "${AIDENHQ_OWNER_NAME:-}" ] && [ -n "${AIDENHQ_OWNER_EMAIL:-}" ]; then
+    AIDENHQ_OWNER_NAME=$(printf '%s' "${AIDENHQ_OWNER_EMAIL%%@*}" | tr '._+-' '    ' | awk '{ for (i = 1; i <= NF; i++) printf "%s%s%s", (i > 1 ? " " : ""), toupper(substr($i, 1, 1)), substr($i, 2) }')
+  fi
 }
 # The owner's timezone: AIDENHQ_TIMEZONE, a plain IANA zone name, passed to setup as TIMEZONE. Unset on a Mac it is this
 # Mac's zone (the VM's clock is UTC); unset on Linux setup uses the host's.
