@@ -377,10 +377,10 @@ svc() { # PASSWD-LINE-OF-UID-1000 [AIDENHQ_USER]: prints "<SVC> <NEW_USER> <refu
   (
     # shellcheck disable=SC1091
     . "$work/lib.sh"
-    setup_ui; DIR='' REFUSALS=''; [ -z "${2:-}" ] || AIDENHQ_USER=$2
+    setup_ui; DIR='' REFUSALS=''; [ -z "${2:-}" ] || AIDENHQ_USER=$2; UNINSTALL=${3:-0}
     line=$1
-    id() { case "$1" in ubuntu|other|mudit) return 0 ;; -u) if [ $# -eq 1 ]; then echo 0; else case "$2" in ubuntu|mudit) echo 1000 ;; other) echo 1001 ;; *) return 1 ;; esac; fi ;; *) command id "$@" ;; esac; }
-    getent() { [ "$2" = 1000 ] && { [ -z "$line" ] || echo "$line"; return 0; }; case "$2" in ubuntu|other|mudit) echo "$2:x:1000:1000::/home/$2:/bin/bash" ;; esac; return 0; }
+    id() { case "$1" in ubuntu|other|mudit) return 0 ;; aidenhq) [ -n "${PASSWD_ALL:-}" ] ;; -u) if [ $# -eq 1 ]; then echo 0; else case "$2" in ubuntu|mudit) echo 1000 ;; other|aidenhq) echo 1001 ;; *) return 1 ;; esac; fi ;; *) command id "$@" ;; esac; }
+    getent() { [ "$1 $#" = "passwd 1" ] && { [ -z "${PASSWD_ALL:-}" ] || printf '%s\n' "$PASSWD_ALL"; return 0; }; [ "$2" = 1000 ] && { [ -z "$line" ] || echo "$line"; return 0; }; case "$2" in ubuntu|other|mudit) echo "$2:x:1000:1000::/home/$2:/bin/bash" ;; aidenhq) echo "aidenhq:x:1001:1001::$work/h/aidenhq:/bin/bash" ;; esac; return 0; }
     resolve_user
     echo "$SVC $NEW_USER ${REFUSALS:+refused: $REFUSALS}"
   )
@@ -389,6 +389,12 @@ r=$(svc 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash'); if [ "$r" = "ubuntu 0 " ]
 r=$(svc ''); if [ "$r" = "aidenhq 1 " ]; then ok "a free uid 1000 gets a new aidenhq"; else bad "free uid 1000: $r"; fi
 r=$(svc 'daemon:x:1000:1000::/var/lib/daemon:/usr/sbin/nologin'); case "$r" in "aidenhq 1 refused:"*"uid 1000 belongs to 'daemon'"*) ok "a system account on uid 1000 is refused, naming it" ;; *) bad "system uid 1000: $r" ;; esac
 r=$(svc 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash' other); case "$r" in "other 0 refused:"*"other has uid 1001"*) ok "an explicit user without uid 1000 is refused" ;; *) bad "explicit user: $r" ;; esac
+
+mkdir -p "$work/h/aidenhq/aidenhq-instance"; : >"$work/h/aidenhq/aidenhq-instance/instance.yaml"
+r=$(PASSWD_ALL="ubuntu:x:1000:1000::/home/ubuntu:/bin/bash
+aidenhq:x:1001:1001::$work/h/aidenhq:/bin/bash" svc 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash' '' 1); case "$r" in "aidenhq 0 refused:"*) ok "--uninstall as root targets the user that has the install, not the uid-1000 user" ;; *) bad "existing install user not preferred: $r" ;; esac
+r=$(PASSWD_ALL="ubuntu:x:1000:1000::/home/ubuntu:/bin/bash
+aidenhq:x:1001:1001::$work/h/aidenhq:/bin/bash" svc 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash'); case "$r" in "ubuntu 0 ") ok "a rerun keeps the uid-1000 user" ;; *) bad "existing install user not preferred: $r" ;; esac
 
 # --one-click: needs the hash and a public exposure, implies non-interactive, never prints a link.
 oc() { ( # shellcheck disable=SC1091

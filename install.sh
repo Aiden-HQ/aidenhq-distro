@@ -346,10 +346,14 @@ resolve_user() {
     SUDO=sudo SVC="$(id -un)"
     [ -z "${AIDENHQ_USER:-}" ] || [ "$AIDENHQ_USER" = "$SVC" ] || die "AIDENHQ_USER only applies when run as root"
   fi
-  # The product's Paperclip container runs as the service user's uid and only works as 1000 (ops/setup.sh dies otherwise).
+  # The user that already has an install (reruns, --uninstall) wins; else, the product's Paperclip container runs as the
+  # service user's uid and only works as 1000 (ops/setup.sh dies otherwise), so a normal uid-1000 user is used.
   if [ "$(id -u)" = 0 ] && [ -z "${AIDENHQ_USER:-}" ]; then
+    inst=$(getent passwd | awk -F: -v any="$UNINSTALL" '$1 != "root" && $7 !~ "(nologin|false)$" && (any == 1 || $3 == 1000) { print $1 ":" $6 }' | while IFS=: read -r name home; do
+      [ ! -f "$home/aidenhq-instance/instance.yaml" ] || { echo "$name"; break; }
+    done)
     u1000=$(getent passwd 1000 | awk -F: '$6 ~ "^/home/" && $7 !~ "(nologin|false)$" { print $1 }')
-    [ -z "$u1000" ] || SVC=$u1000
+    SVC=${inst:-${u1000:-$SVC}}
   fi
   case "$SVC" in root) die "AidenHQ runs as a normal user; set AIDENHQ_USER" ;; *[!a-z0-9_-]*|'') die "AIDENHQ_USER must be a plain user name" ;; esac
   if id "$SVC" >/dev/null 2>&1; then
