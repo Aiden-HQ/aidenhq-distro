@@ -20,7 +20,7 @@ AIDENHQ_OWNER_EMAIL="$OWNER_EMAIL" AIDENHQ_OWNER_NAME="$OWNER_NAME" sh /root/aid
 
 ## Hetzner
 
-Cloud Console, Create server: nearest location, Ubuntu 24.04, Regular Performance CPX32 (4 vCPU, 8 GB, 160 GB; CPX31 in the US locations; from 30.49 euro a month excluding VAT), public IPv4, paste the script into Cloud config. Cloud firewall: allow TCP 22, 443, 8446.
+Cloud Console, Create server: Falkenstein, Nuremberg or Helsinki, Ubuntu 24.04, Cost-Optimized CX33 (4 vCPU, 8 GB, 80 GB; 8.49 euro a month excluding VAT; in another location, or for more room, Regular Performance CPX32 with 160 GB), public IPv4, paste the script into Cloud config. Cloud firewall: allow TCP 22, 443, 8446.
 
 ## DigitalOcean
 
