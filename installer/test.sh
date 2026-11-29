@@ -224,6 +224,12 @@ expect "--exposure takes public, tailscale or local; --no-tailscale is local" pa
   "parse_args --exposure public && [ \"\$EXPOSURE/\$NO_TS\" = public/0 ] && parse_args --no-tailscale && [ \"\$EXPOSURE/\$NO_TS\" = local/1 ] \
    && parse_args --exposure=local && [ \"\$NO_TS\" = 1 ] && ! (parse_args --exposure funnel) 2>/dev/null"
 
+expect "--exposure cloudflare needs --domain (a DNS name), and --domain needs cloudflare" pass \
+  "unset AIDENHQ_DOMAIN; parse_args --exposure cloudflare --domain example.com && [ \"\$EXPOSURE/\$DOMAIN\" = cloudflare/example.com ] && parse_args --exposure=cloudflare --domain=a.b.io \
+   && ! (parse_args --exposure cloudflare) 2>/dev/null && ! (parse_args --exposure cloudflare --domain 'x;y') 2>/dev/null \
+   && ! (parse_args --exposure public --domain example.com) 2>/dev/null && ! (parse_args --domain example.com) 2>/dev/null \\
+   && ! (parse_args --exposure cloudflare --domain example.com-) 2>/dev/null && ! (parse_args --exposure cloudflare --domain 127.0.0.1) 2>/dev/null"
+
 expect "a public install's link lasts 24 hours, says how to go private, and names the mode" pass \
   "DRY=0 VERBOSE=0 N='' B='' G='' Y='' LOG=/dev/null DIR=/x SETUP_URL=https://203.0.113.7:8446/setup?token=t SSH_TUNNEL='' SETUP_EXPOSURE=public BOARD_URL=https://203.0.113.7
    sudo() { return 1; }; out=\$(finish); printf '%s\n' \"\$out\" | grep -q 'one use, 24 hours' && printf '%s\n' \"\$out\" | grep -q 'again with --exposure tailscale' \
