@@ -16,6 +16,9 @@
 #                                                and authenticator), tailscale (your tailnet) or local (an SSH tunnel).
 #                                                Default: tailscale on a tailnet, else public, else (behind NAT, a Mac's VM)
 #                                                local; a rerun keeps the mode. Run again with another mode to switch.
+#                                                cloudflare: everything on your own domain through a Cloudflare tunnel, nothing open
+#                                                inbound; needs --domain. Setup prints one Cloudflare sign-in link to authorize.
+#   --domain <zone>     AIDENHQ_DOMAIN           a domain on your Cloudflare account (example.com); only with --exposure cloudflare
 #   --no-tailscale      AIDENHQ_NO_TAILSCALE=1   the same as --exposure local
 #   --one-click         AIDENHQ_ONE_CLICK=1      the cloud's one-click install: needs --setup-token-hash and --exposure public, implies
 #                                                --non-interactive; no setup link is printed (the user already has it) and a failed
@@ -191,7 +194,7 @@ sha256() { if have sha256sum; then sha256sum "$1" | cut -d' ' -f1; else shasum -
 parse_args() {
   REL="${AIDENHQ_RELEASE:-$DEFAULT_RELEASE}" DIR="${AIDENHQ_DIR:-}" NONINT="${AIDENHQ_NON_INTERACTIVE:-0}"
   DRY="${AIDENHQ_DRY_RUN:-0}" NO_TS="${AIDENHQ_NO_TAILSCALE:-0}" UNINSTALL="${AIDENHQ_UNINSTALL:-0}"
-  VERBOSE="${AIDENHQ_VERBOSE:-0}" EXPOSURE="${AIDENHQ_EXPOSURE:-}" ONE_CLICK="${AIDENHQ_ONE_CLICK:-0}" TOKEN_HASH="${AIDENHQ_SETUP_TOKEN_HASH:-}"
+  VERBOSE="${AIDENHQ_VERBOSE:-0}" EXPOSURE="${AIDENHQ_EXPOSURE:-}" ONE_CLICK="${AIDENHQ_ONE_CLICK:-0}" TOKEN_HASH="${AIDENHQ_SETUP_TOKEN_HASH:-}" DOMAIN="${AIDENHQ_DOMAIN:-}"
   while [ $# -gt 0 ]; do
     case "$1" in
       --release) [ $# -ge 2 ] || die "--release needs a name"; REL="$2"; shift ;;
@@ -201,8 +204,10 @@ parse_args() {
       --non-interactive|-y|--yes) NONINT=1 ;;
       --dry-run) DRY=1 ;;
       --no-tailscale) NO_TS=1 ;;
-      --exposure) [ $# -ge 2 ] || die "--exposure needs a mode: public, tailscale or local"; EXPOSURE="$2"; shift ;;
+      --exposure) [ $# -ge 2 ] || die "--exposure needs a mode: public, tailscale, cloudflare or local"; EXPOSURE="$2"; shift ;;
       --exposure=*) EXPOSURE="${1#*=}" ;;
+      --domain) [ $# -ge 2 ] || die "--domain needs a domain on your Cloudflare account, e.g. example.com"; DOMAIN="$2"; shift ;;
+      --domain=*) DOMAIN="${1#*=}" ;;
       --one-click) ONE_CLICK=1 ;;
       --setup-token-hash) [ $# -ge 2 ] || die "--setup-token-hash needs a SHA-256 hex"; TOKEN_HASH="$2"; shift ;;
       --setup-token-hash=*) TOKEN_HASH="${1#*=}" ;;
@@ -217,7 +222,12 @@ parse_args() {
   for v in DRY NO_TS UNINSTALL VERBOSE NONINT ONE_CLICK; do eval "case \$$v in 1|true|yes) $v=1 ;; *) $v=0 ;; esac"; done
   # --no-tailscale is local; local is passed to setup as --no-tailscale, which every release's setup knows.
   [ "$NO_TS" = 0 ] || EXPOSURE="${EXPOSURE:-local}"
-  case "$EXPOSURE" in ''|public|tailscale) ;; local) NO_TS=1 ;; *) die "--exposure is public, tailscale or local, not '$EXPOSURE'" ;; esac
+  case "$EXPOSURE" in ''|public|tailscale|cloudflare) ;; local) NO_TS=1 ;; *) die "--exposure is public, tailscale, cloudflare or local, not '$EXPOSURE'" ;; esac
+  if [ "$EXPOSURE" = cloudflare ]; then
+    [ -n "$DOMAIN" ] || die "--exposure cloudflare needs your domain, a zone on your Cloudflare account: --domain example.com"
+    case "$DOMAIN" in *[!A-Za-z0-9.-]*|.*|*.|*..*|-*|*.-*|*-.*) die "--domain '$DOMAIN' is not a DNS name (for example example.com)" ;; *.*) ;; *) die "--domain '$DOMAIN' is not a DNS name (for example example.com)" ;; esac
+  elif [ -n "$DOMAIN" ]; then die "--domain only goes with --exposure cloudflare"
+  fi
   if [ "${ONE_CLICK:-0}" = 1 ]; then
     NONINT=1
     [ "$EXPOSURE" = public ] || die "--one-click needs --exposure public"
@@ -234,7 +244,8 @@ usage() {
     '  --dir <path>       product checkout (AIDENHQ_DIR; default ~<user>/aidenhq)' \
     '  --non-interactive  never wait on a terminal (AIDENHQ_NON_INTERACTIVE=1)' \
     '  --dry-run          detect and plan only (AIDENHQ_DRY_RUN=1)' \
-    '  --exposure <mode>  public, tailscale or local (AIDENHQ_EXPOSURE; default: tailscale on a tailnet, else public)' \
+    '  --exposure <mode>  public, tailscale, cloudflare or local (AIDENHQ_EXPOSURE; default: tailscale on a tailnet, else public)' \
+    '  --domain <zone>    your domain on Cloudflare, with --exposure cloudflare (AIDENHQ_DOMAIN)' \
     '  --no-tailscale     the same as --exposure local (AIDENHQ_NO_TAILSCALE=1)' \
     '  --one-click        cloud one-click install: needs --setup-token-hash and --exposure public (AIDENHQ_ONE_CLICK=1)' \
     '  --setup-token-hash <hex>  SHA-256 of the setup token the user holds (AIDENHQ_SETUP_TOKEN_HASH)' \
@@ -687,15 +698,15 @@ run_setup() {
   log "+ setup $*"
   # The product's own progress lines ("• ..." and AIDENHQ_PROGRESS=...) reach the terminal; everything goes to the log.
   # The release goes into the new instance.yaml (all three, or none when this copy wasn't cut for it).
-  # The mode goes in the environment (AIDENHQ_EXPOSURE), never as a flag an older release's setup would refuse; local also
+  # The mode and domain go in the environment (AIDENHQ_EXPOSURE, AIDENHQ_DOMAIN), never as a flag an older release's setup would refuse; local also
   # as --no-tailscale (above), which every release knows.
-  { $SUDO env AIDENHQ_USER="$SVC" AIDENHQ_EXPOSURE="${EXPOSURE:-}" OWNER_EMAIL="$AIDENHQ_OWNER_EMAIL" OWNER_NAME="${AIDENHQ_OWNER_NAME:-$SVC}" TIMEZONE="${AIDENHQ_TIMEZONE:-}" MODULES="${MODULES:-}" \
+  { $SUDO env AIDENHQ_USER="$SVC" AIDENHQ_EXPOSURE="${EXPOSURE:-}" AIDENHQ_DOMAIN="${DOMAIN:-}" OWNER_EMAIL="$AIDENHQ_OWNER_EMAIL" OWNER_NAME="${AIDENHQ_OWNER_NAME:-$SVC}" TIMEZONE="${AIDENHQ_TIMEZONE:-}" MODULES="${MODULES:-}" \
       AIDENHQ_RELEASE="${REL_COMMIT:+$REL}" AIDENHQ_RELEASE_REPO="${REL_COMMIT:+$DISTRO_REPO}" AIDENHQ_RELEASE_SHA="$REL_COMMIT" \
       MAX_CONCURRENT="$MAX_CONCURRENT" TIMEOUT_MINUTES="$JOB_TIMEOUT" CI_RUNNERS="$CI_RUNNERS" AIDENHQ_PROGRESS_BASE="${PROGRESS_SLICE:-}" \
       ${TOKEN_HASH:+AIDENHQ_SETUP_TOKEN_HASH="$TOKEN_HASH" AIDENHQ_NO_FALLBACK=1} \
       bash "$KCOPY/ops/setup.sh" "$@" </dev/null 2>&1 && echo 0 >"$TMPD/rc" || echo $? >"$TMPD/rc"; } \
     | tee -a "$LOG" "$TMPD/setup.out" | while IFS= read -r l; do
-        case "$l" in "• "*) say "${l#• }" ;; AIDENHQ_PROGRESS=*) printf '%s\n' "$l" ;; *) if [ "$VERBOSE" = 1 ]; then printf '    %s\n' "$l"; fi ;; esac
+        case "$l" in "• "*) say "${l#• }" ;; AIDENHQ_PROGRESS=*) printf '%s\n' "$l" ;; *https://dash.cloudflare.com/*) printf '\n    %s\n\n' "$l" ;; *) if [ "$VERBOSE" = 1 ]; then printf '    %s\n' "$l"; fi ;; esac
       done
   rc=$(cat "$TMPD/rc")
   rm_penv
@@ -759,12 +770,14 @@ finish() {
   if [ "${ONE_CLICK:-0}" = 1 ]; then
     printf '  Setup is ready at the link you already have: open it to finish in your browser.\n'
   elif [ -n "$SETUP_URL" ]; then
-    printf '  Open this link to finish in your browser (one use, %s hours):\n\n    %s%s%s\n\n' "$([ "${SETUP_EXPOSURE:-}" = public ] && echo 24 || echo 72)" "$B" "$SETUP_URL" "$N"
+    case "${SETUP_EXPOSURE:-}" in public|cloudflare) LINK_HOURS=24 ;; *) LINK_HOURS=72 ;; esac
+    printf '  Open this link to finish in your browser (one use, %s hours):\n\n    %s%s%s\n\n' "$LINK_HOURS" "$B" "$SETUP_URL" "$N"
     printf '  It sets up your account and authenticator, an AI model and your channels.\n'
     case "${SETUP_EXPOSURE:-}" in
       public) printf '  The board is on the public Internet (%s), behind your password and authenticator. To keep it off\n' "${BOARD_URL:-https on this server}"
               printf '  the Internet, run this installer again with --exposure tailscale (it installs Tailscale and says how to sign in).\n' ;;
       local) ;;
+      cloudflare) printf '  The board is on your own domain through a Cloudflare tunnel (%s), behind your password and authenticator.\n' "${BOARD_URL:-your domain}" ;;
       *) [ -n "$SSH_TUNNEL" ] || printf '  Your device must be on the same tailnet.\n' ;;
     esac
   elif [ -n "$INST_YAML" ]; then   # an upgrade or a repair: the owner's account exists, there is no setup link
@@ -1010,6 +1023,7 @@ mac_inner() {
   # Only the mode the owner asked for: unset, the VM's setup keeps a rerun's mode, and a new VM (behind the Mac's NAT, no
   # public IPv4) lands on local by itself.
   if [ "$NO_TS" = 1 ]; then set -- "$@" --no-tailscale; elif [ -n "${EXPOSURE:-}" ]; then set -- "$@" --exposure "$EXPOSURE"; fi
+  [ -z "${DOMAIN:-}" ] || set -- "$@" --domain "$DOMAIN"
   [ "$VERBOSE" = 1 ] && set -- "$@" --verbose
   [ "$NONINT" = 1 ] && set -- "$@" --non-interactive
   [ -z "$DIR" ] || set -- "$@" --dir "$DIR"
