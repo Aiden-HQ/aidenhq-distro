@@ -1,0 +1,184 @@
+{
+  "changelog": {
+    "fixed": [
+      {
+        "text": "Agents no longer send emails on their own from another agent's request; they now draft the message and wait for your approval.",
+        "title": "Gmail"
+      },
+      {
+        "text": "Messages and approval button taps now go through once even after a timeout or restart, preventing duplicate comments and lost taps.",
+        "title": "Telegram and WhatsApp"
+      },
+      {
+        "text": "Snoozing a task from inside a Needs you item now clears it from your Needs you list until the date you picked.",
+        "title": "Home"
+      },
+      {
+        "text": "Moving a waiting task back to To Do now wakes its agent immediately instead of putting the task straight back to sleep.",
+        "title": "Tasks"
+      },
+      {
+        "text": "Ship now checks every open pull request in a repository instead of stopping at the newest 100, so older quiet ones still get nudged.",
+        "title": "Ship"
+      },
+      {
+        "text": "Engineers working on part of a task you created can now hand it back to you properly instead of getting stuck.",
+        "title": "Engineers"
+      },
+      {
+        "text": "Temporary connection hiccups now reconnect automatically instead of dropping your WhatsApp link until you re-pair it.",
+        "title": "WhatsApp"
+      },
+      {
+        "text": "Reopening a closed pull request now restores its open review findings instead of letting the pull request pass unchecked.",
+        "title": "Code Review"
+      }
+    ],
+    "highlights": [
+      {
+        "body": "You can now connect more than one Slack workspace to your office. Your agents read, search, and post across every workspace you add, with search results labelled by workspace while your bot stays in your primary one. Add another workspace from the Slack module in Settings.",
+        "title": "Connect multiple Slack workspaces"
+      },
+      {
+        "body": "Interactive sessions on a ChatGPT plan now accept live messages while an agent is working, matching how Claude and OpenRouter sessions work. You no longer have to wait for a turn to finish before guiding the work.",
+        "title": "Live input on ChatGPT sessions"
+      },
+      {
+        "body": "The Delegated view in Tasks now opens as a board with Working, Waiting on you, Queued, and Done today columns. You can switch back to the list view anytime from the toolbar, and on phones each column appears as a tab.",
+        "title": "Delegated tasks board view"
+      },
+      {
+        "body": "Approval cards on the board and in Telegram now show the task name, what was originally asked, and a plain explanation of why the decision came to you. You can review the full context at a glance before approving or declining.",
+        "title": "Clearer approval cards"
+      }
+    ],
+    "improved": [
+      {
+        "text": "Settings now shows your running release separately from the one you follow, with a Re-apply button if an update failed or rolled back.",
+        "title": "Clearer Updates page"
+      },
+      {
+        "text": "Ship now posts its status comment right away on hand-off and explains in that comment whenever it updates the branch.",
+        "title": "Instant Ship hand-offs"
+      },
+      {
+        "text": "Agents waiting on another task to close or a pull request to deploy now wake up right away instead of waiting for a daily timer.",
+        "title": "Faster waiting task wakes"
+      },
+      {
+        "text": "Agents now have GitHub tools, common utilities, and a clear tool list built into their computers so Engineers finish fixes with fewer wasted steps.",
+        "title": "Better equipped agent workspaces"
+      },
+      {
+        "text": "Stateful apps now redeploy automatically when needed without waiting for an approval card and keep their routes paused until healthy.",
+        "title": "Automatic app redeploys"
+      },
+      {
+        "text": "The Maintainer's daily limit for outside contributors now counts only rejected or duplicate issues, so helpful contributors are no longer held back.",
+        "title": "Smarter Maintainer triage cap"
+      },
+      {
+        "text": "Settings now stops you from turning off the module powering your active AI provider until you switch to another one first.",
+        "title": "Safer module deactivation"
+      }
+    ],
+    "new": [
+      {
+        "text": "You can now browse, toggle, and set up modules directly from Settings, with modules awaiting setup or phone pairing listed first.",
+        "title": "Modules in Settings"
+      },
+      {
+        "text": "Pick any date from the Later menu or task drawer to schedule a task straight into Upcoming under that day.",
+        "title": "Custom dates in Later"
+      },
+      {
+        "text": "Server setup can now put your board, sign-in, and apps on your own domain through a single Cloudflare sign-in link.",
+        "title": "One-link Cloudflare setup"
+      },
+      {
+        "text": "Telegram now shows a typing indicator whenever an agent is actively working on your task.",
+        "title": "Telegram typing indicator"
+      },
+      {
+        "text": "Any agent can now auto-close tasks assigned to you, including ones you created, when it cites clear evidence, with one-tap Reopen always available.",
+        "title": "Evidence-based task closing"
+      }
+    ],
+    "summary": "This release makes it easier to stay on top of your office across more workspaces and clearer views. You can now connect multiple Slack workspaces, track delegated work on a new board view, and see full context on every approval card. It also brings live input to ChatGPT sessions alongside a broad sweep of fixes across messaging, tasks, and Ship.",
+    "under_the_hood": "A broad reliability sweep fixed dozens of edge cases across the board, messaging channels, document summaries, meeting scans, app previews, and background job recovery. We also tightened setup checks for fresh installs and updated the clarity guidelines agents follow when building interfaces."
+  },
+  "images": {
+    "ai-reviewer-ai-reviewer": "ghcr.io/aiden-hq/ai-reviewer-ai-reviewer@sha256:b1d4547483d36a8ae912647d2918b95f37d7aa076bd940df118a1a324007cabb",
+    "apps-mcp": "ghcr.io/aiden-hq/apps-mcp@sha256:b420881c2b700785b55249d32ee2804518792c18838207c6a20fcbb4e3ad4557",
+    "aria-aria": "ghcr.io/aiden-hq/aria-aria@sha256:0ee48455e4b37e8dc551f2adde0e35db0b470a5f92b07c3cb5b2392cc2a4925e",
+    "board": "ghcr.io/aiden-hq/board@sha256:50d76b95bfc68e8aebd7fcac653097c821d195f9cc90ac6a2a903bfc13ebf704",
+    "channel-push-push": "ghcr.io/aiden-hq/channel-push-push@sha256:57d05a39b6453f25c429d61bbb07397a31e669a84ff126ec2b88abf6f8206596",
+    "channel-telegram-telegram": "ghcr.io/aiden-hq/channel-telegram-telegram@sha256:ffe310391f949c442e03d8385b0c4c21a1f059526b09f9750eea4da94ceab7f9",
+    "chat-lane-lane": "ghcr.io/aiden-hq/chat-lane-lane@sha256:9cb76b983a38c5643a7b7874f80f7a8c929b5c4037d4bebe5e23989049e72d15",
+    "ci-runner": "ghcr.io/aiden-hq/ci-runner@sha256:6914ad6757096d6630db9b863d469f52955352f8ca3dd51344d6bf30ef3f3f7c",
+    "clickhouse-mcp": "ghcr.io/aiden-hq/clickhouse-mcp@sha256:80414a6a65857d12402deb94df482b7e8367c032369cfeade2e94e77d4a70f3c",
+    "code-review-code-review": "ghcr.io/aiden-hq/code-review-code-review@sha256:4feb8e11910ed44094dcb0a4bc633ca98231fdfc65f802a04f19944c434eae63",
+    "computer-agent-base": "ghcr.io/aiden-hq/computer-agent-base@sha256:448f24d9329bf2e127c39ef60d42276f833951469ad9350b77e8305cb298b046",
+    "computer-browser": "ghcr.io/aiden-hq/computer-browser@sha256:83a6e540dc03a70320239669415569397d4a5920e3bb22a3d5b5fc25141d600e",
+    "computer-engineer": "ghcr.io/aiden-hq/computer-engineer@sha256:7563eefdb848941fcb7bfaa2aefbce99b39b2650c18d9597f7a3297a0b9e891f",
+    "computer-session": "ghcr.io/aiden-hq/computer-session@sha256:2a0168a24a33891e6c1626d2d1555a88bc271cadbc7a5b1b4f37dcebfe57ebb0",
+    "design-design": "ghcr.io/aiden-hq/design-design@sha256:06fd45e8b26af92e4303da25d707fef2cf2c6b02ea72909dbe428c2b000cd681",
+    "dispatch-dispatch": "ghcr.io/aiden-hq/dispatch-dispatch@sha256:29365e90c1621a574794c8cc7ba54c9668629cd129781a6b396b163d0da6fc34",
+    "fleet-steward-fleet-steward": "ghcr.io/aiden-hq/fleet-steward-fleet-steward@sha256:fa4dd298e067aa8d0663518766177af3b046d768d8c8217f70c6b32a9e272e6a",
+    "github-github": "ghcr.io/aiden-hq/github-github@sha256:7306cf1146d3b41cfd79e38824cc8ce22671548c440acd53e89ea49a59f81a89",
+    "glean-mcp": "ghcr.io/aiden-hq/glean-mcp@sha256:b976d84b259803a688fe46fe249b10eb5e381683ff3594147f6264341077c4f7",
+    "google-workspace-mcp": "ghcr.io/aiden-hq/google-workspace-mcp@sha256:084f250892bb0a31561e00b3941965ddbeefdc95469193cc9cbb81a4c68205d8",
+    "grading-grading": "ghcr.io/aiden-hq/grading-grading@sha256:46328843a2fc27433a02b55838a40df14e78d0fb88eb178d51d4a57d18017e12",
+    "grafana-mcp": "ghcr.io/aiden-hq/grafana-mcp@sha256:7ab3c8397488d6e4d278f55ef830a607b225b9b02ccabff7a65a7f00976200b5",
+    "hubspot-mcp": "ghcr.io/aiden-hq/hubspot-mcp@sha256:03fb3a00c8d4d0e3da79622e0f01f14349c402049f72260484d928d4abefd899",
+    "jira-mcp": "ghcr.io/aiden-hq/jira-mcp@sha256:6212d942986918499bbe107d24fe3a1b18c8ec3fefb6e6606c5cb2b18d5df4d8",
+    "maintainer-watcher": "ghcr.io/aiden-hq/maintainer-watcher@sha256:02a11f7b79d7dde2b0f74525611461c61c75a8aa16e1d337eb3fba3c1ad14b0f",
+    "meetings-ops-mcp": "ghcr.io/aiden-hq/meetings-ops-mcp@sha256:789a031700f7f2ce5fce848ba5625d2fb0663a7f50cc2baf52cb82d1ec063bb0",
+    "monitoring-alertmanager": "ghcr.io/aiden-hq/monitoring-alertmanager@sha256:788aa2452a1f71b104cf1b33b73bb993f8e980fea43cf4c3d62c0d451ae2217d",
+    "monitoring-cadvisor": "ghcr.io/aiden-hq/monitoring-cadvisor@sha256:c2b72234405b02876c83c571b43df57dfd569726b232ca2aae0bf811b6657782",
+    "monitoring-grafana": "ghcr.io/aiden-hq/monitoring-grafana@sha256:3f38281f577580c37b10e1c6ca1ed33032fa18f2ccce71d15fd501e63037c9d5",
+    "monitoring-mcp-grafana": "ghcr.io/aiden-hq/monitoring-mcp-grafana@sha256:1d755deebf57f2cd260a4e6538855e8cc4b71d26741ea43440aca9396204f69b",
+    "monitoring-node-exporter": "ghcr.io/aiden-hq/monitoring-node-exporter@sha256:c64813deb96799a16c747330ff24280733d12f30166ab76f4a22edfe24493f80",
+    "monitoring-prometheus": "ghcr.io/aiden-hq/monitoring-prometheus@sha256:b59cea5f74a3c81d45bb70fc20cbbfc2e6330a6c187d07f985e4400c0b862784",
+    "owner-channel-notify": "ghcr.io/aiden-hq/owner-channel-notify@sha256:177bf6b66f47dac35fa2f13451fe4256ecf093faaec66c796839630b31fe6ae0",
+    "primer-db": "ghcr.io/aiden-hq/primer-db@sha256:30ad68c1e82755a547e4ee168d71fb01a883631990b6387b7126da737854678c",
+    "primer-mcp": "ghcr.io/aiden-hq/primer-mcp@sha256:4590038cbea71cad2c0e7fab611dc013328cb81b07a477eaa28ef975e6b6974f",
+    "primer-server": "ghcr.io/aiden-hq/primer-server@sha256:774cf7dcac72eeac1198b1ed28cfb8674c6c60c841428c8a8e3778a1abe1ed8b",
+    "security-scanner": "ghcr.io/aiden-hq/security-scanner@sha256:56aaba835087c23523a5871499d70190fb54bdddcbc18f0692cb4c1c197497b7",
+    "server-manager-ssh": "ghcr.io/aiden-hq/server-manager-ssh@sha256:be859b1dd2595fb25051af698959c61c6fcf0d455b51bb0d3040b4d4b35f56c3",
+    "sessions-sessions": "ghcr.io/aiden-hq/sessions-sessions@sha256:8751cffe78a68a3a661f854f7c9dd07434d87244d4538ac5cf89955b494cfba5",
+    "ship-ship": "ghcr.io/aiden-hq/ship-ship@sha256:dd30fad33cceb75ba0d93253a4a6c46a5b338920ccb6f2b9ca7741d28d08aeff",
+    "slack-live": "ghcr.io/aiden-hq/slack-live@sha256:9a09d2df345637daf8805f93d59c04f5ad1f73bf3c82536a61a3f8dc24579a7c",
+    "slack-mcp": "ghcr.io/aiden-hq/slack-mcp@sha256:ad367665ad84cec05b9b4446b44434bb5f9b8f852530c839cfd3ac71e44c5e99",
+    "tasks-mcp": "ghcr.io/aiden-hq/tasks-mcp@sha256:fbbe6ac348c5246d630143499a5ac39c3e59be5f4cb10fe32286f7eac2862477",
+    "telegram-live": "ghcr.io/aiden-hq/telegram-live@sha256:c9c4badc70047c8a86d3f0b2b4ff0108724ea9c94ac0a9ed32db2ef4d177211c",
+    "voice-whisper": "ghcr.io/aiden-hq/voice-whisper@sha256:11e0af4a87f37c45ff9bf05c7cc86760337d82969ff999fbe10e5d4228b9ac79",
+    "warehouse-search": "ghcr.io/aiden-hq/warehouse-search@sha256:0a905f2d2208adafd40e27c0dd3d32abe7ac2327fa5e3710a65bc6516ae32530",
+    "whatsapp-live": "ghcr.io/aiden-hq/whatsapp-live@sha256:46d2eeb49db8db05aa1a3ecb30b7f87ea640074c0358df7151a520f66dae3fde"
+  },
+  "kernel": "92524c069ad264f1dd55f747856ac137de4efbf0",
+  "kernel_repo": "Aiden-HQ/AidenHQ",
+  "notes": [
+    "Connect multiple Slack workspaces",
+    "Live input on ChatGPT sessions",
+    "Delegated tasks board view",
+    "Clearer approval cards",
+    "New: Modules in Settings. You can now browse, toggle, and set up modules directly from Settings, with modules awaiting setup or phone pairing listed first.",
+    "New: Custom dates in Later. Pick any date from the Later menu or task drawer to schedule a task straight into Upcoming under that day.",
+    "New: One-link Cloudflare setup. Server setup can now put your board, sign-in, and apps on your own domain through a single Cloudflare sign-in link.",
+    "New: Telegram typing indicator. Telegram now shows a typing indicator whenever an agent is actively working on your task.",
+    "New: Evidence-based task closing. Any agent can now auto-close tasks assigned to you, including ones you created, when it cites clear evidence, with one-tap Reopen always available.",
+    "Improved: Clearer Updates page. Settings now shows your running release separately from the one you follow, with a Re-apply button if an update failed or rolled back.",
+    "Improved: Instant Ship hand-offs. Ship now posts its status comment right away on hand-off and explains in that comment whenever it updates the branch.",
+    "Improved: Faster waiting task wakes. Agents waiting on another task to close or a pull request to deploy now wake up right away instead of waiting for a daily timer.",
+    "Improved: Better equipped agent workspaces. Agents now have GitHub tools, common utilities, and a clear tool list built into their computers so Engineers finish fixes with fewer wasted steps.",
+    "Improved: Automatic app redeploys. Stateful apps now redeploy automatically when needed without waiting for an approval card and keep their routes paused until healthy.",
+    "Improved: Smarter Maintainer triage cap. The Maintainer's daily limit for outside contributors now counts only rejected or duplicate issues, so helpful contributors are no longer held back.",
+    "Improved: Safer module deactivation. Settings now stops you from turning off the module powering your active AI provider until you switch to another one first.",
+    "Fixed: Gmail. Agents no longer send emails on their own from another agent's request; they now draft the message and wait for your approval.",
+    "Fixed: Telegram and WhatsApp. Messages and approval button taps now go through once even after a timeout or restart, preventing duplicate comments and lost taps.",
+    "Fixed: Home. Snoozing a task from inside a Needs you item now clears it from your Needs you list until the date you picked.",
+    "Under the hood: A broad reliability sweep fixed dozens of edge cases across the board, messaging channels, document summaries, meeting scans, app previews, and background job recovery. We also tightened setup checks for fresh installs and updated the clarity guidelines agents follow when building in"
+  ],
+  "release": "2026.11.29.1"
+}
