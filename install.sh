@@ -225,6 +225,8 @@ parse_args() {
   case "$EXPOSURE" in ''|public|tailscale|cloudflare) ;; local) NO_TS=1 ;; *) die "--exposure is public, tailscale, cloudflare or local, not '$EXPOSURE'" ;; esac
   if [ "${EXPOSURE:-}" = cloudflare ]; then
     [ -n "$DOMAIN" ] || die "--exposure cloudflare needs your domain, a zone on your Cloudflare account: --domain example.com"
+    case "$DOMAIN" in *'
+'*) die "--domain '$DOMAIN' is not a DNS name (for example example.com)" ;; esac
     DOMAIN=$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')
     printf '%s\n' "$DOMAIN" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$' || die "--domain '$DOMAIN' is not a DNS name (for example example.com)"
   elif [ -n "$DOMAIN" ]; then die "--domain only goes with --exposure cloudflare"
@@ -764,6 +766,7 @@ finish() {
   if [ -n "${AIDENHQ_MAC_VM:-}" ]; then
     [ "$DRY" = 1 ] || [ -z "$SETUP_URL" ] || (umask 077; printf '%s\n' "$SETUP_URL" >"$STATE_DIR/setup-url") || :
     [ "$DRY" = 1 ] || [ -z "${BOARD_URL:-}" ] || (umask 077; printf '%s\n' "$BOARD_URL" >"$STATE_DIR/board-url") || :
+    [ "$DRY" = 1 ] || [ -z "${SETUP_EXPOSURE:-}" ] || (umask 077; printf '%s\n' "$SETUP_EXPOSURE" >"$STATE_DIR/setup-exposure") || :
     return 0
   fi
   progress_emit ready   # 100%, and the link follows
@@ -1044,7 +1047,7 @@ mac_inner() {
   fi
   vm_sh sh -c 'cat >"$HOME/.aidenhq-install.sh"' <"$src" || die "can't copy the installer into the VM"
   w='f=$HOME/.aidenhq-install.env; set -a; . "$f"; set +a; shred -u "$f" 2>/dev/null || rm -f "$f"
-    rm -f "$HOME/.aidenhq/setup-url" "$HOME/.aidenhq/board-url"; exec sh "$HOME/.aidenhq-install.sh" "$@"'
+    rm -f "$HOME/.aidenhq/setup-url" "$HOME/.aidenhq/board-url" "$HOME/.aidenhq/setup-exposure"; exec sh "$HOME/.aidenhq-install.sh" "$@"'
   if [ -n "${AIDENHQ_RELEASE_FILE:-}" ]; then   # a Mac path: the VM gets a copy
     vm_sh sh -c 'cat >"$HOME/.aidenhq-release.json"' <"$AIDENHQ_RELEASE_FILE" || die "can't read AIDENHQ_RELEASE_FILE=$AIDENHQ_RELEASE_FILE"
     w="AIDENHQ_RELEASE_FILE=\$HOME/.aidenhq-release.json; export AIDENHQ_RELEASE_FILE; $w"
@@ -1068,6 +1071,7 @@ mac_inner() {
   SETUP_URL=$(vm_sh sh -c 'cat "$HOME/.aidenhq/setup-url" 2>/dev/null || :' </dev/null | tr -d '\r')
   # Without Tailscale the link is on the VM's loopback (3120 sign-in, 3121 the board), which Lima forwards to this Mac's.
   case "$SETUP_URL" in http://*:3120/*|http://*:3121/*) SETUP_URL="http://localhost:${SETUP_URL#http://*:}" ;; esac
+  SETUP_EXPOSURE=$(vm_sh sh -c 'cat "$HOME/.aidenhq/setup-exposure" 2>/dev/null || :' </dev/null | tr -d '\r')
   BOARD_URL=$(vm_sh sh -c 'cat "$HOME/.aidenhq/board-url" 2>/dev/null || :' </dev/null | tr -d '\r')
   case "$BOARD_URL" in http://*:3121) BOARD_URL=http://localhost:3121 ;; esac
 }
@@ -1078,11 +1082,11 @@ mac_finish() {
   if [ "$DRY" = 1 ]; then printf '\n%sDry run done.%s Nothing on this Mac changed. A real run ends with the link to open here.\n' "$Y" "$N"; return 0; fi
   printf '\n%sAidenHQ is running in its Linux VM on this Mac.%s\n\n' "$G$B" "$N"
   if [ -n "$SETUP_URL" ]; then
-    LINK_HOURS=72; [ "${EXPOSURE:-}" != cloudflare ] || LINK_HOURS=24
+    LINK_HOURS=72; [ "${SETUP_EXPOSURE:-}" != cloudflare ] || LINK_HOURS=24
     printf '  Open this link in a browser on this Mac (one use, %s hours):\n\n    %s%s%s\n\n' "$LINK_HOURS" "$B" "$SETUP_URL" "$N"
     case "$SETUP_URL" in
       http://localhost:3120/*|http://localhost:3121/*) printf '  The VM'"'"'s browser ports (3121, 3120, 3130) are forwarded to this Mac'"'"'s localhost; nothing else in the VM is.\n' ;;
-      *) if [ "${EXPOSURE:-}" = cloudflare ]; then printf '  The board is on your own domain through a Cloudflare tunnel; no tailnet needed.\n'
+      *) if [ "${SETUP_EXPOSURE:-}" = cloudflare ]; then printf '  The board is on your own domain through a Cloudflare tunnel; no tailnet needed.\n'
          else printf '  This Mac (and any device you use) must be on the same tailnet as the VM.\n'; fi ;;
     esac
   elif [ -n "$UPGRADED" ]; then printf '  The VM is updated to release %s. Open the board you already use.\n' "$REL"
