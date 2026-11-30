@@ -53,7 +53,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new <target> 'id -un; . /et
 It must connect without a password prompt and print `root` or `sudo-ok`. If not, ask for key-based root access or
 passwordless sudo. **Root installs:** the installer runs AidenHQ as a service user with root's SSH keys and passwordless
 sudo: `aidenhq` unless the image already has a uid-1000 login such as `ubuntu` (the dry run's `service user:` line names
-it). Keep using root for everything except the service checks in step 6.
+it). Keep using the same SSH target for every step.
 
 ## 3. Secrets (only if needed)
 
@@ -125,11 +125,17 @@ ssh <target> 'grep -E "^AIDENHQ_(EXPOSURE|BOARD_URL|SETUP_URL|SSH_TUNNEL)=" ~/ai
   Replace its host with the address you SSH to; keep the user and every local port as printed (3121 the board, 3120
   sign-in, 3130 the owner's apps: each is part of its address, so a different local port doesn't work).
 
-Then check the services as the service user (for root installs, the `service user:` from step 2; on a Mac, run them inside the VM with
-`limactl shell aidenhq`, or `~/.aidenhq/lima/bin/limactl` when `limactl` isn't on PATH):
+Then check the services as the service user, over the same connection: `<svc>` is the dry run's `service user:` (on a
+Mac, run the quoted script inside the VM with `limactl shell aidenhq`, or `~/.aidenhq/lima/bin/limactl` when `limactl`
+isn't on PATH):
 
 ```sh
-ssh <user>@<host> 'curl -fsS http://127.0.0.1:3120/healthz; echo; curl -fsS http://127.0.0.1:3100/api/health; echo; XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active aidenhq-kernel aidenhq-computers; cd ~/aidenhq && docker compose ps --format "{{.Service}} {{.State}}"'
+ssh <target> 'sudo -iu <svc> sh -s' <<'EOF'
+curl -fsS http://127.0.0.1:3120/healthz; echo
+curl -fsS http://127.0.0.1:3100/api/health; echo
+XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active aidenhq-kernel aidenhq-computers
+cd ~/aidenhq && docker compose ps --format "{{.Service}} {{.State}}"
+EOF
 ```
 
 Expect `ok`, JSON with `"status":"ok"`, two `active` (`aidenhq-kernel` runs the model gateway, tool proxy and jobs;
