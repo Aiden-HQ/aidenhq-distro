@@ -1,0 +1,165 @@
+{
+  "changelog": {
+    "fixed": [
+      {
+        "text": "Listing or searching tasks on busy instances with long comment threads no longer fails with a server error.",
+        "title": "Tasks"
+      },
+      {
+        "text": "Agents on a basic Slack connection can now draft messages once you update your Slack app and grant the permission.",
+        "title": "Slack drafts"
+      },
+      {
+        "text": "Meeting scans now read every page of Google Drive updates so recordings are no longer missed when many files change at once.",
+        "title": "Google Drive meeting scans"
+      },
+      {
+        "text": "Meetings whose recordings captured no transcript are now saved with a short note instead of failing on every scan.",
+        "title": "Empty meeting recordings"
+      },
+      {
+        "text": "Catching up across many releases at once no longer fails the update review because of an oversized change summary.",
+        "title": "Large release updates"
+      },
+      {
+        "text": "Brief restarts during updates or teammate setup now retry quietly instead of showing raw error messages on the board.",
+        "title": "Board during restarts"
+      },
+      {
+        "text": "Retiring an agent no longer leaves unclosable chat or log tasks stuck in another agent's backlog.",
+        "title": "Retired agents"
+      },
+      {
+        "text": "The Fleet Steward no longer raises data-gap alerts for optional integrations you have never connected.",
+        "title": "Fleet Steward"
+      }
+    ],
+    "highlights": [
+      {
+        "body": "Intake now monitors Gmail around the clock alongside your other channels, applying rules first and batching messages that need judgment. When someone proposes a new time on a Google Calendar meeting you organize, Aria picks it up within a minute and accepts or suggests another slot. Everything runs automatically once Google is connected.",
+        "title": "Live Gmail triage and counter-proposals"
+      },
+      {
+        "body": "Your own modules can now include services, apps, connections, and custom agents, all built inside an isolated sandbox on your server. You can also share modules with code and install or update shared ones from the Library, running only the exact source you approved. Open any installed shared module to check for updates.",
+        "title": "Custom modules with full capabilities"
+      },
+      {
+        "body": "The old onboarding gate is gone: Home opens right away with a Get started checklist and an Ask Aiden box. Model sign-in takes one click, and ChatGPT uses a simple sign-in code instead of a pasted address. You can choose separate models for chat, reviews, and advisor in Settings under Model provider.",
+        "title": "Redesigned setup, Home, and model settings"
+      },
+      {
+        "body": "When your board has a secure web address, connecting tools like Slack, Jira, HubSpot, ClickHouse, Grafana, Lightdash, and Primer now finishes automatically in a new tab. You no longer need to copy and paste a broken address to complete sign-in. A manual paste option stays available whenever a provider requires it.",
+        "title": "One-click sign-ins for your connections"
+      }
+    ],
+    "improved": [
+      {
+        "text": "Your team now pulls emails from GitHub, Jira, and HubSpot to automatically link the same person across tools without asking you to match them.",
+        "title": "Automatic people matching"
+      },
+      {
+        "text": "Code Review now uses a searchable model picker with plain model names and suggestions, matching the rest of the board.",
+        "title": "Code Review model picker"
+      },
+      {
+        "text": "Primary action buttons now use a consistent, high-contrast style across the board and module pages in both light and dark modes.",
+        "title": "Clearer primary buttons"
+      },
+      {
+        "text": "Suggested fixes for built-in agents are now filed as product issues instead of editing your setup, keeping your personal instructions clean across upgrades.",
+        "title": "Built-in agent improvements"
+      }
+    ],
+    "new": [
+      {
+        "text": "Your agents can now read, create, and update recurring Google Calendar series instead of turning them into single events.",
+        "title": "Recurring calendar events"
+      },
+      {
+        "text": "You can now choose Today from the Later menu and date picker on Tasks to move an item straight into today.",
+        "title": "Today in Tasks menu"
+      },
+      {
+        "text": "You can now split long custom skills into separate reference files alongside their main instructions.",
+        "title": "Skill reference files"
+      }
+    ],
+    "summary": "This release brings a faster, always-on Intake that watches Gmail continuously and lets Aria handle calendar time proposals within minutes, any hour of the day. It also introduces a streamlined Home and setup experience, one-click sign-ins for your connected tools, and full support for building and sharing custom modules safely. Rounded out with recurring calendar events, automatic people matching, and reliability fixes, your AI office is smoother to set up and smarter around the clock.",
+    "under_the_hood": "Cleaned up shared internal code across services, updated the built-in database engine, and made background data setup recover faster when resources are busy."
+  },
+  "images": {
+    "ai-reviewer-ai-reviewer": "ghcr.io/aiden-hq/ai-reviewer-ai-reviewer@sha256:de397ce12234faa4b7f073ee47072216404eab3fb3813f94fc17b6e1b45b606e",
+    "apps-mcp": "ghcr.io/aiden-hq/apps-mcp@sha256:ae49d1847145567f33b22c283118df75aae2d0f2a6d5de18385f25ee3159c100",
+    "aria-aria": "ghcr.io/aiden-hq/aria-aria@sha256:f6c67838b3c7f148e045c3521a5a159c799e84248e7e38cd79616c9170aa09f5",
+    "board": "ghcr.io/aiden-hq/board@sha256:81e005abc7ac8ee16160408efa75a94c6ce51639bbf5cd0d444da9fd2c8404a6",
+    "channel-push-push": "ghcr.io/aiden-hq/channel-push-push@sha256:fa55ac89c225ec516176bcba306ca863ac113fae91f900ab12b97d8415f9d1d8",
+    "channel-telegram-telegram": "ghcr.io/aiden-hq/channel-telegram-telegram@sha256:3ec39c63c4abf68c5df5ba9a09c63bd9f41d15ccfcdcbb0768ec5df395938ba1",
+    "chat-lane-lane": "ghcr.io/aiden-hq/chat-lane-lane@sha256:745647b506eac1b55b5bb1624374e26fa6dc1eaf13bf08d0368ba2b3de842f30",
+    "ci-runner": "ghcr.io/aiden-hq/ci-runner@sha256:9dcee897c74b2f5aed0ca2bab8ddba29c8c04fb762766405ab98b8939ece3520",
+    "clickhouse-mcp": "ghcr.io/aiden-hq/clickhouse-mcp@sha256:c236320ecd675a961fa99210765af1ddca483da3e2ba3a510e5fa0832e84ccf2",
+    "code-review-code-review": "ghcr.io/aiden-hq/code-review-code-review@sha256:e9b02ffa3cd4ff8d088a49ecbff89e751423b32fb6349c52cf7542e88bd69bbc",
+    "computer-agent-base": "ghcr.io/aiden-hq/computer-agent-base@sha256:2fc7dc37f4070e252701bea1e82259c5ea1a32e16d518de7a64302695c91a233",
+    "computer-browser": "ghcr.io/aiden-hq/computer-browser@sha256:1ada5d249b03e32eec344a633157c98b300b2197e7d91bef32088555e5777b8f",
+    "computer-engineer": "ghcr.io/aiden-hq/computer-engineer@sha256:edf66c1204deb06b57ef5f2514683a44b8b3d970404c70c2b843fd121d867fd9",
+    "computer-session": "ghcr.io/aiden-hq/computer-session@sha256:1523af5683e999f0051875f5fdf5a6bec825d419f01f17f636bc6c4fcf1ed029",
+    "design-design": "ghcr.io/aiden-hq/design-design@sha256:650008489e7f0ab73dbe4b0cb6b23c77c1dc4615b640bba4780cdb32438a665e",
+    "dispatch-dispatch": "ghcr.io/aiden-hq/dispatch-dispatch@sha256:8d649a83989c016d71f3532614b8a6cfbf3ef2f9ac5cc4b545d61470a1742666",
+    "fleet-steward-fleet-steward": "ghcr.io/aiden-hq/fleet-steward-fleet-steward@sha256:d4edbc784d85e877d2cf4983ea552de41fe6b9b67653ac24e80e35a28665b835",
+    "github-github": "ghcr.io/aiden-hq/github-github@sha256:99c1cf9aaccb63b38c487276d5be8d67d2938acb9a9ef9e6fc53a952f811469e",
+    "google-workspace-mcp": "ghcr.io/aiden-hq/google-workspace-mcp@sha256:949f2714ee04210f4379d7c7ff0d6d04d99d395eebf7f1270455cb1b6a72c19c",
+    "grading-grading": "ghcr.io/aiden-hq/grading-grading@sha256:c8b1bd36fc4501cea156867fcfc4072ac09704a0f496c07d2ffa7eff1ac66cbe",
+    "grafana-mcp": "ghcr.io/aiden-hq/grafana-mcp@sha256:381adaa29548df58a5bde62112fc7a593c08dbb8c57c95e3f43983bf809640bd",
+    "hubspot-mcp": "ghcr.io/aiden-hq/hubspot-mcp@sha256:7d5f81ac3cf0dcf4bd374094d06723f3e7153945a92520a90004b0fbbfefb09d",
+    "intake-intake": "ghcr.io/aiden-hq/intake-intake@sha256:008ad726793eff664f1237adce0eacb0d83c2a1a38d577cfe9195d10fc91ef58",
+    "jira-mcp": "ghcr.io/aiden-hq/jira-mcp@sha256:377c8e2671578a0710e21c42f91772b1a1b6957dba8191df38beef4d6cabc90d",
+    "maintainer-watcher": "ghcr.io/aiden-hq/maintainer-watcher@sha256:725c7dd3af499fafdd5432659a499c1dedd42789df60320670a5c53432bf87ff",
+    "meetings-ops-mcp": "ghcr.io/aiden-hq/meetings-ops-mcp@sha256:7ee471c7d008288fbcea9339edd685a8622bbd2e834efa1ef604eb6cce03334d",
+    "monitoring-alertmanager": "ghcr.io/aiden-hq/monitoring-alertmanager@sha256:2872e9e25e54a08383012e867b0a00021cf441cdde868651993003bdb8c670f7",
+    "monitoring-cadvisor": "ghcr.io/aiden-hq/monitoring-cadvisor@sha256:d64a1e4a871d3e9e8804640043fed07a7990be5e000d17fa6d7586d0df568bc2",
+    "monitoring-grafana": "ghcr.io/aiden-hq/monitoring-grafana@sha256:341f8ff885104ff47f38a0d980afa3ad1c0501d1bcdcfe466e14f7d11b47c440",
+    "monitoring-mcp-grafana": "ghcr.io/aiden-hq/monitoring-mcp-grafana@sha256:78e85a998f3cb666438d1f83cd87ea1c0372860b64d02a2b894daae5ab401f28",
+    "monitoring-node-exporter": "ghcr.io/aiden-hq/monitoring-node-exporter@sha256:c64813deb96799a16c747330ff24280733d12f30166ab76f4a22edfe24493f80",
+    "monitoring-prometheus": "ghcr.io/aiden-hq/monitoring-prometheus@sha256:c688cef85bd1d00b45ac1f33f6fa1635e379a60a950257c2740cb55abf60721c",
+    "owner-channel-notify": "ghcr.io/aiden-hq/owner-channel-notify@sha256:170090b041b3b7c0b0d2789d2fcd2686710c505b257a2eadaf524c230b8013a4",
+    "primer-db": "ghcr.io/aiden-hq/primer-db@sha256:749fd48c6e018442c8567501d1748f23f3e5aba3c643f868d0d620115074d4cc",
+    "primer-mcp": "ghcr.io/aiden-hq/primer-mcp@sha256:ac6464277add5279f95806e0f908a798960769187caa4a1f6cbb3a078743f4cd",
+    "primer-server": "ghcr.io/aiden-hq/primer-server@sha256:e8ad25c491f34a3d41e22b399569c07cbb9f41d7f432e98c340f45056bcf662a",
+    "remote-mcp": "ghcr.io/aiden-hq/remote-mcp@sha256:b74376c6b52500ed0ba3ff75414e8ce07329d135701b4af7c91d6bf086d5fe2b",
+    "security-scanner": "ghcr.io/aiden-hq/security-scanner@sha256:b3ae1b9a85685b3a317f4ec08420247b512297705f87e111f4b22289d215ccfb",
+    "server-manager-ssh": "ghcr.io/aiden-hq/server-manager-ssh@sha256:d96a374f72ae607ad18831c299211b87e7b775ec7a9c858f60947a240eafe8de",
+    "sessions-sessions": "ghcr.io/aiden-hq/sessions-sessions@sha256:a89d34f660e2f106fcdc134cbaaf2fd0c388a985e3a5eb28fda7dfb668279221",
+    "ship-ship": "ghcr.io/aiden-hq/ship-ship@sha256:a9e7e57628c106fb0f76f9ebc08d8cbb9211845f1bafa19ea393858c27177493",
+    "slack-live": "ghcr.io/aiden-hq/slack-live@sha256:995b849e708d24fc81d53ad2429cf7e58e3fcfe5179a980a2ae5a6c1d40cb96b",
+    "slack-mcp": "ghcr.io/aiden-hq/slack-mcp@sha256:3494d8b93ed294c4840576aa53feff66ad510b510abab9954818c91fad796c8d",
+    "tasks-mcp": "ghcr.io/aiden-hq/tasks-mcp@sha256:9ec6738df4c3ca7ae03a8f3f586f9af1b98c12e086b74346a163b5fd8b53055f",
+    "telegram-live": "ghcr.io/aiden-hq/telegram-live@sha256:d8dceecb10a523bed857aa2b1a9a8c16d2b6e4546d5cf146ff7972e36e6bc25c",
+    "voice-whisper": "ghcr.io/aiden-hq/voice-whisper@sha256:c271097104035743924e651cf2b4205be45c71cb482b8cd54798727ed97728da",
+    "warehouse-search": "ghcr.io/aiden-hq/warehouse-search@sha256:fd4e6276db1483f078ef490fdfe3c2db8a0572f450fc24863eb791d1a8c09798",
+    "whatsapp-live": "ghcr.io/aiden-hq/whatsapp-live@sha256:6a8b0c3f4d5308fc1afddb1388ee03fbf5e555c3dfe91d72a5ac83f094e561f9"
+  },
+  "kernel": "6a88dcc85a110f0266a9509a577536c09a702959",
+  "kernel_repo": "Aiden-HQ/AidenHQ",
+  "notes": [
+    "Live Gmail triage and counter-proposals",
+    "Custom modules with full capabilities",
+    "Redesigned setup, Home, and model settings",
+    "One-click sign-ins for your connections",
+    "New: Recurring calendar events. Your agents can now read, create, and update recurring Google Calendar series instead of turning them into single events.",
+    "New: Today in Tasks menu. You can now choose Today from the Later menu and date picker on Tasks to move an item straight into today.",
+    "New: Skill reference files. You can now split long custom skills into separate reference files alongside their main instructions.",
+    "Improved: Automatic people matching. Your team now pulls emails from GitHub, Jira, and HubSpot to automatically link the same person across tools without asking you to match them.",
+    "Improved: Code Review model picker. Code Review now uses a searchable model picker with plain model names and suggestions, matching the rest of the board.",
+    "Improved: Clearer primary buttons. Primary action buttons now use a consistent, high-contrast style across the board and module pages in both light and dark modes.",
+    "Improved: Built-in agent improvements. Suggested fixes for built-in agents are now filed as product issues instead of editing your setup, keeping your personal instructions clean across upgrades.",
+    "Fixed: Tasks. Listing or searching tasks on busy instances with long comment threads no longer fails with a server error.",
+    "Fixed: Slack drafts. Agents on a basic Slack connection can now draft messages once you update your Slack app and grant the permission.",
+    "Fixed: Google Drive meeting scans. Meeting scans now read every page of Google Drive updates so recordings are no longer missed when many files change at once.",
+    "Fixed: Empty meeting recordings. Meetings whose recordings captured no transcript are now saved with a short note instead of failing on every scan.",
+    "Fixed: Large release updates. Catching up across many releases at once no longer fails the update review because of an oversized change summary.",
+    "Fixed: Board during restarts. Brief restarts during updates or teammate setup now retry quietly instead of showing raw error messages on the board.",
+    "Fixed: Retired agents. Retiring an agent no longer leaves unclosable chat or log tasks stuck in another agent's backlog.",
+    "Fixed: Fleet Steward. The Fleet Steward no longer raises data-gap alerts for optional integrations you have never connected.",
+    "Under the hood: Cleaned up shared internal code across services, updated the built-in database engine, and made background data setup recover faster when resources are busy."
+  ],
+  "release": "2026.11.30.1"
+}
