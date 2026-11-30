@@ -147,9 +147,8 @@ prepare() {
   # Only on a GitHub-hosted runner: a VM's own files and images are never touched.
   if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(gb /)" -lt "$NEED_GB" ]; then
     # Preinstalled toolchains nothing here uses.
-    # One rm per directory, in parallel: the tree walks are what take the time, and they don't share a disk queue.
-    printf '%s\0' /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift \
-      /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft /opt/google /usr/local/julia* | xargs -0 -P 8 -n 1 sudo rm -rf || true
+    sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift \
+      /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft /opt/google /usr/local/julia* || true
     sudo docker image prune -af >/dev/null 2>&1 || true
     log "free after removing preinstalled toolchains: / $(gb /) GB"
   fi
