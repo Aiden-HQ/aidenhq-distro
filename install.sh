@@ -411,13 +411,13 @@ ensure_sudo() {
 ensure_user() {
   step "Service user $SVC"
   if [ "$NEW_USER" = 1 ]; then
-    say "creating $SVC (AidenHQ never runs as root); it gets passwordless sudo and root's SSH keys, because setup turns off root SSH login"
+    say "creating $SVC (AidenHQ never runs as root); it gets passwordless sudo and root's SSH keys"
     run useradd -m -u 1000 -s /bin/bash "$SVC"
     grp=sudo; getent group sudo >/dev/null 2>&1 || grp=wheel
     run usermod -aG "$grp" "$SVC"
     echo "$SVC ALL=(ALL) NOPASSWD:ALL" | root_write "/etc/sudoers.d/90-aidenhq-$SVC" 0440 || :
   else
-    say "using $SVC; root's SSH keys it lacks are added to it, because setup turns off root SSH login"
+    say "using $SVC; root's SSH keys it lacks are added to it"
   fi
   # Root's keys the service user lacks are appended, written as that user (never through its symlinks as root): the
   # operator's key always reaches it before setup hardens SSH.
@@ -758,7 +758,7 @@ EOF
 finish() {
   if [ "$DRY" = 1 ]; then
     printf '\n%sDry run done.%s A real run ends with:\n' "$Y" "$N"; SETUP_URL="https://<board-host>:8446/setup?token=<one-time-token>"; [ "${ONE_CLICK:-0}" = 0 ] || SETUP_URL=''
-    SETUP_EXPOSURE="${EXPOSURE:-}"
+    SETUP_EXPOSURE="${EXPOSURE:-auto}"
     [ "$NO_TS" = 0 ] || SSH_TUNNEL="ssh -N -L 3121:127.0.0.1:3121 -L 3120:127.0.0.1:3120 -L 3130:127.0.0.1:3130 $SVC@<this-host>"
   fi
   # Inside a Mac's VM (the macOS path below): the Mac prints the way in and the 100% line, once. The link goes to a file
@@ -784,6 +784,7 @@ finish() {
       public) printf '  The board is on the public Internet (%s), behind your password and authenticator. To keep it off\n' "${BOARD_URL:-https on this server}"
               printf '  the Internet, run this installer again with --exposure tailscale (it installs Tailscale and says how to sign in).\n' ;;
       local) ;;
+      auto) printf '  A real run picks how the board is reached (public, tailnet or an SSH tunnel) and prints its address.\n' ;;
       cloudflare) printf '  The board is on your own domain through a Cloudflare tunnel (%s), behind your password and authenticator.\n' "${BOARD_URL:-your domain}" ;;
       *) [ -n "$SSH_TUNNEL" ] || printf '  Your device must be on the same tailnet.\n' ;;
     esac

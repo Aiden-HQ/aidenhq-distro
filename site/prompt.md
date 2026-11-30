@@ -51,8 +51,9 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new <target> 'id -un; . /et
 ```
 
 It must connect without a password prompt and print `root` or `sudo-ok`. If not, ask for key-based root access or
-passwordless sudo. **Root installs:** the installer creates the service user `aidenhq` and, partway through, turns off
-root SSH login. From then on use `ssh aidenhq@<host> 'sudo <cmd> /root/<file>'` for root's files.
+passwordless sudo. **Root installs:** the installer runs AidenHQ as a service user with root's SSH keys and passwordless
+sudo: `aidenhq` unless the image already has a uid-1000 login such as `ubuntu` (the dry run's `service user:` line names
+it). Keep using the same SSH target for every step.
 
 ## 3. Secrets (only if needed)
 
@@ -95,8 +96,7 @@ EOF
 ssh <target> 'nohup sh ~/aidenhq-install-run.sh > ~/aidenhq-install.out 2>&1 < /dev/null &'
 ```
 
-**Relay progress.** Every minute or so, read the latest progress line (root installs:
-`ssh aidenhq@<host> 'sudo grep -E "^AIDENHQ_(PROGRESS|INSTALL_EXIT)=" /root/aidenhq-install.out | tail -n 1'`):
+**Relay progress.** Every minute or so, read the latest progress line:
 
 ```sh
 ssh <target> 'grep -E "^AIDENHQ_(PROGRESS|INSTALL_EXIT)=" ~/aidenhq-install.out | tail -n 1'
@@ -110,8 +110,6 @@ Never start a second install. A nonzero exit ends with `Refusing to install:` or
 the cause (below), recreate any secrets file, and start again.
 
 ## 6. Read the result and verify
-
-Root installs: run this as `aidenhq` with `sudo` on `/root/aidenhq-install.out` (step 2).
 
 ```sh
 ssh <target> 'grep -E "^AIDENHQ_(EXPOSURE|BOARD_URL|SETUP_URL|SSH_TUNNEL)=" ~/aidenhq-install.out'
@@ -127,11 +125,17 @@ ssh <target> 'grep -E "^AIDENHQ_(EXPOSURE|BOARD_URL|SETUP_URL|SSH_TUNNEL)=" ~/ai
   Replace its host with the address you SSH to; keep the user and every local port as printed (3121 the board, 3120
   sign-in, 3130 the owner's apps: each is part of its address, so a different local port doesn't work).
 
-Then check the services as the service user (`aidenhq` for root installs; on a Mac, run them inside the VM with
-`limactl shell aidenhq`, or `~/.aidenhq/lima/bin/limactl` when `limactl` isn't on PATH):
+Then check the services as the service user, over the same connection. `<run>` is `ssh <target> 'sh -s'` when you
+connect as that user, `ssh <target> 'sudo -iu <svc> sh -s'` on a root install (`<svc>` is the dry run's `service user:`),
+and `limactl shell aidenhq sh -s` on a Mac (`~/.aidenhq/lima/bin/limactl` when `limactl` isn't on PATH):
 
 ```sh
-ssh <user>@<host> 'curl -fsS http://127.0.0.1:3120/healthz; echo; curl -fsS http://127.0.0.1:3100/api/health; echo; XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active aidenhq-kernel aidenhq-computers; cd ~/aidenhq && docker compose ps --format "{{.Service}} {{.State}}"'
+<run> <<'EOF'
+curl -fsS http://127.0.0.1:3120/healthz; echo
+curl -fsS http://127.0.0.1:3100/api/health; echo
+XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active aidenhq-kernel aidenhq-computers
+cd ~/aidenhq && docker compose ps --format "{{.Service}} {{.State}}"
+EOF
 ```
 
 Expect `ok`, JSON with `"status":"ok"`, two `active` (`aidenhq-kernel` runs the model gateway, tool proxy and jobs;
@@ -174,13 +178,11 @@ it (`sudo tailscale up`), then, as the service user in `~/aidenhq`, `sudo ops/se
 - A `--exposure tailscale` run that stops at a Tailscale sign-in: the user chose Tailscale, so add `TS_AUTHKEY` (step 3) or join first (`sudo tailscale up`). Otherwise rerun without it: a server needs no tailnet.
 - CPU, RAM, disk, systemd, container, WSL or OS refusals: this server can't host AidenHQ. Ask for another.
 - `ops/setup.sh failed`: read `/var/log/aidenhq-install.log` (root) or `~/.aidenhq/install.log`.
-- `Permission denied (publickey)` for root after the install: expected. Connect as `aidenhq`.
 - Later, as the service user in `~/aidenhq`: a new link while no account exists,
   `sudo OWNER_EMAIL=<email> ops/setup.sh --unattended --link`; a model key, `OPENROUTER_KEY=<key>` in a root-only
   `0600` file, then `sudo OWNER_EMAIL=<email> ops/setup.sh --unattended --config <file>`, then delete the file (it
   sets a key only while none is stored; to replace one, the user uses the board).
-- Remove: `sh ~/aidenhq-install.sh --uninstall --non-interactive` (root installs: as `aidenhq`,
-  `sudo sh /root/aidenhq-install.sh ...`). It keeps data, vault and packages. On a Mac it deletes the VM and everything
+- Remove: `sh ~/aidenhq-install.sh --uninstall --non-interactive` (as root on a root install). It keeps data, vault and packages. On a Mac it deletes the VM and everything
   in it, so it needs `AIDENHQ_CONFIRM_DELETE_VM=1` on the `sh` side: confirm with the user first. To pause instead:
   `limactl stop aidenhq`; start it again with `launchctl kickstart gui/$(id -u)/ai.aidenhq.vm` (or at login).
 

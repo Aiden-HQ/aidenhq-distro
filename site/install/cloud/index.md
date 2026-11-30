@@ -34,7 +34,7 @@ Hostinger documents post-install scripts through its API only; no hPanel paste f
 
 Enter the server's IPv4 address in the guide, then Open setup. The install takes about 10 minutes after the server is created; if the page does not load, wait a minute and retry. A certificate warning means stop: a working install never shows one. The link works once and for 24 hours.
 
-If it never loads: check the provider's firewall, read the provider console's log, or `ssh root@<ip> tail -50 /var/log/aidenhq-install.log` (once the install has finished root SSH is off: connect as `aidenhq`, or `ubuntu` if your image already had that user; the log's "service user:" line names it; use sudo). Lost link before creating your account: as the service user in `~/aidenhq`, `sudo OWNER_EMAIL=<email> ops/setup.sh --unattended --link`.
+If it never loads: check the provider's firewall, read the provider console's log, or `ssh root@<ip> tail -50 /var/log/aidenhq-install.log`. Lost link before creating your account: as the service user in `~/aidenhq`, `sudo OWNER_EMAIL=<email> ops/setup.sh --unattended --link`.
 
 ---
 

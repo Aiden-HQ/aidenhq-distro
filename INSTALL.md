@@ -89,7 +89,7 @@ Other inputs:
   zone; on a Mac, this Mac's (the VM's clock is UTC).
 - `AIDENHQ_USER`: the service user when you run as root. The service user must have uid 1000 (the Paperclip container runs as
   that uid). Unset, the installer uses the server's normal login user with uid 1000 (a cloud image's `ubuntu`); if uid 1000
-  is free it creates `aidenhq` with uid 1000, passwordless sudo and root's SSH keys (setup turns off root SSH login); if
+  is free it creates `aidenhq` with uid 1000, passwordless sudo and root's SSH keys; if
   uid 1000 belongs to a system account it refuses before changing anything.
 - `OPENROUTER_KEY` (or `OPENROUTER_MANAGEMENT_KEY`) and `TS_AUTHKEY`: optional secrets. They go to the product's setup in a
   root-only config file (deleted afterwards) and are never printed. Without a model key the first-run page asks for it; without
