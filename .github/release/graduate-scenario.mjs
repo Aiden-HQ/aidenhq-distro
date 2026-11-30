@@ -183,7 +183,7 @@ async function chatReply(label) {
     // "failed" only once it holds for a minute: the board (up to at least 2026.11.19.9) shows a run that has ended but
     // whose reply the kernel posts a few seconds later as "ended without a reply" (run 44633157665 polled in that gap).
     let failedSince = 0;
-    for (const until = since + 10 * MIN; Date.now() < until; await sleep(5000)) {
+    for (const until = since + 10 * MIN; Date.now() < until; await sleep(1000)) {
       const n = await chatNow(id, since).catch((e) => ({ state: `unreadable: ${e.message}`, handedOut: [], approvals: [] }));
       if (n.reply) return { ok: true, note: `${id} replied` };
       last = `${id}: ${describe(n)}`;

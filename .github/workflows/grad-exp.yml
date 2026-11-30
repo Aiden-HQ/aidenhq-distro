@@ -29,15 +29,14 @@ jobs:
           echo "GRAD_DIR=$RUNNER_TEMP/grad" >> "$GITHUB_ENV"
       - run: bash .github/release/graduate-instance.sh prepare
       - run: bash .github/release/graduate-instance.sh prepull-start
-      - name: install (sampled)
+      - name: install
         env:
           OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
-        run: |
-          ( while :; do
-              printf 'SMP %s imgs=%s ctrs=%s rx=%sMB load=%s top=%s | %s\n' "$(date -u +%T)" "$(sudo docker images -q 2>/dev/null | wc -l)" "$(sudo docker ps -q 2>/dev/null | wc -l)" \
-                "$(awk '/eth0|ens|enP/ {print int($2/1048576)}' /proc/net/dev | head -1)" "$(cut -d' ' -f1 /proc/loadavg)" \
-                "$(ps -eo pcpu,args --sort=-pcpu | sed -n 2,4p | cut -c1-70 | tr '\n' ';')" "$(tail -c 300 "$GRAD_DIR/install.log" 2>/dev/null | tail -1 | cut -c1-90)"
-              sleep 10
-            done ) &
-          bash .github/release/graduate-instance.sh install | tail -3
-          sleep 12
+        run: bash .github/release/graduate-instance.sh install | tail -3
+      - run: node .github/release/graduate-scenario.mjs baseline
+        env:
+          GRADUATE_OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
+      - run: bash .github/release/graduate-instance.sh upgrade
+      - run: node .github/release/graduate-scenario.mjs smoke
+      - if: ${{ !cancelled() }}
+        run: bash .github/release/graduate-instance.sh result; jq -c .timings "$GRAD_DIR/result.json"

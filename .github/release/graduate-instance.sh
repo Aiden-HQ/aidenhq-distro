@@ -111,6 +111,14 @@ prepare() {
   # fails ("Failed to connect to bus: Permission denied"), so no kernel-launched apply could start. On a hosted runner only,
   # before the service user's manager first starts, drop them, as on a fresh server.
   [ "${GITHUB_ACTIONS:-}" != true ] || sudo sed -i '/^XDG_/d' /etc/environment
+  # Hosted runner only: two things the installer's `apt-get upgrade` does here that no fresh server pays for, together about
+  # 2 minutes of a 9-minute install in a measured run. The image's firefox package is a shim whose upgrade runs
+  # `snap install firefox` (minutes of unsquashfs, never used here): held, apt skips it. needrestart scans and may restart
+  # services after every package step: list only. Nothing here is used by the instance.
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    sudo apt-mark hold firefox >/dev/null 2>&1 || true
+    if [ -d /etc/needrestart/conf.d ]; then echo "\$nrconf{restart} = 'l';" | sudo tee /etc/needrestart/conf.d/90-aidenhq-graduate.conf >/dev/null; fi
+  fi
   # The service user as the installer makes it (ensure_user), made first so its uid is 1000: the stack runs as it (PUID) and
   # the pinned Paperclip image writes its own files as 1000 when it starts (distro #49). The installer finds it and keeps it.
   if ! id "$SVC" >/dev/null 2>&1; then
@@ -139,8 +147,9 @@ prepare() {
   # Only on a GitHub-hosted runner: a VM's own files and images are never touched.
   if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(gb /)" -lt "$NEED_GB" ]; then
     # Preinstalled toolchains nothing here uses.
-    sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift \
-      /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft /opt/google /usr/local/julia* || true
+    # One rm per directory, in parallel: the tree walks are what take the time, and they don't share a disk queue.
+    printf '%s\0' /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift \
+      /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft /opt/google /usr/local/julia* | xargs -0 -P 8 -n 1 sudo rm -rf || true
     sudo docker image prune -af >/dev/null 2>&1 || true
     log "free after removing preinstalled toolchains: / $(gb /) GB"
   fi
@@ -260,7 +269,7 @@ upgrade_by_installer() {
   [ "$rc" = 0 ] || { rec upgraded false "$TAG's installer, run again, exited $rc"; exit 1; }
   timing upgrade_install $((SECONDS - t)); t=$SECONDS
   local end2=$((SECONDS + 20 * 60))
-  until good_on "$KERNEL" || [ "$SECONDS" -ge "$end2" ]; do sleep 5; done
+  until good_on "$KERNEL" || [ "$SECONDS" -ge "$end2" ]; do sleep 2; done
   timing upgrade_generation $((SECONDS - t))
   if good_on "$KERNEL"; then rec upgraded true "$TAG installed by running its installer again (upgrade_from_previous: manual); generation $(last_gen | jq -r .n) good"
   else rec upgraded false "the apply generation isn't good on ${KERNEL:0:12}: $(last_gen)"; exit 1; fi
@@ -291,7 +300,7 @@ upgrade() {
       grep -qE 'answered (403|429)' <<<"$out" && die "GitHub's API rate-limited the instance's updater for 25 minutes (infrastructure, not $TAG): $out"
       rec upgraded false "the updater didn't prepare $TAG: $out"; exit 1
     fi
-    if grep -qE 'answered (403|429)' <<<"$out"; then sleep 120; else sleep 30; fi
+    if grep -qE 'answered (403|429)' <<<"$out"; then sleep 30; else sleep 10; fi
   done
   timing upgrade_prepare $((SECONDS - t)); t=$SECONDS
   # The kernel files it at its next updates pass (every 5 minutes) and follows its record to the end: installed, or failed
@@ -312,7 +321,7 @@ upgrade() {
     rec_state=$(record_state "$data" "$(jq -r '.flight.record // ""' <<<"$st")")
     [ "${rec_state%% *}" != owner ] || harness upgraded "the update's record $(jq -r '.flight.record' <<<"$st") waits on the owner's approval (rule ${rec_state#* }) after the AI review; the baseline $BASELINE makes this move the owner's"
     if [ $((SECONDS - shown)) -ge 120 ]; then log "waiting: $(jq -c '{ready: (.ready.release // null), flight: (.flight | if . then {release, record} else null end), error}' <<<"$st") record: ${rec_state:-none}"; shown=$SECONDS; fi
-    sleep 5
+    sleep 2
   done
   if [ "$(jq -r '.last.release // ""' <<<"$st")" != "$TAG" ]; then rec upgraded false "the update record didn't end within 75 minutes (record: ${rec_state:-none}): $(jq -c '{flight, error}' <<<"$st")"; exit 1; fi
   [ "$(jq -r .last.outcome <<<"$st")" = installed ] || {
@@ -322,7 +331,7 @@ upgrade() {
   timing upgrade_install $((SECONDS - t)); t=$SECONDS
   # Its apply generation settled good on the candidate's kernel (20 minutes).
   local end2=$((SECONDS + 20 * 60))
-  until good_on "$KERNEL" || [ "$SECONDS" -ge "$end2" ]; do sleep 5; done
+  until good_on "$KERNEL" || [ "$SECONDS" -ge "$end2" ]; do sleep 2; done
   timing upgrade_generation $((SECONDS - t))
   if good_on "$KERNEL"; then rec upgraded true "$TAG installed by the updater; generation $(last_gen | jq -r .n) good"
   else rec upgraded false "the apply generation isn't good on ${KERNEL:0:12}: $(last_gen)"; exit 1; fi
