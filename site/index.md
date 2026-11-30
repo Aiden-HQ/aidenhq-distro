@@ -126,7 +126,7 @@ AidenHQ is free and open source. You pay for your own server and for the AI mode
 
 ### How do I set it up?
 
-Paste one line into Claude Code, Codex or another coding agent: “Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md”. Or run `curl -fsSL https://get.aidenhq.ai | sh` yourself on a fresh Ubuntu or Debian server, or a Mac. It ends with a setup link where you create your password and add your model key. [Install guide](https://aidenhq.ai/install/)
+Paste one line into Claude Code, Codex or another coding agent: “Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md”. Or run `curl -fsSL https://get.aidenhq.ai | sh` yourself on a fresh Ubuntu or Debian server, or a Mac. It ends with a setup link where you create your account (password, then authenticator) and land on Home. [Install guide](https://aidenhq.ai/install/)
 
 ## Get started
 
