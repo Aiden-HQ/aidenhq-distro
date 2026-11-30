@@ -29,19 +29,15 @@ jobs:
           echo "GRAD_DIR=$RUNNER_TEMP/grad" >> "$GITHUB_ENV"
       - run: bash .github/release/graduate-instance.sh prepare
       - run: bash .github/release/graduate-instance.sh prepull-start
-      - name: install (timestamped)
+      - name: install (sampled)
         env:
           OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
         run: |
-          ( until [ -f "$GRAD_DIR/install.log" ]; do sleep 1; done
-            tail -n +1 -F "$GRAD_DIR/install.log" 2>/dev/null | sed -E --line-buffered 's/(token=)[A-Za-z0-9_-]+/\1REDACTED/g' | while IFS= read -r l; do echo "TS $(date -u +%T) ${l:0:150}"; done ) &
-          ( sudo docker events --filter event=pull --format '{{.Time}} pull {{.Actor.Attributes.name}}' | while IFS= read -r l; do echo "DK $(date -u +%T) $l"; done ) &
+          ( while :; do
+              printf 'SMP %s imgs=%s ctrs=%s rx=%sMB load=%s top=%s | %s\n' "$(date -u +%T)" "$(sudo docker images -q 2>/dev/null | wc -l)" "$(sudo docker ps -q 2>/dev/null | wc -l)" \
+                "$(awk '/eth0|ens|enP/ {print int($2/1048576)}' /proc/net/dev | head -1)" "$(cut -d' ' -f1 /proc/loadavg)" \
+                "$(ps -eo pcpu,args --sort=-pcpu | sed -n 2,4p | cut -c1-70 | tr '\n' ';')" "$(tail -c 300 "$GRAD_DIR/install.log" 2>/dev/null | tail -1 | cut -c1-90)"
+              sleep 10
+            done ) &
           bash .github/release/graduate-instance.sh install | tail -3
-          sleep 3
-      - run: node .github/release/graduate-scenario.mjs baseline
-        env:
-          GRADUATE_OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
-      - run: bash .github/release/graduate-instance.sh upgrade
-      - run: node .github/release/graduate-scenario.mjs smoke
-      - if: ${{ !cancelled() }}
-        run: bash .github/release/graduate-instance.sh result; cat "$GRAD_DIR/result.json" | jq -c .timings
+          sleep 12
