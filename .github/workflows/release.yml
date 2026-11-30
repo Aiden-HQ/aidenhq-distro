@@ -251,6 +251,9 @@ jobs:
             done
             [ "$missing" = 0 ] || todo=$(jq -c --argjson c "$chain" '. + [$c]' <<<"$todo")
           done < <(jq -c '.[]' <<<"$CHAINS")
+          # Longest chains first: a free-plan org runs 20 jobs at once, so the matrix queues, and the longest chain (the computer
+          # images, built one after another) is the critical path: it must start in the first wave, not the last. (Stable sort.)
+          todo=$(jq -c 'sort_by(-length)' <<<"$todo")
           echo "todo=$todo" >> "$GITHUB_OUTPUT"
           echo "chains to build: $(jq -r '[.[][].name] | join(" ")' <<<"$todo")"
           echo "images reused: $(jq -n --argjson a "$CHAINS" --argjson t "$todo" '($a | flatten | length) - ($t | flatten | length)') of $(jq '[.[][]] | length' <<<"$CHAINS")"
@@ -294,6 +297,9 @@ jobs:
           name: kernel-set
           path: ${{ runner.temp }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # An ephemeral runner: removing the builder at the end was 20-30 s on the longest legs.
+          cleanup: false
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -360,7 +366,7 @@ jobs:
       - run: |
           owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           digest_of() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' 2>/dev/null | jq -er .digest; }
-          # One image: its multi-arch digest, printed as a JSON object. Eight at a time (each is a few registry calls).
+          # One image: its multi-arch digest, printed as a JSON object. Twenty-four at a time (each is a few registry calls).
           merge() {
             name=${1%%:*}; key=${1##*:}; img="ghcr.io/$owner/$name"
             if digest=$(digest_of "$img:k-$key"); then
@@ -375,7 +381,7 @@ jobs:
           }
           export -f merge digest_of; export owner REL
           # shellcheck disable=SC2016  # $0 expands in the inner bash
-          jq -r '.[][] | "\(.name):\(.key)"' <<<"$CHAINS" | xargs -P 8 -n 1 bash -ec 'merge "$0"' > parts.jsonl
+          jq -r '.[][] | "\(.name):\(.key)"' <<<"$CHAINS" | xargs -P 24 -n 1 bash -ec 'merge "$0"' > parts.jsonl
           out=$(jq -sc 'add' parts.jsonl)
           jq -S -n --argjson i "$out" '{ images: $i }' > images.json
           jq -r '.images | keys[]' images.json | cmp - names/names-out.txt || { echo "::error::the built images aren't the planned ones"; exit 1; }
