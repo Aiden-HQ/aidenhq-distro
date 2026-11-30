@@ -251,6 +251,7 @@ mkdir -p "$work/p/ops"
 cat >"$work/p/ops/setup.sh" <<'EOS'
 #!/bin/bash
 IFS=/ read -r n t p0 span secs <<<"$AIDENHQ_PROGRESS_BASE"
+[ -z "${STUB_SLOW:-}" ] || sleep 4   # a long first phase: only the ticker prints
 echo "• packages"; echo "AIDENHQ_PROGRESS=$n/$t $((p0 + span * 10 / 100))% installing packages ~9"
 echo "AIDENHQ_PROGRESS=$n/$t $((p0 + span * 40 / 100))% downloading Aiden ~6"
 [ -z "${STUB_KILL_PULL:-}" ] || kill -9 $$   # the pull is killed here
@@ -259,7 +260,7 @@ echo "tok-$$" >"$STUB_TOKEN"   # replaces any earlier token
 echo "AIDENHQ_SETUP_URL=http://127.0.0.1:3121/setup?token=$(cat "$STUB_TOKEN")"
 EOS
 # A whole Linux install's output (every step() text in main's order, the stub setup, finish) into $work/inst.N.
-install_run() { # N [kill-pull]
+install_run() { # N [kill-pull | slow: a short setup row, ticks every second]
   (
     # shellcheck disable=SC1091
     . "$work/lib.sh"
@@ -268,7 +269,8 @@ install_run() { # N [kill-pull]
     REL=2026.11 REL_COMMIT=$K DISTRO_REPO=acme/distro AIDENHQ_OWNER_EMAIL=a@example.com
     PG_TABLE=$PROGRESS_LINUX PG_LAST=0 PROGRESS_SLICE=''
     sudo() { echo '(ALL) NOPASSWD: ALL'; }; verify_at() { :; }; root_verify() { KCOPY="$work/p"; }
-    export STUB_TOKEN="$work/p/token"; [ -z "${2:-}" ] || export STUB_KILL_PULL=1
+    export STUB_TOKEN="$work/p/token"
+    case "${2:-}" in kill) export STUB_KILL_PULL=1 ;; slow) export STUB_SLOW=1; PROGRESS_TICK=1; PG_TABLE=$(printf '%s\n' "$PROGRESS_LINUX" | sed 's/^AidenHQ setup|780/AidenHQ setup|8/') ;; esac
     step "This machine"; step "Service user x"; step "Bootstrap tools"; step "Release 2026.11"
     step "Fetch and verify the product"; step "Docker log and build-cache limits"
     run_setup; step "Disk guard and Docker cleanup"; finish
@@ -281,6 +283,12 @@ if [ "$(pcts "$work/inst.1" | sort -n | tr '\n' ' ')" = "$(pcts "$work/inst.1" |
    && [ "$(pcts "$work/inst.1" | tail -1)" = 100 ] && grep -q '^AIDENHQ_PROGRESS=[0-9]*/[0-9]* [0-9]*% downloading Aiden ~[0-9]*$' "$work/inst.1"; then
   ok "progress is monotonic and ends at 100% before the link, the product's lines inside the setup step"
 else bad "progress is monotonic and ends at 100% before the link"; sed 's/^/     /' "$work/inst.1"; fi
+# A long phase keeps moving: the ticker prints between the stub's lines, never down, and the product's lines print only above it.
+install_run 4 slow
+if [ "$(grep -c '^AIDENHQ_PROGRESS=.* installing AidenHQ and downloading' "$work/inst.4")" -ge 3 ] && [ "$(pcts "$work/inst.4" | sort -n | tr '\n' ' ')" = "$(pcts "$work/inst.4" | tr '\n' ' ')" ] \
+   && [ "$(pcts "$work/inst.4" | tail -1)" = 100 ] && [ "$(pcts "$work/inst.4" | sort -u | wc -l)" = "$(pcts "$work/inst.4" | wc -l)" ]; then
+  ok "a long phase keeps the percent moving, never down"
+else bad "a long phase keeps the percent moving"; sed 's/^/     /' "$work/inst.4"; fi
 # The kill-mid-pull case runs here: the stub kills itself (SIGKILL) while pulling, the installer stops, and the rerun
 # finishes with the one link, from the one token in the store.
 rm -f "$work/p/token"
