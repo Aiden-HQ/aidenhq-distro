@@ -216,12 +216,15 @@ jobs:
           . .github/release/kinstall.sh
           kinstall "$set/kernel/scripts"
           chains=$(env -u AIDENHQ_GITHUB_TOKEN node "$lister" list "$set/kernel" "$set/kernel/modules" \
-            | jq -c --arg p "$set/kernel/" 'map(map(.context |= ltrimstr($p)))')
+            | jq -c --arg p "$set/kernel/" 'map(map(.context |= ltrimstr($p) | if has("contexts") then .contexts |= map_values(ltrimstr($p)) else . end))')
           echo "$chains" | jq -e 'length > 0' >/dev/null
           # Build inputs come from the fetched kernel: a name is a plain image name, a context a relative path inside the kernel.
           echo "$chains" | jq -e 'all(.[][]; (.name | test("^[a-z0-9][a-z0-9._-]*$")) and (.context | test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not)) and ((.base // "x") | test("^[a-z0-9][a-z0-9._-]*$")))' >/dev/null \
             || { echo "::error::the kernel's image list has an unsafe name or context"; exit 1; }
-          for c in $(echo "$chains" | jq -r '.[][].context'); do
+          # Optional extra named build contexts (`contexts`: name -> path, for `docker buildx build --build-context`): the same rules.
+          echo "$chains" | jq -e 'all(.[][]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*$")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not))))' >/dev/null \
+            || { echo "::error::the kernel's image list has an unsafe build context name or path"; exit 1; }
+          for c in $(echo "$chains" | jq -r '.[][] | .context, ((.contexts // {}) | .[])'); do
             case "$(realpath -e "$set/kernel/$c")" in "$(realpath "$set/kernel")"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
           done
           # Each image's content key (image-key.mjs): its build inputs, hashed, once, for every later job.
@@ -305,7 +308,9 @@ jobs:
           # Again, on the unpacked copy, before anything is built.
           jq -e 'all(.[]; (.name | test("^[a-z0-9][a-z0-9._-]*$")) and (.key | test("^[0-9a-f]{32}$")) and (.context | test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not)) and ((.base // "x") | test("^[a-z0-9][a-z0-9._-]*$")))' <<<"$CHAIN" >/dev/null \
             || { echo "::error::unsafe image name, key or context"; exit 1; }
-          for c in $(jq -r '.[].context' <<<"$CHAIN"); do
+          jq -e 'all(.[]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*$")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not))))' <<<"$CHAIN" >/dev/null \
+            || { echo "::error::unsafe build context name or path"; exit 1; }
+          for c in $(jq -r '.[] | .context, ((.contexts // {}) | .[])' <<<"$CHAIN"); do
             case "$(realpath -e "$c")" in "$PWD"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
           done
           for i in $(seq 0 $(( $(jq length <<<"$CHAIN") - 1 ))); do
@@ -313,6 +318,8 @@ jobs:
             parent=$(jq -r ".[$i].base // empty" <<<"$CHAIN")
             base=()
             [ -z "$parent" ] || base=(--build-arg "BASE=$(jq -er --arg p "$parent" '.[$p]' <<<"$out")")
+            # Extra named contexts (a Dockerfile's `COPY --from=<name>`), relative to this kernel checkout; none for an image without `contexts`.
+            while IFS= read -r a; do base+=(--build-context "$a"); done < <(jq -r --argjson i "$i" '.[$i].contexts // {} | to_entries[] | "\(.key)=\(.value)"' <<<"$CHAIN")
             img="ghcr.io/$owner/$name"; ref="$img:k-$key-$ARCH"
             if digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>/dev/null | jq -er .digest); then
               echo "reused $name ($ARCH): $ref"
