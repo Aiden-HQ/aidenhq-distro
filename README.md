@@ -89,7 +89,7 @@ Every day at 18:00 UTC, [`nightly.yml`](.github/workflows/nightly.yml) does the 
 2. **Build.** It calls [`release.yml`](.github/workflows/release.yml)'s plan, images and collect jobs. Together they give
    every image the product checkout builds (its kernel and its `modules/`) for amd64 and arm64, but build only what
    changed. Each image has a content key ([`.github/release/image-key.mjs`](.github/release/image-key.mjs)): a hash of
-   its build context (Dockerfile included), its parent image's key, the ISO week and `KEY_VERSION`. The registry tag
+   its build context (Dockerfile included) and any extra named contexts (`contexts` in the lister's output, passed as `--build-context`), its parent image's key, the ISO week and `KEY_VERSION`. The registry tag
    `k-<key>` is that multi-arch image, so plan skips every image whose tag exists and the release file takes its
    digest. A changed image builds each platform on its own native runner (`ubuntu-latest` for amd64,
    `ubuntu-24.04-arm` for arm64, no emulation) and collect merges the two. A new week rebuilds everything once, so

@@ -30,6 +30,16 @@ test("a key is stable and depends on content, parent, week and version", () => {
   assert.notEqual(keys(chains, new Date("2026-12-02T03:00:00Z")).a, k2.a, "a new week rebuilds");
 });
 
+test("an extra named context counts, and an image without one keeps its key", () => {
+  put("x/y.txt", "1");
+  const withCtx = (c) => keys([[{ name: "a", context: "a", contexts: { x: "x" } }]], NOW).a;
+  const base = keys().a, k = withCtx();
+  assert.notEqual(k, base);
+  put("x/y.txt", "2");
+  assert.notEqual(withCtx(), k);
+  assert.equal(keys().a, base);
+});
+
 test("git and node_modules are not part of the context", () => {
   const before = keys();
   put("c/.git/HEAD", "x"); put("c/node_modules/x/index.js", "x");
