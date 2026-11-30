@@ -123,12 +123,17 @@ progress_emit() {
   progress_line "$PG_PCT"
   PROGRESS_SLICE="$PG_N/$PG_TOTAL/$PG_PCT/$((PG_END > PG_PCT ? PG_END - PG_PCT : 0))/$PG_SECS"   # what this step hands its child
 }
-# progress_bump PCT: records PCT as printed and succeeds only when it is above the last printed one.
-progress_bump() { [ "$1" -gt "$(cat "$PG_FILE" 2>/dev/null || echo 0)" ] && echo "$1" >"$PG_FILE"; }
-progress_forward() { # the product's own line: printed when its percent is new
+# progress_put PCT LINE: prints LINE and records PCT only when PCT is above the last printed one; the ticker and the read
+# loop both come through here, one at a time (mkdir is the lock).
+progress_put() {
+  until mkdir "$PG_FILE.lk" 2>/dev/null; do :; done
+  if [ "$1" -gt "$(cat "$PG_FILE")" ]; then echo "$1" >"$PG_FILE"; printf '%s\n' "$2"; fi
+  rmdir "$PG_FILE.lk"
+}
+progress_forward() { # the product's own line
   pg_p=${1#* }; pg_p=${pg_p%%\%*}
   case "$pg_p" in ''|*[!0-9]*) return 0 ;; esac
-  if progress_bump "$pg_p"; then printf '%s\n' "$1"; fi
+  progress_put "$pg_p" "$1"
 }
 progress_tick() { # in the background, for the step progress_emit just printed
   trap 'kill "$pg_sp" 2>/dev/null; exit 0' TERM
@@ -138,10 +143,10 @@ progress_tick() { # in the background, for the step progress_emit just printed
     wait "$pg_sp"
     pg_p=$((PG_PCT + (PG_END - PG_PCT) * ($(date +%s) - pg_t0) / PG_ROW))
     [ "$pg_p" -lt "$PG_END" ] || pg_p=$((PG_END - 1))
-    if progress_bump "$pg_p"; then progress_line "$pg_p"; fi
+    progress_put "$pg_p" "$(progress_line "$pg_p")"
   done
 }
-progress_tick_stop() { [ -z "${TICKER:-}" ] || { kill "$TICKER" 2>/dev/null; wait "$TICKER" 2>/dev/null || :; TICKER=''; }; }
+progress_tick_stop() { [ -z "${TICKER:-}" ] || { kill "$TICKER" 2>/dev/null || :; wait "$TICKER" 2>/dev/null || :; TICKER=''; }; }
 step() { STEP="$*"; log "== $*"; printf '%s==>%s %s%s%s\n' "$G" "$N" "$B" "$*" "$N"; progress_emit "$*"; }
 say() { log "$*"; printf '    %s\n' "$*"; }
 warn() { log "WARN $*"; printf '    %swarning:%s %s\n' "$Y" "$N" "$*" >&2; }
