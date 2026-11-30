@@ -222,7 +222,7 @@ jobs:
           echo "$chains" | jq -e 'all(.[][]; (.name | test("^[a-z0-9][a-z0-9._-]*$")) and (.context | test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not)) and ((.base // "x") | test("^[a-z0-9][a-z0-9._-]*$")))' >/dev/null \
             || { echo "::error::the kernel's image list has an unsafe name or context"; exit 1; }
           # Optional extra named build contexts (`contexts`: name -> path, for `docker buildx build --build-context`): the same rules.
-          echo "$chains" | jq -e 'all(.[][]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*$")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not))))' >/dev/null \
+          echo "$chains" | jq -e 'all(.[][]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*\\z")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))))' >/dev/null \
             || { echo "::error::the kernel's image list has an unsafe build context name or path"; exit 1; }
           for c in $(echo "$chains" | jq -r '.[][] | .context, ((.contexts // {}) | .[])'); do
             case "$(realpath -e "$set/kernel/$c")" in "$(realpath "$set/kernel")"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
@@ -308,7 +308,7 @@ jobs:
           # Again, on the unpacked copy, before anything is built.
           jq -e 'all(.[]; (.name | test("^[a-z0-9][a-z0-9._-]*$")) and (.key | test("^[0-9a-f]{32}$")) and (.context | test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not)) and ((.base // "x") | test("^[a-z0-9][a-z0-9._-]*$")))' <<<"$CHAIN" >/dev/null \
             || { echo "::error::unsafe image name, key or context"; exit 1; }
-          jq -e 'all(.[]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*$")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not))))' <<<"$CHAIN" >/dev/null \
+          jq -e 'all(.[]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*\\z")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))))' <<<"$CHAIN" >/dev/null \
             || { echo "::error::unsafe build context name or path"; exit 1; }
           for c in $(jq -r '.[] | .context, ((.contexts // {}) | .[])' <<<"$CHAIN"); do
             case "$(realpath -e "$c")" in "$PWD"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
