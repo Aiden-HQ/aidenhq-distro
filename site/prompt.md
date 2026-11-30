@@ -139,8 +139,12 @@ EOF
 ```
 
 Expect `ok`, JSON with `"status":"ok"`, two `active` (`aidenhq-kernel` runs the model gateway, tool proxy and jobs;
-`aidenhq-computers` the agent computers) and every service `running`. Otherwise never report success:
-name the failed check. Finally delete `aidenhq-install-run.sh` from the same place as `aidenhq-install.out`.
+`aidenhq-computers` the agent computers) and every service `running`. On a fresh install the health JSON may also show
+`"deploymentExposure":"private"` (Paperclip's own setting; `AIDENHQ_EXPOSURE` is how the board is reached) and a
+`database_backup_missing` warning (the first backup runs later): both are expected. Otherwise never report success:
+name the failed check. Once everything passes, delete `~/aidenhq-install-run.sh` and `~/aidenhq-install.out` (it holds the
+one-use setup link) from where step 5 wrote them (the SSH target, or this machine for a local or Mac install), keeping
+`~/aidenhq-install.sh` for a later uninstall.
 
 ## 7. Add the AidenHQ MCP
 
@@ -148,7 +152,9 @@ The board serves an owner MCP at `<AIDENHQ_BOARD_URL>/mcp`: through it you (and 
 fleet, message Aiden, change settings and decide approval cards as the owner. Add it now so it is ready after the
 browser setup:
 
-- You run on the user's own computer: add it yourself. Claude Code: `claude mcp add --transport http aidenhq <AIDENHQ_BOARD_URL>/mcp`
+- You run on the user's own computer: add it yourself. Claude Code: `claude mcp add -s user --transport http aidenhq <AIDENHQ_BOARD_URL>/mcp`
+  (`-s user`, so it works in every folder). If `claude mcp get aidenhq` already shows another board, name this one
+  `aidenhq-<server name>` instead and use that name below.
   (inside a session: `! claude mcp add ...`). Codex CLI: `codex mcp add aidenhq --url <AIDENHQ_BOARD_URL>/mcp`. Another
   client: add it as a remote HTTP MCP server with OAuth at that URL.
 - You run on the server itself: give the user that command for their own computer. A loopback URL
