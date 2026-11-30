@@ -299,7 +299,7 @@ upgrade() {
       grep -qE 'answered (403|429)' <<<"$out" && die "GitHub's API rate-limited the instance's updater for 25 minutes (infrastructure, not $TAG): $out"
       rec upgraded false "the updater didn't prepare $TAG: $out"; exit 1
     fi
-    if grep -qE 'answered (403|429)' <<<"$out"; then sleep 30; else sleep 10; fi
+    if grep -qE 'answered (403|429)' <<<"$out"; then sleep 60; else sleep 10; fi
   done
   timing upgrade_prepare $((SECONDS - t)); t=$SECONDS
   # The kernel files it at its next updates pass (every 5 minutes) and follows its record to the end: installed, or failed
