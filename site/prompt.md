@@ -125,12 +125,12 @@ ssh <target> 'grep -E "^AIDENHQ_(EXPOSURE|BOARD_URL|SETUP_URL|SSH_TUNNEL)=" ~/ai
   Replace its host with the address you SSH to; keep the user and every local port as printed (3121 the board, 3120
   sign-in, 3130 the owner's apps: each is part of its address, so a different local port doesn't work).
 
-Then check the services as the service user, over the same connection: `<svc>` is the dry run's `service user:` (on a
-Mac, run the quoted script inside the VM with `limactl shell aidenhq`, or `~/.aidenhq/lima/bin/limactl` when `limactl`
-isn't on PATH):
+Then check the services as the service user, over the same connection. `<run>` is `ssh <target> 'sh -s'` when you
+connect as that user, `ssh <target> 'sudo -iu <svc> sh -s'` on a root install (`<svc>` is the dry run's `service user:`),
+and `limactl shell aidenhq sh -s` on a Mac (`~/.aidenhq/lima/bin/limactl` when `limactl` isn't on PATH):
 
 ```sh
-ssh <target> 'sudo -iu <svc> sh -s' <<'EOF'
+<run> <<'EOF'
 curl -fsS http://127.0.0.1:3120/healthz; echo
 curl -fsS http://127.0.0.1:3100/api/health; echo
 XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active aidenhq-kernel aidenhq-computers
