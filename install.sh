@@ -62,7 +62,9 @@ log() { [ -n "${LOG:-}" ] && printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*" >>"$LO
 # ------------------------------------------------------------------------------------------------ progress
 # step() also prints AIDENHQ_PROGRESS=<n>/<total> <percent>% <step> ~<minutes left>, plain at the start of a line, for the
 # one-prompt install (site/prompt.md) and scripts to poll. The percent never goes down and the last line before
-# AIDENHQ_SETUP_URL= is 100%.
+# AIDENHQ_SETUP_URL= is 100%. During the setup row a ticker (every PROGRESS_TICK s) moves the percent on its estimate, one
+# point short of the row's end at most; $PG_FILE holds the last percent printed, and the product's lines print only above it.
+PROGRESS_TICK=${PROGRESS_TICK:-20}
 #
 # THE WEIGHTS: one row per step: key (what the step's text starts with) | estimated seconds on 4 cores / 8 GB / a good link |
 # what the owner is told. They are ESTIMATES from the product's `apply timing:` phase names and image sizes, until Task 0's
@@ -100,7 +102,7 @@ progress_calc() {
     [ -n "$pg_k" ] || continue
     pg_n=$((pg_n + 1))
     if [ "$pg_i" = 0 ]; then
-      case "$1" in "$pg_k"*) pg_i=$pg_n PG_LABEL=$pg_l pg_row=$pg_w ;; *) pg_cum=$((pg_cum + pg_w)) ;; esac
+      case "$1" in "$pg_k"*) pg_i=$pg_n PG_LABEL=$pg_l pg_row=$pg_w PG_ROW=$pg_w ;; *) pg_cum=$((pg_cum + pg_w)) ;; esac
     fi
   done <<EOF
 $PG_TABLE
@@ -115,11 +117,31 @@ EOF
   [ "$PG_PCT" -ge "${PG_LAST:-0}" ] || PG_PCT=$PG_LAST   # never down
   PG_LAST=$PG_PCT
 }
+progress_line() { printf 'AIDENHQ_PROGRESS=%s/%s %s%% %s ~%s\n' "$PG_N" "$PG_TOTAL" "$1" "$PG_LABEL" "$(( ((100 - $1) * PG_SECS + 5999) / 6000 ))"; }
 progress_emit() {
   progress_calc "$1" || return 0
-  printf 'AIDENHQ_PROGRESS=%s/%s %s%% %s ~%s\n' "$PG_N" "$PG_TOTAL" "$PG_PCT" "$PG_LABEL" "$(( ((100 - PG_PCT) * PG_SECS + 5999) / 6000 ))"
+  progress_line "$PG_PCT"
   PROGRESS_SLICE="$PG_N/$PG_TOTAL/$PG_PCT/$((PG_END > PG_PCT ? PG_END - PG_PCT : 0))/$PG_SECS"   # what this step hands its child
 }
+# progress_bump PCT: records PCT as printed and succeeds only when it is above the last printed one.
+progress_bump() { [ "$1" -gt "$(cat "$PG_FILE" 2>/dev/null || echo 0)" ] && echo "$1" >"$PG_FILE"; }
+progress_forward() { # the product's own line: printed when its percent is new
+  pg_p=${1#* }; pg_p=${pg_p%%\%*}
+  case "$pg_p" in ''|*[!0-9]*) return 0 ;; esac
+  if progress_bump "$pg_p"; then printf '%s\n' "$1"; fi
+}
+progress_tick() { # in the background, for the step progress_emit just printed
+  trap 'kill "$pg_sp" 2>/dev/null; exit 0' TERM
+  pg_t0=$(date +%s)
+  while :; do
+    sleep "$PROGRESS_TICK" & pg_sp=$!
+    wait "$pg_sp"
+    pg_p=$((PG_PCT + (PG_END - PG_PCT) * ($(date +%s) - pg_t0) / PG_ROW))
+    [ "$pg_p" -lt "$PG_END" ] || pg_p=$((PG_END - 1))
+    if progress_bump "$pg_p"; then progress_line "$pg_p"; fi
+  done
+}
+progress_tick_stop() { [ -z "${TICKER:-}" ] || { kill "$TICKER" 2>/dev/null; wait "$TICKER" 2>/dev/null || :; TICKER=''; }; }
 step() { STEP="$*"; log "== $*"; printf '%s==>%s %s%s%s\n' "$G" "$N" "$B" "$*" "$N"; progress_emit "$*"; }
 say() { log "$*"; printf '    %s\n' "$*"; }
 warn() { log "WARN $*"; printf '    %swarning:%s %s\n' "$Y" "$N" "$*" >&2; }
@@ -135,6 +157,7 @@ on_exit() {
   rc=$?
   rm_penv 2>/dev/null
   [ -n "${KEEPALIVE:-}" ] && kill "$KEEPALIVE" 2>/dev/null
+  progress_tick_stop
   [ -n "${TMPD:-}" ] && rm -rf "$TMPD"
   [ "$rc" = 0 ] && return 0
   [ -n "${STEP:-}" ] || return 0   # refused before any step: the message said it all
@@ -702,6 +725,8 @@ run_setup() {
     return 0
   fi
   log "+ setup $*"
+  PG_FILE="$TMPD/pg"; echo "${PG_PCT:-0}" >"$PG_FILE"
+  if [ -n "${PG_TABLE:-}" ]; then progress_tick & TICKER=$!; fi
   # The product's own progress lines ("• ..." and AIDENHQ_PROGRESS=...) reach the terminal; everything goes to the log.
   # The release goes into the new instance.yaml (all three, or none when this copy wasn't cut for it).
   # The mode and domain go in the environment (AIDENHQ_EXPOSURE, AIDENHQ_DOMAIN), never as a flag an older release's setup would refuse; local also
@@ -712,9 +737,11 @@ run_setup() {
       ${TOKEN_HASH:+AIDENHQ_SETUP_TOKEN_HASH="$TOKEN_HASH" AIDENHQ_NO_FALLBACK=1} \
       bash "$KCOPY/ops/setup.sh" "$@" </dev/null 2>&1 && echo 0 >"$TMPD/rc" || echo $? >"$TMPD/rc"; } \
     | tee -a "$LOG" "$TMPD/setup.out" | while IFS= read -r l; do
-        case "$l" in "• "*) say "${l#• }" ;; AIDENHQ_PROGRESS=*) printf '%s\n' "$l" ;; "!!! "*|*https://dash.cloudflare.com/*) printf '\n    %s\n\n' "$l" ;; *) if [ "$VERBOSE" = 1 ]; then printf '    %s\n' "$l"; fi ;; esac
+        case "$l" in "• "*) say "${l#• }" ;; AIDENHQ_PROGRESS=*) progress_forward "$l" ;; "!!! "*|*https://dash.cloudflare.com/*) printf '\n    %s\n\n' "$l" ;; *) if [ "$VERBOSE" = 1 ]; then printf '    %s\n' "$l"; fi ;; esac
       done
   rc=$(cat "$TMPD/rc")
+  progress_tick_stop
+  PG_LAST=$(cat "$PG_FILE")
   rm_penv
   [ "$rc" = 0 ] || die "ops/setup.sh failed (exit $rc)"
   # This run's output only (the log keeps earlier runs): the last of each line wins.
