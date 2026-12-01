@@ -216,7 +216,7 @@ jobs:
           . .github/release/kinstall.sh
           kinstall "$set/kernel/scripts"
           chains=$(env -u AIDENHQ_GITHUB_TOKEN node "$lister" list "$set/kernel" "$set/kernel/modules" \
-            | jq -c --arg p "$set/kernel/" 'map(map(.context |= ltrimstr($p) | if has("contexts") then .contexts |= map_values(ltrimstr($p)) else . end))')
+            | jq -c --arg p "$set/kernel/" 'def rel: if . + "/" == $p then "." else ltrimstr($p) end; map(map(.context |= rel | if has("contexts") then .contexts |= map_values(rel) else . end))')
           echo "$chains" | jq -e 'length > 0' >/dev/null
           # Build inputs come from the fetched kernel: a name is a plain image name, a context a relative path inside the kernel.
           echo "$chains" | jq -e 'all(.[][]; (.name | test("^[a-z0-9][a-z0-9._-]*$")) and (.context | test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not)) and ((.base // "x") | test("^[a-z0-9][a-z0-9._-]*$")))' >/dev/null \
@@ -224,9 +224,16 @@ jobs:
           # Optional extra named build contexts (`contexts`: name -> path, for `docker buildx build --build-context`): the same rules.
           echo "$chains" | jq -e 'all(.[][]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*\\z")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))))' >/dev/null \
             || { echo "::error::the kernel's image list has an unsafe build context name or path"; exit 1; }
+          # Optional `dockerfile` (relative to the context, for a Dockerfile outside its root): the same rules.
+          echo "$chains" | jq -e 'all(.[][]; (.dockerfile // "Dockerfile") | test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))' >/dev/null \
+            || { echo "::error::the kernel's image list has an unsafe dockerfile path"; exit 1; }
+          root=$(realpath "$set/kernel")
           for c in $(echo "$chains" | jq -r '.[][] | .context, ((.contexts // {}) | .[])'); do
-            case "$(realpath -e "$set/kernel/$c")" in "$(realpath "$set/kernel")"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
+            case "$(realpath -e "$set/kernel/$c")" in "$root"|"$root"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
           done
+          while read -r ctx df; do
+            case "$(realpath -e "$set/kernel/$ctx/$df")" in "$root"/*) ;; *) echo "::error::dockerfile $ctx/$df leaves the kernel checkout"; exit 1 ;; esac
+          done < <(echo "$chains" | jq -r '.[][] | select(.dockerfile) | "\(.context) \(.dockerfile)"')
           # Each image's content key (image-key.mjs): its build inputs, hashed, once, for every later job.
           chains=$(printf '%s' "$chains" | node .github/release/image-key.mjs "$set/kernel")
           echo "chains=$chains" >> "$GITHUB_OUTPUT"
@@ -316,13 +323,21 @@ jobs:
             || { echo "::error::unsafe image name, key or context"; exit 1; }
           jq -e 'all(.[]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*\\z")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))))' <<<"$CHAIN" >/dev/null \
             || { echo "::error::unsafe build context name or path"; exit 1; }
+          jq -e 'all(.[]; (.dockerfile // "Dockerfile") | test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))' <<<"$CHAIN" >/dev/null \
+            || { echo "::error::unsafe dockerfile path"; exit 1; }
           for c in $(jq -r '.[] | .context, ((.contexts // {}) | .[])' <<<"$CHAIN"); do
-            case "$(realpath -e "$c")" in "$PWD"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
+            case "$(realpath -e "$c")" in "$PWD"|"$PWD"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
+          done
+          for f in $(jq -r '.[] | select(.dockerfile) | "\(.context)/\(.dockerfile)"' <<<"$CHAIN"); do
+            case "$(realpath -e "$f")" in "$PWD"/*) ;; *) echo "::error::dockerfile $f leaves the kernel checkout"; exit 1 ;; esac
           done
           for i in $(seq 0 $(( $(jq length <<<"$CHAIN") - 1 ))); do
             name=$(jq -r ".[$i].name" <<<"$CHAIN"); ctx=$(jq -r ".[$i].context" <<<"$CHAIN"); key=$(jq -r ".[$i].key" <<<"$CHAIN")
             parent=$(jq -r ".[$i].base // empty" <<<"$CHAIN")
             base=()
+            # A Dockerfile outside the context's root (docker's -f is relative to the working directory, not the context).
+            df=$(jq -r ".[$i].dockerfile // empty" <<<"$CHAIN")
+            [ -z "$df" ] || base+=(-f "$ctx/$df")
             [ -z "$parent" ] || base=(--build-arg "BASE=$(jq -er --arg p "$parent" '.[$p]' <<<"$out")")
             # Extra named contexts (a Dockerfile's `COPY --from=<name>`), relative to this kernel checkout; none for an image without `contexts`.
             while IFS= read -r a; do base+=(--build-context "$a"); done < <(jq -r --argjson i "$i" '.[$i].contexts // {} | to_entries[] | "\(.key)=\(.value)"' <<<"$CHAIN")
@@ -419,6 +434,79 @@ jobs:
             [ "$archs" = "amd64,arm64" ] || { echo "::error::$ref has platforms '$archs', not amd64 and arm64 (is the package public?)"; exit 1; }
             echo "ok $ref"
           done
+
+  # Copies the release's multi-arch images (by digest, from the file's `images`, now final in git) to Polygon's Artifact
+  # Registry, which hosted AidenHQ deploys from. Authenticates with GitHub's OIDC token through Workload Identity Federation: no
+  # secret. Configured by three repo variables (Settings > Variables): GCP_WORKLOAD_IDENTITY_PROVIDER (the provider's full
+  # name), GCP_SERVICE_ACCOUNT (the push service account's email) and AR_REPOSITORY (<region>-docker.pkg.dev/<project>/<repo>).
+  # Until all three are set the job succeeds and says it skipped. It runs no fetched code (only the file's digests, checked by
+  # plan's shape), and publish doesn't wait for it: a registry outage never costs a release its tag. A mirror that fails shows as
+  # a failed run; re-run it (the copy is idempotent).
+  mirror-ar:
+    if: github.ref_type == 'tag' && needs.plan.outputs.go == 'true'
+    needs: [plan, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.ref_name }}
+      WIF_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      WIF_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      AR_REPOSITORY: ${{ vars.AR_REPOSITORY }}
+    steps:
+      - id: gate
+        run: |
+          if [ -z "$WIF_PROVIDER" ] || [ -z "$WIF_SERVICE_ACCOUNT" ] || [ -z "$AR_REPOSITORY" ]; then
+            msg="mirror-ar skipped: set the repo variables GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and AR_REPOSITORY to mirror $TAG to Artifact Registry"
+            echo "::notice::$msg"; echo "### $msg" >> "$GITHUB_STEP_SUMMARY"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$AR_REPOSITORY" =~ ^[a-z0-9-]+-docker\.pkg\.dev/[a-z0-9.:-]+/[a-z0-9-]+$ ]] || { echo "::error::AR_REPOSITORY isn't <region>-docker.pkg.dev/<project>/<repo>"; exit 1; }
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "host=${AR_REPOSITORY%%/*}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.configured == 'true'
+        with:
+          persist-credentials: false
+      - id: auth
+        if: steps.gate.outputs.configured == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.WIF_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.gate.outputs.configured == 'true'
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.gate.outputs.configured == 'true'
+        with:
+          registry: ${{ steps.gate.outputs.host }}
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      # Each ghcr digest (public pull) is copied under <repo>/<name>:<release>: imagetools create of one index source copies
+      # the manifests and blobs as they are, so the digest is unchanged, and the check below fails the job if it ever isn't.
+      - name: Copy every image by digest
+        if: steps.gate.outputs.configured == 'true'
+        run: |
+          f="releases/$TAG.json"
+          n=0
+          while read -r name src; do
+            digest=${src##*@}
+            dst="$AR_REPOSITORY/$name"
+            docker buildx imagetools create -t "$dst:$TAG" "$src"
+            got=$(docker buildx imagetools inspect "$dst@$digest" --format '{{json .Manifest}}' | jq -er .digest) \
+              || { echo "::error::$dst@$digest isn't in Artifact Registry after the copy"; exit 1; }
+            [ "$got" = "$digest" ] || { echo "::error::$name: copied digest $got differs from $digest"; exit 1; }
+            archs=$(docker buildx imagetools inspect --raw "$dst@$digest" | jq -r '[.manifests[].platform.architecture] | sort | join(",")')
+            [ "$archs" = "amd64,arm64" ] || { echo "::error::$name in Artifact Registry has platforms '$archs', not amd64 and arm64"; exit 1; }
+            echo "mirrored $name $digest"
+            n=$((n + 1))
+          done < <(jq -r '.images | to_entries[] | "\(.key) \(.value)"' "$f")
+          [ "$n" -gt 0 ] || { echo "::error::$f has no images to mirror"; exit 1; }
+          echo "### mirrored $n images of $TAG to $AR_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     # Fail closed: the shape check ran in plan, and either there are no images to verify or verify passed (never merely not failed).

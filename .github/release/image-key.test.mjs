@@ -40,6 +40,12 @@ test("an extra named context counts, and an image without one keeps its key", ()
   assert.equal(keys().a, base);
 });
 
+test("a Dockerfile path counts, and an image without one keeps its key", () => {
+  const withDf = (df) => keys([[{ name: "a", context: "a", dockerfile: df }]], NOW).a;
+  assert.notEqual(withDf("k/Dockerfile"), keys().a);
+  assert.notEqual(withDf("k/Dockerfile"), withDf("j/Dockerfile"));
+});
+
 test("git and node_modules are not part of the context", () => {
   const before = keys();
   put("c/.git/HEAD", "x"); put("c/node_modules/x/index.js", "x");
