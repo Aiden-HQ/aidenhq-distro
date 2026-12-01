@@ -46,6 +46,18 @@ test("a Dockerfile path counts, and an image without one keeps its key", () => {
   assert.notEqual(withDf("k/Dockerfile"), withDf("j/Dockerfile"));
 });
 
+test("the product sha counts for an image whose Dockerfile declares it, and only for that one", () => {
+  put("k/Dockerfile", 'FROM scratch\nARG AIDENHQ_PRODUCT_SHA=""\n');
+  const sha = (x) => x.repeat(40);
+  const run = (s) => withKeys([[{ name: "k", context: "k" }, { name: "a", context: "a" }]], kernel, NOW, s).flat();
+  const [k1, a1] = run(sha("1")), [k2, a2] = run(sha("2")), [, a0] = run("");
+  assert.deepEqual(k1.args, { AIDENHQ_PRODUCT_SHA: sha("1") });
+  assert.notEqual(k1.key, k2.key);
+  assert.equal(a1.args, undefined);
+  assert.equal(a1.key, a2.key);
+  assert.equal(a1.key, a0.key);
+});
+
 test("git and node_modules are not part of the context", () => {
   const before = keys();
   put("c/.git/HEAD", "x"); put("c/node_modules/x/index.js", "x");
