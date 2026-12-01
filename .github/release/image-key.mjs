@@ -53,7 +53,7 @@ export function contextHash(dir) {
 // The product commit goes to an image whose Dockerfile declares `ARG AIDENHQ_PRODUCT_SHA` (the hosted kernel bakes it in as its
 // instance pin): it is an `args` entry the images job passes to the build, and part of the key (an identical tree at another
 // commit is another image).
-const wantsSha = (kernelDir, img) => /^ARG AIDENHQ_PRODUCT_SHA\b/m.test(readFileSync(join(kernelDir, img.context, img.dockerfile ?? "Dockerfile"), "utf8"));
+const wantsSha = (kernelDir, img) => /^[ \t]*[Aa][Rr][Gg][ \t]+AIDENHQ_PRODUCT_SHA\b/m.test(readFileSync(join(kernelDir, img.context, img.dockerfile ?? "Dockerfile"), "utf8"));
 
 export function withKeys(chains, kernelDir, now = new Date(), productSha = "") {
   const week = isoWeek(now);

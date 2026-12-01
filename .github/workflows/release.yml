@@ -521,13 +521,23 @@ jobs:
           printf 'Authorization: Bearer %s\n' "$GH_TOKEN" | curl -fsS --retry 3 -X POST -H @- \
             -H "Accept: application/vnd.github+json" -d '{"ref":"main"}' \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/graduate.yml/dispatches"
-      # Hosted AidenHQ's registry mirror: its own workflow, so its failure (or an unset variable) never touches this run. A failed
-      # dispatch is logged and goes on; mirror-ar.yml can be run by hand for the release.
+
+  # Hosted AidenHQ's registry mirror: its own workflow, so its failure (or an unset variable) never touches this run. Its own job,
+  # so a failed graduation dispatch doesn't skip it; a release with no images has nothing to copy. A failed dispatch is logged and
+  # goes on (continue-on-error): mirror-ar.yml can be run by hand for the release.
+  mirror:
+    needs: [publish, plan]
+    if: ${{ needs.publish.result == 'success' && needs.plan.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
       - name: Start the Artifact Registry mirror
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           printf 'Authorization: Bearer %s\n' "$GH_TOKEN" | curl -fsS --retry 3 -X POST -H @- \
             -H "Accept: application/vnd.github+json" -d "$(jq -cn --arg r "$TAG" '{ref: "main", inputs: {release: $r}}')" \

@@ -56,6 +56,10 @@ test("the product sha counts for an image whose Dockerfile declares it, and only
   assert.equal(a1.args, undefined);
   assert.equal(a1.key, a2.key);
   assert.equal(a1.key, a0.key);
+  for (const decl of ["  ARG AIDENHQ_PRODUCT_SHA", "arg\tAIDENHQ_PRODUCT_SHA=x"]) {
+    put("k/Dockerfile", `FROM scratch\n${decl}\n`);
+    assert.deepEqual(run(sha("1"))[0].args, { AIDENHQ_PRODUCT_SHA: sha("1") }, decl);
+  }
 });
 
 test("git and node_modules are not part of the context", () => {
