@@ -1,6 +1,6 @@
 // Content keys for release images (release.yml's plan job; README "Nightly releases").
-//   node .github/release/image-key.mjs <kernel dir> < chains.json > chains-with-keys.json
-// chains.json is the lister's output: chains of { name, context, contexts?, base? } in build order (a computer image builds FROM
+//   node .github/release/image-key.mjs <kernel dir> [<product sha>] < chains.json > chains-with-keys.json
+// chains.json is the lister's output: chains of { name, context, contexts?, dockerfile?, base? } in build order (a computer image builds FROM
 // its parent). Each entry gets a `key`, which names the registry tag `k-<key>` (the multi-arch image) and
 // `k-<key>-<arch>` (one platform). The same key means the same build inputs, so a registry hit is the image a build
 // would produce and the build is skipped. The key covers:
@@ -10,7 +10,9 @@
 //   context       every file under the build context (path, executable bit, content; symlinks by target), Dockerfile
 //                 included, minus .git and node_modules (the tarball the images job builds from has neither).
 //                 .dockerignore isn't applied: hashing an ignored file only costs a spurious rebuild, never a stale image
+//   dockerfile    the Dockerfile's path in the context, when it isn't the root's (a whole-checkout context)
 //   contexts      an image's extra named build contexts (`contexts`: name -> path), hashed the same way, by name
+//   product sha   for an image whose Dockerfile declares ARG AIDENHQ_PRODUCT_SHA (the hosted kernel), when one is given
 //   parent key    the key of the image it builds FROM (the only build arg is BASE, the parent's digest)
 // The key is computed once, in plan, so every build leg and the manifest job use the same one.
 import { createHash } from "node:crypto";
@@ -48,24 +50,30 @@ export function contextHash(dir) {
   return h.digest("hex");
 }
 
-export function withKeys(chains, kernelDir, now = new Date()) {
+// The product commit goes to an image whose Dockerfile declares `ARG AIDENHQ_PRODUCT_SHA` (the hosted kernel bakes it in as its
+// instance pin): it is an `args` entry the images job passes to the build, and part of the key (an identical tree at another
+// commit is another image).
+const wantsSha = (kernelDir, img) => /^[ \t]*[Aa][Rr][Gg][ \t]+AIDENHQ_PRODUCT_SHA\b/m.test(readFileSync(join(kernelDir, img.context, img.dockerfile ?? "Dockerfile"), "utf8"));
+
+export function withKeys(chains, kernelDir, now = new Date(), productSha = "") {
   const week = isoWeek(now);
   return chains.map((chain) => {
     const keys = {};
     return chain.map((img) => {
       const parent = img.base ? keys[img.base] : null;
       if (img.base && !parent) throw new Error(`${img.name} builds FROM ${img.base}, which isn't earlier in its chain`);
+      const args = productSha && wantsSha(kernelDir, img) ? { AIDENHQ_PRODUCT_SHA: productSha } : null;
       const key = createHash("sha256")
-        .update(JSON.stringify([KEY_VERSION, week, contextHash(join(kernelDir, img.context)), parent, ...(img.contexts ? [Object.entries(img.contexts).sort(([x], [y]) => (x < y ? -1 : 1)).map(([n, d]) => [n, contextHash(join(kernelDir, d))])] : [])]))
+        .update(JSON.stringify([KEY_VERSION, week, contextHash(join(kernelDir, img.context)), parent, ...(img.dockerfile ? [{ dockerfile: img.dockerfile }] : []), ...(args ? [args] : []), ...(img.contexts ? [Object.entries(img.contexts).sort(([x], [y]) => (x < y ? -1 : 1)).map(([n, d]) => [n, contextHash(join(kernelDir, d))])] : [])]))
         .digest("hex")
         .slice(0, 32);
       keys[img.name] = key;
-      return { ...img, key };
+      return { ...img, ...(args ? { args } : {}), key };
     });
   });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const chains = JSON.parse(readFileSync(0, "utf8"));
-  console.log(JSON.stringify(withKeys(chains, process.argv[2])));
+  console.log(JSON.stringify(withKeys(chains, process.argv[2], new Date(), process.argv[3])));
 }

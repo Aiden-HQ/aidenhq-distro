@@ -15,6 +15,8 @@
 # nightly does this, since a tag it pushes with GITHUB_TOKEN starts no workflow). Any other run builds images.
 # The nightly (nightly.yml) calls this workflow (workflow_call) for plan/images/collect with its release file as `manifest`,
 # then lands the file with the images on main, tags it and dispatches the tag run.
+# A published cut also starts its mirror to Polygon's Artifact Registry (mirror-ar.yml, dispatched like graduation, so a registry
+# failure never turns this run, the `tested` stamp, red).
 # A tag run that doesn't publish deletes its tag and any draft release, and opens an issue (`alert`), so installs never see an
 # untested release. Publishing makes a pre-release, never "latest": installs' updaters skip it and get.aidenhq.ai (GitHub's
 # latest, web/worker.js) keeps serving the graduated release. graduate.yml upgrades a test instance to it and only then makes
@@ -216,7 +218,7 @@ jobs:
           . .github/release/kinstall.sh
           kinstall "$set/kernel/scripts"
           chains=$(env -u AIDENHQ_GITHUB_TOKEN node "$lister" list "$set/kernel" "$set/kernel/modules" \
-            | jq -c --arg p "$set/kernel/" 'map(map(.context |= ltrimstr($p) | if has("contexts") then .contexts |= map_values(ltrimstr($p)) else . end))')
+            | jq -c --arg p "$set/kernel/" 'def rel: if . + "/" == $p then "." else ltrimstr($p) end; map(map(.context |= rel | if has("contexts") then .contexts |= map_values(rel) else . end))')
           echo "$chains" | jq -e 'length > 0' >/dev/null
           # Build inputs come from the fetched kernel: a name is a plain image name, a context a relative path inside the kernel.
           echo "$chains" | jq -e 'all(.[][]; (.name | test("^[a-z0-9][a-z0-9._-]*$")) and (.context | test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not)) and ((.base // "x") | test("^[a-z0-9][a-z0-9._-]*$")))' >/dev/null \
@@ -224,11 +226,19 @@ jobs:
           # Optional extra named build contexts (`contexts`: name -> path, for `docker buildx build --build-context`): the same rules.
           echo "$chains" | jq -e 'all(.[][]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*\\z")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))))' >/dev/null \
             || { echo "::error::the kernel's image list has an unsafe build context name or path"; exit 1; }
+          # Optional `dockerfile` (relative to the context, for a Dockerfile outside its root): the same rules.
+          echo "$chains" | jq -e 'all(.[][]; (.dockerfile // "Dockerfile") | test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))' >/dev/null \
+            || { echo "::error::the kernel's image list has an unsafe dockerfile path"; exit 1; }
+          root=$(realpath "$set/kernel")
           for c in $(echo "$chains" | jq -r '.[][] | .context, ((.contexts // {}) | .[])'); do
-            case "$(realpath -e "$set/kernel/$c")" in "$(realpath "$set/kernel")"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
+            case "$(realpath -e "$set/kernel/$c")" in "$root"|"$root"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
           done
-          # Each image's content key (image-key.mjs): its build inputs, hashed, once, for every later job.
-          chains=$(printf '%s' "$chains" | node .github/release/image-key.mjs "$set/kernel")
+          while read -r ctx df; do
+            case "$(realpath -e "$set/kernel/$ctx/$df")" in "$root"/*) ;; *) echo "::error::dockerfile $ctx/$df leaves the kernel checkout"; exit 1 ;; esac
+          done < <(echo "$chains" | jq -r '.[][] | select(.dockerfile) | "\(.context) \(.dockerfile)"')
+          # Each image's content key (image-key.mjs): its build inputs, hashed, once, for every later job. The product commit
+          # (the release file's `kernel`) goes to the images whose Dockerfile declares it, and into their key.
+          chains=$(printf '%s' "$chains" | node .github/release/image-key.mjs "$set/kernel" "$(jq -er .kernel "releases/$REL.json")")
           echo "chains=$chains" >> "$GITHUB_OUTPUT"
           echo "$chains" | jq -r '.[][].name' | sort > "$RUNNER_TEMP/names-out.txt"
           cat "$RUNNER_TEMP/names-out.txt"
@@ -316,14 +326,26 @@ jobs:
             || { echo "::error::unsafe image name, key or context"; exit 1; }
           jq -e 'all(.[]; (.contexts // {}) | type == "object" and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*\\z")) and (.value | type == "string" and test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))))' <<<"$CHAIN" >/dev/null \
             || { echo "::error::unsafe build context name or path"; exit 1; }
+          jq -e 'all(.[]; (.args // {}) | type == "object" and all(to_entries[]; (.key | test("^[A-Z][A-Z0-9_]*\\z")) and (.value | type == "string" and test("^[0-9a-f]{40}\\z"))))' <<<"$CHAIN" >/dev/null \
+            || { echo "::error::unsafe build arg"; exit 1; }
+          jq -e 'all(.[]; (.dockerfile // "Dockerfile") | test("^[A-Za-z0-9._/-]+\\z") and (startswith("/") | not) and (split("/") | index("..") | not))' <<<"$CHAIN" >/dev/null \
+            || { echo "::error::unsafe dockerfile path"; exit 1; }
           for c in $(jq -r '.[] | .context, ((.contexts // {}) | .[])' <<<"$CHAIN"); do
-            case "$(realpath -e "$c")" in "$PWD"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
+            case "$(realpath -e "$c")" in "$PWD"|"$PWD"/*) ;; *) echo "::error::context $c leaves the kernel checkout"; exit 1 ;; esac
+          done
+          for f in $(jq -r '.[] | select(.dockerfile) | "\(.context)/\(.dockerfile)"' <<<"$CHAIN"); do
+            case "$(realpath -e "$f")" in "$PWD"/*) ;; *) echo "::error::dockerfile $f leaves the kernel checkout"; exit 1 ;; esac
           done
           for i in $(seq 0 $(( $(jq length <<<"$CHAIN") - 1 ))); do
             name=$(jq -r ".[$i].name" <<<"$CHAIN"); ctx=$(jq -r ".[$i].context" <<<"$CHAIN"); key=$(jq -r ".[$i].key" <<<"$CHAIN")
             parent=$(jq -r ".[$i].base // empty" <<<"$CHAIN")
             base=()
-            [ -z "$parent" ] || base=(--build-arg "BASE=$(jq -er --arg p "$parent" '.[$p]' <<<"$out")")
+            # A Dockerfile outside the context's root (docker's -f is relative to the working directory, not the context).
+            df=$(jq -r ".[$i].dockerfile // empty" <<<"$CHAIN")
+            [ -z "$df" ] || base+=(-f "$ctx/$df")
+            # Build args the plan set (`args`: the product commit, for a Dockerfile that declares ARG AIDENHQ_PRODUCT_SHA).
+            while IFS= read -r a; do base+=(--build-arg "$a"); done < <(jq -r --argjson i "$i" '.[$i].args // {} | to_entries[] | "\(.key)=\(.value)"' <<<"$CHAIN")
+            [ -z "$parent" ] || base+=(--build-arg "BASE=$(jq -er --arg p "$parent" '.[$p]' <<<"$out")")
             # Extra named contexts (a Dockerfile's `COPY --from=<name>`), relative to this kernel checkout; none for an image without `contexts`.
             while IFS= read -r a; do base+=(--build-context "$a"); done < <(jq -r --argjson i "$i" '.[$i].contexts // {} | to_entries[] | "\(.key)=\(.value)"' <<<"$CHAIN")
             img="ghcr.io/$owner/$name"; ref="$img:k-$key-$ARCH"
@@ -499,6 +521,27 @@ jobs:
           printf 'Authorization: Bearer %s\n' "$GH_TOKEN" | curl -fsS --retry 3 -X POST -H @- \
             -H "Accept: application/vnd.github+json" -d '{"ref":"main"}' \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/graduate.yml/dispatches"
+
+  # Hosted AidenHQ's registry mirror: its own workflow, so its failure (or an unset variable) never touches this run. Its own job,
+  # so a failed graduation dispatch doesn't skip it; a release with no images has nothing to copy. A failed dispatch is logged and
+  # goes on (continue-on-error): mirror-ar.yml can be run by hand for the release.
+  mirror:
+    needs: [publish, plan]
+    if: ${{ needs.publish.result == 'success' && needs.plan.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Start the Artifact Registry mirror
+        run: |
+          printf 'Authorization: Bearer %s\n' "$GH_TOKEN" | curl -fsS --retry 3 -X POST -H @- \
+            -H "Accept: application/vnd.github+json" -d "$(jq -cn --arg r "$TAG" '{ref: "main", inputs: {release: $r}}')" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/mirror-ar.yml/dispatches"
 
   # A published cut closes the failure issues before it (the `alert` job's "Release <name> failed" and the nightly's "Nightly
   # release <name> failed", opened by github-actions). A job of its own: closing never fails the publish. No checkout, no candidate
