@@ -1,0 +1,77 @@
+{
+  "changelog": {
+    "fixed": [],
+    "highlights": [
+      {
+        "body": "Your agents can once again send emails from your Google account after an automatic safety check, so delegated follow-ups keep moving. If you prefer to approve every outgoing email yourself, turn on Email sends need your approval in Settings under Google, or ask Aiden to enable it.",
+        "title": "Optional approval for outgoing emails"
+      },
+      {
+        "body": "On repositories with mandatory code review, GitHub and Ship now wait for a single final review verdict on each commit before merging. If a required review cannot run, it blocks the merge with a clear reason and Ship steps in to fix it. Repositories with advice-only reviews continue to merge as before.",
+        "title": "Code review as a required check"
+      }
+    ],
+    "improved": [],
+    "new": [],
+    "summary": "This release puts you back in control of how your team sends email and tightens how code reviews gate pull requests. Your agents can once again send delegated emails after an automatic check, with a new setting if you prefer to approve every message yourself. On repositories with mandatory code review, both GitHub and Ship now wait for a single final verdict before merging.",
+    "under_the_hood": "We improved release automation so manual release graduations complete all remaining publishing steps, hardened container security checks so broken scans hold merges while findings remain advisory, and prepared the Maintainer for an upcoming issue-label update."
+  },
+  "images": {
+    "ai-reviewer-ai-reviewer": "ghcr.io/aiden-hq/ai-reviewer-ai-reviewer@sha256:a760c79ad30a3858502291fd072e9e53b38cf075f9be57a763f95ca33d882c6e",
+    "apps-mcp": "ghcr.io/aiden-hq/apps-mcp@sha256:065172dfd7b7daa977f319eed47cba8285fa2f20f2e8727afd5e48771fc8815b",
+    "aria-aria": "ghcr.io/aiden-hq/aria-aria@sha256:16d00c6e13f5390067d17f68710667242ddd7c8125b9f6072f0aa200ff1f1a02",
+    "board": "ghcr.io/aiden-hq/board@sha256:7a983ba21e72f784892492c048bb8103a9241b451ce9d52d7163cb9626fc9a82",
+    "channel-push-push": "ghcr.io/aiden-hq/channel-push-push@sha256:f65cde5210e0013f2d295f3eab94b0739a6a26217aee02880171428aa3c2f804",
+    "channel-telegram-telegram": "ghcr.io/aiden-hq/channel-telegram-telegram@sha256:41f414f879c0b59932eb4456f5d292eab47c17267818e6d325e799b7a78cf5f6",
+    "chat-lane-lane": "ghcr.io/aiden-hq/chat-lane-lane@sha256:4b0542b7302544a122603184069678a965b338d76b4fda86fa0dda075fd2a1a9",
+    "ci-runner": "ghcr.io/aiden-hq/ci-runner@sha256:a2dfd6409fb295457d44e18cde60ea010d77d17ee2caefd065d6353c0ed4e789",
+    "clickhouse-mcp": "ghcr.io/aiden-hq/clickhouse-mcp@sha256:14462d16e8cf89b634379b1833ff39ffd580f1080cf00a66641f255633410d5d",
+    "code-review-code-review": "ghcr.io/aiden-hq/code-review-code-review@sha256:b0198e87a27877e943bd426a9d78912cdfb81a801007f36ec2300442e3624ddb",
+    "computer-agent-base": "ghcr.io/aiden-hq/computer-agent-base@sha256:6ef73744cbf33be698e3d41814aa7c5edaca666329d726d7b1fbd7a87064b7ef",
+    "computer-browser": "ghcr.io/aiden-hq/computer-browser@sha256:88e722f58568389e7cbece458f3a2148a4137357e8ead00f02166f1fa9c4e512",
+    "computer-engineer": "ghcr.io/aiden-hq/computer-engineer@sha256:87d4ef5642ac60525886fe9da5fbe7f9779a71b1040e0c38df281cf99c364250",
+    "computer-session": "ghcr.io/aiden-hq/computer-session@sha256:0ef2df3927c0c8b2e0f3b9e5311922d749b6f562278bae6c34d45f7adcc5f56a",
+    "design-design": "ghcr.io/aiden-hq/design-design@sha256:dfea80ab4431857303085ed1de84f4cafc9cfe3ede3e7df6f1a47ad7512c317f",
+    "dispatch-dispatch": "ghcr.io/aiden-hq/dispatch-dispatch@sha256:fd58c4b64b2d25b1106b44e54aa3905c4502dbf3ca091cbcbfd01e1b4e57cbbc",
+    "fleet-steward-fleet-steward": "ghcr.io/aiden-hq/fleet-steward-fleet-steward@sha256:db112adca460232030d8f687276431504fa13746da7adcb1ba7e5ae04a10ab57",
+    "github-github": "ghcr.io/aiden-hq/github-github@sha256:90766be7d7c14dcbecd279853ae8c76fbf67e9c7abb15c33f1bf72ff7f8aee34",
+    "google-workspace-mcp": "ghcr.io/aiden-hq/google-workspace-mcp@sha256:d4349a9475b51125a86028d89e79fa2fd28193836a0cac6af43e89a5933835a5",
+    "grading-grading": "ghcr.io/aiden-hq/grading-grading@sha256:3647aedfa186a20eef46d4fcc8387e343db9700bcf7fe5b6e680d610f675ace0",
+    "grafana-mcp": "ghcr.io/aiden-hq/grafana-mcp@sha256:b54972952a76d609a3cf7335cbbed74ce576b9d2017111c0d807e17483f2cbbc",
+    "hubspot-mcp": "ghcr.io/aiden-hq/hubspot-mcp@sha256:6be2f130036a584f43af34d57658ec9f78dd38d370b5c63d9c9e8e18a4b8e520",
+    "intake-intake": "ghcr.io/aiden-hq/intake-intake@sha256:8673ef7ac209c3d7a31fa589b811987478d8a4a3366c26f0cce79142526f42cf",
+    "jira-mcp": "ghcr.io/aiden-hq/jira-mcp@sha256:65e50c2d618df10fde62f630f7b4fb30c83b20ef30fe2cf6adf33df0886577fc",
+    "maintainer-watcher": "ghcr.io/aiden-hq/maintainer-watcher@sha256:67460b4fedd8a5ee0221f08efd513387a1c818c225479fd0bd27198e5def6b03",
+    "meetings-ops-mcp": "ghcr.io/aiden-hq/meetings-ops-mcp@sha256:c2e1699a00b0cc749fed699cf72e46d438b677d67bb66ceca6ed3c4f5a9e4b39",
+    "monitoring-alertmanager": "ghcr.io/aiden-hq/monitoring-alertmanager@sha256:f479337ff770343a2bb30d9fa65f0c9abaed4a42100887019d65e1005ddd8e6f",
+    "monitoring-cadvisor": "ghcr.io/aiden-hq/monitoring-cadvisor@sha256:c5f2ce12b4bb33f36787cf5132e114b5ac5fb1dc341ce86f40d6601b62d2c7d4",
+    "monitoring-grafana": "ghcr.io/aiden-hq/monitoring-grafana@sha256:8565b09a95003b6d4f58445dfb47d3d255d936c93378f892047543183abafc83",
+    "monitoring-mcp-grafana": "ghcr.io/aiden-hq/monitoring-mcp-grafana@sha256:6034f5e90d7018ab50bace7a3bb78923767d9a03724138cc17e49d29ad579389",
+    "monitoring-node-exporter": "ghcr.io/aiden-hq/monitoring-node-exporter@sha256:c64813deb96799a16c747330ff24280733d12f30166ab76f4a22edfe24493f80",
+    "monitoring-prometheus": "ghcr.io/aiden-hq/monitoring-prometheus@sha256:da8e96b49792addc5c1fdb1762baa5653e4685e972324b90c10435672ecfa666",
+    "owner-channel-notify": "ghcr.io/aiden-hq/owner-channel-notify@sha256:f0ca6281fddb929919bec9e3d55d863c3af13e2025ed66e36cc71e538f0c4933",
+    "primer-db": "ghcr.io/aiden-hq/primer-db@sha256:8c4fb9367ed1dc579743f95a31c5cc4aca411e794b520497baed14d180cfe18f",
+    "primer-mcp": "ghcr.io/aiden-hq/primer-mcp@sha256:9947d4179e4066390d171485a875a539df1c2b425875d37d3047cab0c0a49d9f",
+    "primer-server": "ghcr.io/aiden-hq/primer-server@sha256:8755d5e87a4437703e60b8c06eb0bc06c97d29e059f5b065028bac5af4c9471d",
+    "remote-mcp": "ghcr.io/aiden-hq/remote-mcp@sha256:00ba50f84734a2af11120b0155ecee27c2eb8ccc51657f22243d91a4ace8b8a7",
+    "security-scanner": "ghcr.io/aiden-hq/security-scanner@sha256:8b2cb920e71294d4e1e4d4d8f4ca3e75742249899cb3d0747e3226f810579dd4",
+    "server-manager-ssh": "ghcr.io/aiden-hq/server-manager-ssh@sha256:79a4b33503d88eb2f852ff5ae1b62872f50e4c9ed08c603391084956579071fc",
+    "sessions-sessions": "ghcr.io/aiden-hq/sessions-sessions@sha256:e08a00ef3a70c79ab76ba96f3b9d07d3327376551a4997e018591eeeb2eade70",
+    "ship-ship": "ghcr.io/aiden-hq/ship-ship@sha256:ba33c3ca9c9690ed40a8178fc8a77061781e7da5fd750abd7e8993da39868da1",
+    "slack-live": "ghcr.io/aiden-hq/slack-live@sha256:1acaef539e7d143a932d2bccf8d84beda4b4ccb8b0d74c28d0d5ea25c752873a",
+    "slack-mcp": "ghcr.io/aiden-hq/slack-mcp@sha256:7e69273543168a372e162c3c30a272e3bafbf3ed5d8707fc7a99ed43a70af440",
+    "tasks-mcp": "ghcr.io/aiden-hq/tasks-mcp@sha256:ce28d026f37bb16eb47a4a39ab385a88b74d1f3147d87c118d50aea84140bf3b",
+    "telegram-live": "ghcr.io/aiden-hq/telegram-live@sha256:c2ea19a2d4ea32d293a27594f3b747e75fd75f28cfdec0750d7f40beedd2576a",
+    "voice-whisper": "ghcr.io/aiden-hq/voice-whisper@sha256:de29e9c110003256d657fa1a78d812a0d6697709b1a2d3552bed56b0a1792ba7",
+    "warehouse-search": "ghcr.io/aiden-hq/warehouse-search@sha256:55b99485be91bfb82ca0736e66adef9adc9745363cd1bb0d696be6075f4f3c73",
+    "whatsapp-live": "ghcr.io/aiden-hq/whatsapp-live@sha256:fac3d8306829fa3e687ea56b8c59d6560314693d6a33de6db2a71ac175df7ee6"
+  },
+  "kernel": "42c7fe118cfd84e0639a4790d7d0bed0fd6027d9",
+  "kernel_repo": "Aiden-HQ/AidenHQ",
+  "notes": [
+    "Optional approval for outgoing emails",
+    "Code review as a required check",
+    "Under the hood: We improved release automation so manual release graduations complete all remaining publishing steps, hardened container security checks so broken scans hold merges while findings remain advisory, and prepared the Maintainer for an upcoming issue-label update."
+  ],
+  "release": "2026.12.1.1"
+}
