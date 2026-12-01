@@ -91,13 +91,12 @@ async function firstRun() {
   const page = await req("GET", setup);
   want(page.status === 200 && page.text.includes('name="password"'), `GET /setup: ${page.status}`);
   const made = await req("POST", `${K}/setup`, { form: { token: u.searchParams.get("token"), email: session.email, name: session.name, password: session.password } });
-  want(made.status === 303 && /\/auth\/enrol$/.test(made.location ?? ""), `the account wasn't made (${made.status} ${made.location ?? ""})`);
-  const enrol = await req("GET", `${K}/auth/enrol`);
-  const shown = await req("POST", `${K}/auth/enrol`, { form: { csrf: csrfOf(enrol.text), password: session.password } });
-  session.totp = /Key: <code>([A-Z2-7 ]+)<\/code>/.exec(shown.text)?.[1]?.replace(/ /g, "");
+  // Since 2026.11.30.1 the first-run page signs in and answers with the authenticator QR itself.
+  want(made.status === 200 && made.text.includes('action="/auth/enrol"'), `the account wasn't made (${made.status} ${made.location ?? ""})`);
+  session.totp = /otpauth:\/\/[^"]*?[?&;]secret=([A-Z2-7]+)/.exec(made.text)?.[1];
   want(session.totp, "no authenticator key was shown");
   save();
-  const fin = await req("POST", `${K}/auth/enrol`, { form: { csrf: csrfOf(shown.text), code: totp(session.totp) } });
+  const fin = await req("POST", `${K}/auth/enrol`, { form: { csrf: csrfOf(made.text), code: totp(session.totp) } });
   want(fin.status === 303, `the authenticator code wasn't taken (${fin.status})`);
   log(`authenticator set up; next ${new URL(fin.location).pathname}`);
   // The model step, when the key in the vault hasn't passed its check yet (the installer's key, or none).
