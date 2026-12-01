@@ -181,7 +181,8 @@ jobs:
 
   # The graduated release on the product repo, so its releases page shows what changed. A job of its own (a failure opens one
   # issue and never touches the graduation; re-run the job to retry). It runs only when PRODUCT_RELEASE_APP_ID and
-  # PRODUCT_RELEASE_APP_KEY (a GitHub App with contents: write on Aiden-HQ/AidenHQ only) are set, and only this job sees them.
+  # PRODUCT_RELEASE_APP_KEY (a GitHub App with contents and workflows: write on Aiden-HQ/AidenHQ only) are set, and only this job
+  # sees them. Without workflows, GitHub refuses to tag a commit whose workflow files changed since the last tag.
   mirror:
     needs: [select, promote]
     if: needs.promote.result == 'success'
@@ -218,6 +219,7 @@ jobs:
           owner: Aiden-HQ
           repositories: AidenHQ
           permission-contents: write
+          permission-workflows: write
       - if: steps.cfg.outputs.on == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
