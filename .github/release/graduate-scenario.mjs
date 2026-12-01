@@ -115,19 +115,14 @@ async function firstRun() {
   session.kernel = K;
   save();
   await boardSession();
-  const w = await board("GET", "/api/welcome");
-  want(w.status === 200, `GET /api/welcome: ${w.status}`);
-  if (!w.json.finished) {
-    // The board takes an empty body here (#1926); the wizard's flows are left unstarted, which is the skip.
-    const f = await board("POST", "/api/welcome/finish", {});
-    want(f.status === 200, `finishing the welcome: ${f.status} ${f.text.slice(0, 200)}`);
-  }
-  log("welcome finished, every wizard flow skipped");
+  const f = await board("POST", "/api/get-started", { action: "dismiss" });
+  want(f.status === 200, `dismissing Get started: ${f.status} ${f.text.slice(0, 200)}`);
+  log("Get started dismissed");
 }
 /** The board's own session, through the kernel's handoff. */
 async function boardSession() {
   const r = await follow(`${BOARD}/auth/start`);
-  const me = await req("GET", `${BOARD}/api/welcome`);
+  const me = await req("GET", `${BOARD}/api/get-started`);
   want(me.status === 200, `the board's sign-in handoff didn't give a session (${r.status} at ${new URL(r.url).pathname}, then ${me.status})`);
 }
 /** One sign-in at a time: checks running side by side share it (an authenticator code is taken once). */
@@ -204,7 +199,7 @@ async function baseline() {
 async function smoke() {
   const t0 = Date.now();
   // One sign-in for the checks below (the board's session may be gone after the upgrade).
-  await board("GET", "/api/welcome").catch((e) => log(`signing in before the checks: ${e.message}`));
+  await board("GET", "/api/get-started").catch((e) => log(`signing in before the checks: ${e.message}`));
   await runParallel(DIR, [
     { names: ["running_release", "generation_good"], ms: 5 * MIN, run: child("bash", [INSTANCE_SH, "release-check"]) },
     { names: ["chat_reply"], ms: 22 * MIN, run: async () => [{ name: "chat_reply", ...(await chatReply("after the upgrade")) }] },
