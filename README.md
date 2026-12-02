@@ -91,7 +91,8 @@ Every day at 18:00 UTC, [`nightly.yml`](.github/workflows/nightly.yml) does the 
    changed. Each image has a content key ([`.github/release/image-key.mjs`](.github/release/image-key.mjs)): a hash of
    its build context (Dockerfile included) and any extra named contexts (`contexts` in the lister's output, passed as `--build-context`), a `dockerfile` outside the context's root (the hosted `kernel` image: the whole checkout as context, `kernel/Dockerfile`; passed as `-f`), the product commit for an image whose Dockerfile declares `ARG AIDENHQ_PRODUCT_SHA` (passed as a build arg), its parent image's key, the ISO week and `KEY_VERSION`. The registry tag
    `k-<key>` is that multi-arch image, so plan skips every image whose tag exists and the release file takes its
-   digest. A changed image builds each platform on its own native runner (`ubuntu-latest` for amd64,
+   digest. Paperclip is not built: plan reads the image the product's `compose.yaml` pins for it, and collect copies that
+   multi-arch index into `ghcr.io/aiden-hq/paperclip` under the same digest (the release file's `images.paperclip`). A changed image builds each platform on its own native runner (`ubuntu-latest` for amd64,
    `ubuntu-24.04-arm` for arm64, no emulation) and collect merges the two. A new week rebuilds everything once, so
    unpinned base images and apt packages pick up security updates; bump `KEY_VERSION` to force a full rebuild.
    A published release is also mirrored, by digest and for both platforms, to Polygon's Artifact Registry for hosted AidenHQ

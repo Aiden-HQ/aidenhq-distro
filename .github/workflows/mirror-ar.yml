@@ -92,7 +92,7 @@ jobs:
             got=$(docker buildx imagetools inspect "$dst@$digest" --format '{{json .Manifest}}' | jq -er .digest) \
               || { echo "::error::$dst@$digest isn't in Artifact Registry after the copy"; exit 1; }
             [ "$got" = "$digest" ] || { echo "::error::$name: copied digest $got differs from $digest"; exit 1; }
-            archs=$(docker buildx imagetools inspect --raw "$dst@$digest" | jq -r '[.manifests[].platform.architecture] | sort | join(",")')
+            archs=$(docker buildx imagetools inspect --raw "$dst@$digest" | jq -r '[.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest") | .platform.architecture] | sort | join(",")')
             [ "$archs" = "amd64,arm64" ] || { echo "::error::$name in Artifact Registry has platforms '$archs', not amd64 and arm64"; exit 1; }
             echo "mirrored $name $digest"
             n=$((n + 1))
