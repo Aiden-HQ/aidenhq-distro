@@ -182,11 +182,13 @@ jobs:
   # The graduated release on the product repo, so its releases page shows what changed. A job of its own (a failure opens one
   # issue and never touches the graduation; re-run the job to retry). It runs only when PRODUCT_RELEASE_APP_ID and
   # PRODUCT_RELEASE_APP_KEY (the releases GitHub App, installed on Aiden-HQ/AidenHQ and this repo; nightly's `cut` job uses it
-  # too) are set. This job's token is narrowed to the product repo, with contents and workflows: write. Without workflows,
+  # too; its secrets are in the `releases` environment, which only main can use) are set. This job's token is narrowed to the
+  # product repo, with contents and workflows: write. Without workflows,
   # GitHub refuses to tag a commit whose workflow files changed since the last tag.
   mirror:
     needs: [select, promote]
     if: needs.promote.result == 'success'
+    environment: releases
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

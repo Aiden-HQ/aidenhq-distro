@@ -6,8 +6,8 @@
 # 18:00 UTC: built and published (about 20 minutes) before installs update, 02:00-05:00 in their own timezone.
 # Hold the nightlies: `gh workflow disable nightly.yml -R Aiden-HQ/aidenhq-distro` (enable to resume).
 # Secrets: GRADUATE_OPENROUTER_KEY, only for the `notes` job (changelog.mjs); PRODUCT_RELEASE_APP_ID and PRODUCT_RELEASE_APP_KEY
-# (the releases GitHub App), only for the `cut` job. The App commits the release file to main: the main ruleset requires a
-# code-owner-reviewed PR and the App is its only automated bypass (GitHub doesn't accept GITHUB_TOKEN as one). Its push to main
+# (the releases GitHub App), in the `releases` environment (deployment branches: main only), only for the `cut` job. The App commits the release file to main: the main ruleset requires a
+# PR (code-owner review for workflow files) and the App is its only automated bypass (GitHub doesn't accept GITHUB_TOKEN as one). Its push to main
 # runs ci.yml, nothing else. The built-in token pushes the tag and dispatches release.yml on it (a tag pushed with GITHUB_TOKEN
 # starts no workflow; a dispatch does, and the updater accepts a release.yml run dispatched on the tag), so the tag stays on it.
 # Every job runs from main only (a dispatch from another branch does nothing).
@@ -104,6 +104,8 @@ jobs:
   cut:
     needs: [decide, images, notes]
     if: github.ref == 'refs/heads/main'
+    # The App's secrets live in this environment, which only main can use: a branch's workflow never sees the key.
+    environment: releases
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
