@@ -2,7 +2,8 @@
 # releases/<release>.json names a real product sha (`kernel`: the product commit, whose modules/ tree is the official
 # modules). On GitHub-hosted runners, this installs exactly that set (install.sh's own fetch and verify), checks the kernel is on product main with its CI green there, checks the last release's install upgrades to it and, in a separate, advisory job, what its AI reviewer says of the update (.github/release/upgrade.sh), writes `tested`, bakes the file's sha256 and the tag's commit into install.sh, and
 # publishes both as the release's assets: https://github.com/Aiden-HQ/aidenhq-distro/releases/download/<release>/install.sh.
-# Prebuilt images: the release file may carry `images` (name -> ghcr.io/aiden-hq/<name>@sha256:<digest>), which apply pulls
+# Prebuilt images: the release file may carry `images` (name -> ghcr.io/aiden-hq/<name>@sha256:<digest>; `paperclip` is the product's
+# pinned upstream Paperclip image, copied there under the same digest), which apply pulls
 # instead of building. The apply reads the release file from git at the pinned commit, so the digests are in the file before
 # the tag: run this workflow by hand first (Actions > release > Run workflow, release = the name), which builds every image
 # the release's product checkout (its kernel and its modules/) builds locally for amd64 and arm64 (only the ones whose content key, .github/release/image-key.mjs, isn't in the registry yet; each platform on its native runner), pushes them, and prints the `images` block (and keeps it
@@ -170,6 +171,7 @@ jobs:
       go: ${{ steps.has.outputs.go }}
       chains: ${{ steps.list.outputs.chains }}
       todo: ${{ steps.todo.outputs.todo }}
+      paperclip: ${{ steps.list.outputs.paperclip }}
     env:
       REL: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release }}
     steps:
@@ -240,7 +242,14 @@ jobs:
           # (the release file's `kernel`) goes to the images whose Dockerfile declares it, and into their key.
           chains=$(printf '%s' "$chains" | node .github/release/image-key.mjs "$set/kernel" "$(jq -er .kernel "releases/$REL.json")")
           echo "chains=$chains" >> "$GITHUB_OUTPUT"
-          echo "$chains" | jq -r '.[][].name' | sort > "$RUNNER_TEMP/names-out.txt"
+          # The Paperclip image the product pins (compose.yaml's paperclip service, the one pin: the chart's values.yaml is
+          # filled from the release's `images.paperclip`). Upstream's, not built here: collect copies it into this registry
+          # under the same digest, so it joins the release's images and hosted instances never pull from upstream.
+          paperclip=$(awk '/^  paperclip:/ { f = 1; next } f && /^  [A-Za-z0-9_-]+:/ { exit } f && /^    image:/ { print $2; exit }' "$set/kernel/compose.yaml")
+          [[ "$paperclip" =~ ^ghcr\.io/paperclipai/paperclip:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]] \
+            || { echo "::error::$REL's compose.yaml doesn't pin ghcr.io/paperclipai/paperclip:<version>@sha256:<digest> for its paperclip service (got '$paperclip')"; exit 1; }
+          echo "paperclip=$paperclip" >> "$GITHUB_OUTPUT"
+          { echo "$chains" | jq -r '.[][].name'; echo paperclip; } | sort > "$RUNNER_TEMP/names-out.txt"
           cat "$RUNNER_TEMP/names-out.txt"
           tar -C "$set" --exclude=.git --exclude=node_modules -czf "$RUNNER_TEMP/kernel.tgz" kernel
       # The chains with an image the registry has no build of yet, for either platform (public pulls: a miss, even an
@@ -374,6 +383,7 @@ jobs:
     env:
       REL: ${{ inputs.release }}
       CHAINS: ${{ needs.plan.outputs.chains }}
+      PAPERCLIP: ${{ needs.plan.outputs.paperclip }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -404,6 +414,14 @@ jobs:
           export -f merge digest_of; export owner REL
           # shellcheck disable=SC2016  # $0 expands in the inner bash
           jq -r '.[][] | "\(.name):\(.key)"' <<<"$CHAINS" | xargs -P 24 -n 1 bash -ec 'merge "$0"' > parts.jsonl
+          # Paperclip: upstream's multi-arch index, copied under the same digest (imagetools create of one index source copies
+          # its manifests and blobs as they are) into this registry, where the release's other images are.
+          archs() { docker buildx imagetools inspect --raw "$1" | jq -r '[.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest") | .platform.architecture] | sort | join(",")'; }
+          [ "$(archs "$PAPERCLIP")" = "amd64,arm64" ] || { echo "::error::$PAPERCLIP isn't a multi-arch index of amd64 and arm64"; exit 1; }
+          docker buildx imagetools create -t "ghcr.io/$owner/paperclip:$REL" "$PAPERCLIP" >&2
+          digest=$(digest_of "ghcr.io/$owner/paperclip:$REL")
+          [ "$digest" = "${PAPERCLIP##*@}" ] || { echo "::error::the copy of $PAPERCLIP has digest $digest"; exit 1; }
+          jq -cn --arg r "ghcr.io/$owner/paperclip@$digest" '{paperclip: $r}' >> parts.jsonl
           out=$(jq -sc 'add' parts.jsonl)
           jq -S -n --argjson i "$out" '{ images: $i }' > images.json
           jq -r '.images | keys[]' images.json | cmp - names/names-out.txt || { echo "::error::the built images aren't the planned ones"; exit 1; }
@@ -437,7 +455,7 @@ jobs:
           jq -r '.images | keys[]' "$f" | sort | comm -23 - names/names-out.txt | { ! grep . ; } \
             || { echo "::error::$f names images this release doesn't build (above)"; exit 1; }
           for ref in $(jq -r '.images[]' "$f"); do
-            archs=$(docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[].platform.architecture] | sort | join(",")')
+            archs=$(docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest") | .platform.architecture] | sort | join(",")')
             [ "$archs" = "amd64,arm64" ] || { echo "::error::$ref has platforms '$archs', not amd64 and arm64 (is the package public?)"; exit 1; }
             echo "ok $ref"
           done
