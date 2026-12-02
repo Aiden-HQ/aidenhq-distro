@@ -56,3 +56,4 @@ jobs:
       - name: Pinned Bun
         run: sh .github/release/install-bun.sh
       - run: bun test ./web/worker.test.mjs
+# ruleset check (throwaway; never merged)
