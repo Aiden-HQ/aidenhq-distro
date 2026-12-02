@@ -109,8 +109,12 @@ Every day at 18:00 UTC, [`nightly.yml`](.github/workflows/nightly.yml) does the 
    the answer only becomes plain text fields ([`notes.mjs`](.github/release/notes.mjs) strips links and control characters,
    and escapes every field when rendering). Any failure keeps the
    commit-title notes and warns in the step summary; a dry run never calls the model. Then it commits `releases/<name>.json` with its `images` to main, tags that commit and dispatches `release.yml`
-   on the tag. It does all three with the built-in `GITHUB_TOKEN`; the main ruleset only blocks deletion and force-push.
-   A tag pushed with that token starts no workflow, so the run is a dispatch on the tag. Installs' updaters accept a
+   on the tag. The commit uses a token of the releases GitHub App (`contents: write` on this repo), the one automated
+   bypass of the main ruleset, which otherwise requires a pull request (with the code owners' review for workflow files);
+   that push runs `ci.yml` and nothing else. The App's secrets, `PRODUCT_RELEASE_APP_ID` and `PRODUCT_RELEASE_APP_KEY`,
+   live in the `releases` environment, whose deployment branches are main only, so no other branch's workflow can read
+   them; only the `cut` job and graduation's `mirror` job use it. The tag and
+   the dispatch use the built-in `GITHUB_TOKEN`: a tag pushed with it starts no workflow, so the run is a dispatch on the tag. Installs' updaters accept a
    `release.yml` run on the tag, whether a push or a dispatch.
 4. **Check and publish.** The tag run is the same as for a hand cut: fetch, verify and check it on a fresh runner, then publish it
    as a pre-release. Its body is the changelog (intro, highlights, New, Improved, Fixed, Under the hood; the notes as sections when there is
@@ -133,7 +137,7 @@ used up: the next cut that day takes the next `.N`.
 - **Cut one by hand,** e.g. pinning shas other than main's:
   1. Write `releases/<name>.json` with no `images` (copy the nightly's shape, `notes` included).
   2. Run `release` by hand with `release=<name>`.
-  3. Merge the `images.json` artifact into the file and land it on main.
+  3. Merge the `images.json` artifact into the file and land it on main through a PR.
   4. Push the tag `<name>` on that commit, or run `release` on the tag.
 
   The tag run then checks and publishes it: the kernel sha must be on product main with its `ci-required` check green
@@ -144,8 +148,9 @@ used up: the next cut that day takes the next `.N`.
   a first note telling installs to run the installer again (INSTALL.md "Releases"): the review is skipped up front and
   graduation upgrades its test instance by running the candidate's installer again.
 
-The nightly and release workflows use the built-in `GITHUB_TOKEN`, plus one secret: graduation's model key (below), which
-the tag run's `review` job also uses so the last release's own AI reviewer judges the update.
+The nightly and release workflows use the built-in `GITHUB_TOKEN`, plus the releases App's secrets for the nightly's main
+commit (above) and graduation's model key (below), which the tag run's `review` job also uses so the last release's own AI
+reviewer judges the update.
 
 ### Release graduation
 
@@ -204,8 +209,8 @@ release the nightly started with `GITHUB_TOKEN`), and runs every 6 hours to catc
 3a. **Mirror** (`graduate.mjs mirror`, its own job after promote): creates a GitHub Release on Aiden-HQ/AidenHQ named and
    tagged with the release name at the verified kernel commit, with the notes and the compare link (an existing tag there
    must name that commit; a release already there is success). It reads the graduated release file through the same
-   digest-checked reader. It uses a GitHub App token for that repo (`contents: write`) made from the secrets
-   `PRODUCT_RELEASE_APP_ID` and `PRODUCT_RELEASE_APP_KEY`, seen by this job only; without them it is skipped with a
+   digest-checked reader. It uses a token of the releases GitHub App for that repo (`contents: write`) made from the secrets
+   `PRODUCT_RELEASE_APP_ID` and `PRODUCT_RELEASE_APP_KEY` (the `releases` environment; the nightly's `cut` job uses them too); without them it is skipped with a
    warning. A failure opens one issue and leaves the graduation alone; re-run the `mirror` job to retry.
 4. **Reject**, only for the candidate's own failure: the test failed after the upgrade started and one of its checks
    ran and said no. The line `graduation: failed <run url>` is added to the release's notes and one issue is opened. A
