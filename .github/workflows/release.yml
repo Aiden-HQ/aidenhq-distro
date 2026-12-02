@@ -245,7 +245,7 @@ jobs:
           # The Paperclip image the product pins (compose.yaml's paperclip service, the one pin: the chart's values.yaml is
           # filled from the release's `images.paperclip`). Upstream's, not built here: collect copies it into this registry
           # under the same digest, so it joins the release's images and hosted instances never pull from upstream.
-          paperclip=$(awk '/^  paperclip:/ { f = 1; next } f && /^  [A-Za-z0-9_-]+:/ { exit } f && /^    image:/ { print $2; exit }' "$set/kernel/compose.yaml")
+          paperclip=$(awk '/^  paperclip:/ { f = 1; next } f && /^  [A-Za-z0-9_-]+:/ { exit } f && /^    image:/ { gsub(/["'"'"']/, "", $2); print $2; exit }' "$set/kernel/compose.yaml")
           [[ "$paperclip" =~ ^ghcr\.io/paperclipai/paperclip:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]] \
             || { echo "::error::$REL's compose.yaml doesn't pin ghcr.io/paperclipai/paperclip:<version>@sha256:<digest> for its paperclip service (got '$paperclip')"; exit 1; }
           echo "paperclip=$paperclip" >> "$GITHUB_OUTPUT"
@@ -422,6 +422,10 @@ jobs:
           digest=$(digest_of "ghcr.io/$owner/paperclip:$REL")
           [ "$digest" = "${PAPERCLIP##*@}" ] || { echo "::error::the copy of $PAPERCLIP has digest $digest"; exit 1; }
           jq -cn --arg r "ghcr.io/$owner/paperclip@$digest" '{paperclip: $r}' >> parts.jsonl
+          # A new package is private until someone makes it public once; the tag run's verify reads it anonymously, so check that now.
+          tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/paperclip:pull" | jq -er .token)
+          curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/paperclip/manifests/$digest" \
+            || { echo "::error::ghcr.io/$owner/paperclip isn't publicly readable: make the package public (Package settings > Change visibility), then re-run"; exit 1; }
           out=$(jq -sc 'add' parts.jsonl)
           jq -S -n --argjson i "$out" '{ images: $i }' > images.json
           jq -r '.images | keys[]' images.json | cmp - names/names-out.txt || { echo "::error::the built images aren't the planned ones"; exit 1; }
@@ -450,10 +454,15 @@ jobs:
           path: names
       - env:
           TAG: ${{ github.ref_name }}
+          PAPERCLIP: ${{ needs.plan.outputs.paperclip }}
         run: |
           f="releases/$TAG.json"
           jq -r '.images | keys[]' "$f" | sort | comm -23 - names/names-out.txt | { ! grep . ; } \
             || { echo "::error::$f names images this release doesn't build (above)"; exit 1; }
+          # The release's Paperclip is the product's pin, by digest (not one carried over from an earlier release).
+          pin=${PAPERCLIP##*@}
+          [ "$(jq -r '.images.paperclip // empty | split("@")[1]' "$f")" = "$pin" ] \
+            || { echo "::error::$f images.paperclip isn't the product's Paperclip pin $pin"; exit 1; }
           for ref in $(jq -r '.images[]' "$f"); do
             archs=$(docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest") | .platform.architecture] | sort | join(",")')
             [ "$archs" = "amd64,arm64" ] || { echo "::error::$ref has platforms '$archs', not amd64 and arm64 (is the package public?)"; exit 1; }
