@@ -1,0 +1,2 @@
+# Changes to workflows need the owner: the mirror workflow on main is what Polygon's Artifact Registry trusts to push images.
+/.github/workflows/ @maxsam4
