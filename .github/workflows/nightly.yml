@@ -5,9 +5,12 @@
 # upgrades a test instance to it; only a release that graduates is what get.aidenhq.ai and the updaters serve.
 # 18:00 UTC: built and published (about 20 minutes) before installs update, 02:00-05:00 in their own timezone.
 # Hold the nightlies: `gh workflow disable nightly.yml -R Aiden-HQ/aidenhq-distro` (enable to resume).
-# One secret, GRADUATE_OPENROUTER_KEY, only for the `cut` job's release-notes step (changelog.mjs). The built-in token commits the release file to main (the main ruleset only blocks deletion and force-push), pushes
-# the tag and dispatches release.yml on it (a tag pushed with GITHUB_TOKEN starts no workflow; a dispatch does, and the updater
-# accepts a release.yml run dispatched on the tag). Every job runs from main only (a dispatch from another branch does nothing).
+# Secrets: GRADUATE_OPENROUTER_KEY, only for the `notes` job (changelog.mjs); PRODUCT_RELEASE_APP_ID and PRODUCT_RELEASE_APP_KEY
+# (the releases GitHub App), only for the `cut` job. The App commits the release file to main: the main ruleset requires a
+# code-owner-reviewed PR and the App is its only automated bypass (GitHub doesn't accept GITHUB_TOKEN as one). Its push to main
+# runs ci.yml, nothing else. The built-in token pushes the tag and dispatches release.yml on it (a tag pushed with GITHUB_TOKEN
+# starts no workflow; a dispatch does, and the updater accepts a release.yml run dispatched on the tag), so the tag stays on it.
+# Every job runs from main only (a dispatch from another branch does nothing).
 name: nightly
 on:
   schedule:
@@ -128,15 +131,23 @@ jobs:
           jq -S --slurpfile i built/images.json '. + $i[0]' manifest.json > release.json
           jq -e --arg r "$REL" '.release == $r and (.images | length > 0) and (.notes | type == "array")' release.json >/dev/null
           cat release.json
-      # A new file on main (refused if it exists), the tag on that commit, then the tag run. The token goes to curl on stdin.
+      # Only the main commit uses this token (no owner/repositories: this repo alone, contents: write); the tag and the dispatch stay on GITHUB_TOKEN.
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.PRODUCT_RELEASE_APP_ID }}
+          private-key: ${{ secrets.PRODUCT_RELEASE_APP_KEY }}
+          permission-contents: write
+      # A new file on main (refused if it exists), the tag on that commit, then the tag run. Tokens go to curl on stdin.
       - name: Land on main, tag, and start the tag run
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           api() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GH_TOKEN" | curl -fsS -H @- "$@"; }
           R="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
-          sha=$(api -X PUT "$R/contents/releases/$REL.json" -d "$(jq -n --arg m "chore(release): $REL (nightly)" --arg c "$(base64 -w0 release.json)" \
-            '{message: $m, content: $c, branch: "main"}')" | jq -er .commit.sha)
+          sha=$(printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$APP_TOKEN" | curl -fsS -H @- -X PUT "$R/contents/releases/$REL.json" \
+            -d "$(jq -n --arg m "chore(release): $REL (nightly)" --arg c "$(base64 -w0 release.json)" '{message: $m, content: $c, branch: "main"}')" | jq -er .commit.sha)
           api -X POST "$R/git/refs" -d "$(jq -n --arg r "refs/tags/$REL" --arg s "$sha" '{ref: $r, sha: $s}')" >/dev/null
           # No tag without its run: a tag that isn't being tested is taken back.
           api -X POST "$R/actions/workflows/release.yml/dispatches" -d "$(jq -n --arg r "$REL" '{ref: $r}')" \
