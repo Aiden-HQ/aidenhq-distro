@@ -169,9 +169,8 @@ h1 .grad { display: inline-block; padding-bottom: .06em; text-wrap: balance; }
   background: var(--code-bg); color: var(--code-text); border-radius: var(--r);
   border: 1px solid color-mix(in srgb, var(--line-2) 50%, var(--code-bg)); box-shadow: var(--shadow-lg);
 }
-.cmd pre { margin: 0; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.cmd pre::-webkit-scrollbar { display: none; }
-.cmd code { display: block; font-size: 14px; white-space: nowrap; padding: 6px 0; }
+.cmd pre { margin: 0; flex: 1; min-width: 0; }
+.cmd code { display: block; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 0; }
 .install-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
 .install-row .cmd { flex: 0 1 auto; max-width: 100%; }
 .agent-btn {
@@ -538,7 +537,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .pane-c { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow-sm); overflow: hidden; }
 .pane-c > header { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .pane-c > header b { font-size: 12.5px; font-weight: 650; }
-.pane-c > header small { margin-left: auto; font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+.pane-c > header small { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
 .pane-c .avatar { width: 24px; height: 24px; font-size: 10px; border-radius: 6px; }
 .pane-b { padding: 10px 12px; display: grid; gap: 7px; }
 .row { display: flex; align-items: center; gap: 9px; min-width: 0; }
@@ -718,8 +717,11 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
   .cta-card { border-radius: 12px; }
   .note { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .grants .hide-sm { display: none; }
+  .grants td:first-child { white-space: normal; }
 }
 @media (max-width: 359px) {
+  .grants { font-size: 11.5px; }
+  .grants td { padding-inline: 3px; }
   .nav-actions .btn-primary { padding: 0 10px; }
   .brand span { display: none; }
 }
