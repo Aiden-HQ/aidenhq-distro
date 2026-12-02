@@ -84,8 +84,8 @@
 .cloud input[type=text], .cloud input[type=email] { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); color: var(--text); font: inherit; font-size: 16px; }
 .cloud .hint { font-size: 14px; color: var(--text-3); min-height: 1.4em; }
 .cloud .cmd { max-width: 100%; }
-.cloud .cmd pre { max-height: 260px; overflow: auto; }
-.cloud .cmd code { white-space: pre; }
+.cloud .cmd pre { max-height: 260px; overflow-y: auto; }
+.cloud .cmd code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cloud ol.do li { min-width: 0; }
 .cloud .cmd[hidden], .cloud [hidden] { display: none; }
 .cloud .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
