@@ -29,7 +29,7 @@ Aiden reads your Slack, email and meetings, keeps track of what needs you and ha
 brief and one-tap decisions. Everything else is handled.
 
 - **Morning brief:** what needs you today, on Telegram or Slack, before your day starts.
-- **Follow-ups that happen:** someone goes quiet? Tess drafts the nudge and saves it in Slack for you to send.
+- **Follow-ups that happen:** someone goes quiet? Tess drafts the nudge and you send it from Slack.
 - **"Where does this stand?":** answers from your messages, docs and tasks, with links to the sources.
 - **Meetings into action:** your action items from meetings, turned into tasks.
 - **It just works:** fixes its own problems, learns from your corrections and builds what's missing, through changes
