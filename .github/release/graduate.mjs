@@ -287,10 +287,12 @@ async function selection(want = {}) {
     from = baseFloor?.release ? await tagged(baseFloor.release) : await firstWithCheckpoint(all, latest);
     fromFile = await releaseFile(from);
   }
-  // A baseline whose updater can't list a `v` candidate goes through the bridge (the newest graduated plain release) first.
-  const bridge = c.tag_name.startsWith("v") && !(await kernelAccepts(api, fromFile.kernel, `v${from.tag_name.replace(/^v/, "")}`))
+  // A baseline whose updater can't list a `v` candidate goes through the bridge (the newest graduated plain release) first. A
+  // checkpoint move starts at the bridge instead (one hop fewer: the first `v` release already proved the way to it).
+  let bridge = c.tag_name.startsWith("v") && !(await kernelAccepts(api, fromFile.kernel, `v${from.tag_name.replace(/^v/, "")}`))
     ? all.filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name) && !r.tag_name.startsWith("v")).sort((a, b) => compare(b.tag_name, a.tag_name))[0]?.tag_name ?? ""
     : "";
+  if (bridge && moves) { from = await tagged(bridge); fromFile = await releaseFile(from); bridge = ""; }
   // The bootstrap: the baseline's own updater must be able to prepare a named pre-release (and hop, when the checkpoint moves).
   const u = await api(`repos/${KERNEL}/contents/kernel/src/updates.ts?ref=${fromFile.kernel}`, { allow404: true });
   const updater = u ? Buffer.from(u.content, "base64").toString("utf8") : "";
