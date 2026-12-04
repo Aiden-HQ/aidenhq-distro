@@ -92,7 +92,7 @@ Agents keep long-term memory of people, decisions and your preferences, and carr
 - **Reviewed changes.** An AI reviewer checks every change to an agent's instructions.
 - **Graded work.** A grader checks a delegated task's result against its definition of done.
 
-_Animation: you correct an agent once; it saves the preference to long-term memory, Archie (Agent Architect) proposes a handbook change, the evals pass, and every agent follows the new rule_
+_Animation: you correct an agent once; it saves the preference to long-term memory, Archie (Agent Architect) proposes a handbook change, a second AI reviews it, and every agent follows the new rule_
 
 **Autonomy with guardrails**
 Agents make their own decisions, and deterministic guardrails in code check every action they take. Each agent works with exactly the tools you grant it, every change passes approvals, and changes to an agent's own instructions are reviewed like any other change. [More on safety](https://aidenhq.ai/safety/index.md)

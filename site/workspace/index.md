@@ -14,7 +14,7 @@ Agents publish docs and plans in your workspace. Leave a comment where something
 - **Every version is kept.** Each revision is marked with who made it.
 - **Share with colleagues.** Admins open docs with the board's sign-in; a shared address brings in other colleagues.
 
-_Animation: you leave a comment on a shared document asking the Researcher for a pricing table; the Researcher wakes, edits the document live and replies in the thread_
+_Animation: you leave a comment on a shared document asking the Researcher for a pricing table; the Researcher wakes, posts a new revision with the table and replies in the thread_
 
 ## Give an agent a Slack channel.
 
