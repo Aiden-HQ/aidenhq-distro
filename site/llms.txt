@@ -39,7 +39,7 @@ user pays for their own server and their model usage.
 - [Agents and teams](https://aidenhq.ai/agents/index.md): agents that run work end to end, the roster, schedules and events, building a new agent from a description, the company handbook, corrections that stick
 - [Apps](https://aidenhq.ai/apps/index.md): internal apps built from one sentence, shared behind your company login, and maintained automatically
 - [Safety](https://aidenhq.ai/safety/index.md): approval levels, deterministic guardrails, sovereign by design, model choice with zero data retention, spend limits
-- [Integrations](https://aidenhq.ai/integrations/index.md): Slack, Telegram, WhatsApp, Google, GitHub, Jira, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash, OpenRouter, your ChatGPT or Claude plan and the coding engines; connect once, grant per agent and per tool
+- [Integrations](https://aidenhq.ai/integrations/index.md): Slack, Telegram, WhatsApp, Google, GitHub, Jira, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash, OpenRouter and the coding engines; ChatGPT and Claude plans as model providers; connect once, grant per agent and per tool
 - [Library](https://aidenhq.ai/library/index.md): ready-made recipes and modules (official, verified, community), what each needs, how to install from your board and how to list your own
 - [Get started](https://aidenhq.ai/start/index.md): install with your AI assistant in one line, open the link, set up your first teammate, then Home
 - [Install guide](https://aidenhq.ai/install/index.md): three ways to install, requirements, what happens next, cost and licence

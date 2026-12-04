@@ -1,6 +1,6 @@
 # Connect a tool once. Every agent you allow can use it.
 
-> Connect Slack, Telegram, WhatsApp, Gmail, Calendar, Drive, Jira, GitHub, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash and your ChatGPT or Claude plan once, with your own accounts. Then grant each agent read or write access, tool by tool.
+> Connect Slack, Telegram, WhatsApp, Gmail, Calendar, Drive, Jira, GitHub, Glean, Primer, HubSpot, Grafana, ClickHouse and Lightdash once, with your own accounts. Then grant each agent read or write access, tool by tool.
 
 Every connection speaks MCP, the open standard for agent tools. Sign in to Slack, Gmail, GitHub and the rest with your own accounts, one time. Then decide, agent by agent and tool by tool, who may read and who may write. Each routine Aiden runs for you, such as the morning brief or follow-ups, starts by itself once the tools it needs are connected.
 
@@ -46,7 +46,7 @@ Agents combine connections the way a person would, and every source feeds one sh
 | Meeting notes | Transcripts and Google Meet documents become notes matched to your calendar, and your action items become tasks. Needs Google. | Yes |
 | HubSpot | Your CRM for your agents: contacts, companies, deals and activities, live reads, reviewed writes and a copy in the warehouse. | No |
 | Lightdash | Agents answer metric questions from your semantic layer: governed metrics, saved charts and dashboards. | No |
-| ChatGPT or Claude plan | Run your agents on the plan you already pay for, with no API key. Sign in on the model step. | Yes |
+| ChatGPT or Claude plan | Run your agents on the plan you already pay for, with no API key; one provider serves the whole install. Prompts go to OpenAI or Anthropic under your plan's terms, not through OpenRouter's zero data retention. | Yes |
 | Claude Code, Codex, opencode | The engines behind agent jobs: Codex writes code for Engineers, Claude Code runs jobs on your Claude plan, and opencode runs long-lived sessions. | Yes |
 | OpenRouter | The AI models your agents run on: pick any model for any agent. | Yes |
 | Warehouse | One shared database every source feeds and every app can read, each with its own private space. | Yes |

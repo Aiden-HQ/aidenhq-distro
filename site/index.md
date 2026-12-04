@@ -50,7 +50,7 @@ Ready-made routines in the library:
 - **Standup draft:** Your standup update, drafted each weekday morning from yesterday's pull requests, tickets and threads.
 - **End-of-day wrap:** What got done, what slipped and tomorrow's top three, every weekday evening.
 - **Weekly review:** Every Friday: your wins, open loops and how heavy next week looks.
-- **Meeting prep:** A one-pager before each meeting: who is in it, what changed, what to decide.
+- **Meeting prep:** A one-pager for upcoming meetings through the workday: who is in them, what changed, what to decide.
 - **1:1 prep:** Each Monday, what you owe each person, what they owe you and what you last discussed.
 - **Inbox zero:** Unread mail sorted into reply, delegate and archive suggestions. Nothing is sent or deleted.
 - **Slack catch-up:** The threads and DMs you have not answered yet, most important first.
@@ -78,7 +78,7 @@ Beyond the agents, the platform ships the pieces they lean on. Most are on from 
 - **One shared warehouse:** Every source feeds one database, so agents and apps can answer across Slack, GitHub, Jira and more.
 - **Task search:** Find a task by what it was about, a file it touched or an identifier, done ones included.
 - **Voice notes:** Talk to Aiden by voice note in Telegram. Transcribed on your server; the audio never leaves it. (Add when you need it.)
-- **Server manager:** Keeps your Linux servers patched over SSH in a quiet window, one approval per maintenance run. [Approvals](https://aidenhq.ai/safety/index.md) (Add when you need it.)
+- **Server manager:** Keeps your Ubuntu and Debian servers patched over SSH in a quiet window, one approval per maintenance run. [Approvals](https://aidenhq.ai/safety/index.md) (Add when you need it.)
 - **Monitoring:** Host and fleet metrics; every alert becomes a task for Fleet Steward, and critical ones tell you in one line. (Add when you need it.)
 
 ## Teammates you can trust with real work
