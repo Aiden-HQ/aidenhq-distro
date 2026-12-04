@@ -164,7 +164,11 @@ release the nightly started with `GITHUB_TOKEN`), and runs every 6 hours to catc
 
 1. **Select** ([`.github/release/graduate.mjs`](.github/release/graduate.mjs) `select`). The baseline is the current
    latest. The candidate is the oldest pre-release newer than it without the rejected mark, so cuts graduate in order and
-   each is tested from the release before it. No candidate: the run ends.
+   each is tested from the release before it. No candidate: the run ends. A candidate whose kernel moves the checkpoint (the product's `kernel/checkpoint.json`, the oldest
+   release it upgrades from) is tested from latest's checkpoint instead (with none, the oldest graduated release whose kernel
+   has the file): its updater hops through latest by itself, each hop installed in turn, then takes the candidate. The named
+   checkpoint must be a graduated, non-manual release no newer than latest whose kernel matches, and the candidate not a
+   manual upgrade. A hop that doesn't install stops the run before the candidate: an issue, never a rejection.
 2. **Test** (ubuntu-24.04, no token, [`graduate-instance.sh`](.github/release/graduate-instance.sh),
    [`graduate-scenario.mjs`](.github/release/graduate-scenario.mjs) and
    [`graduate-checks.mjs`](.github/release/graduate-checks.mjs)), about 15-20 minutes:

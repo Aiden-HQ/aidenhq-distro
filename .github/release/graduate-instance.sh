@@ -274,6 +274,21 @@ upgrade_by_installer() {
   else rec upgraded false "the apply generation isn't good on ${KERNEL:0:12}: $(last_gen)"; exit 1; fi
 }
 
+# A hop the updater prepared on the way to the candidate (a release that already graduated): installed within 75 minutes, or
+# the run stops before the candidate was touched (no reached-candidate: an issue, never the candidate's rejection).
+await_install() { # data release
+  local st='{}' end=$((SECONDS + 75 * 60))
+  while [ "$SECONDS" -lt "$end" ]; do
+    st=$(sudo cat "$1/updates/state.json" 2>/dev/null || echo '{}')
+    if [ "$(jq -r '.last.release // ""' <<<"$st")" = "$2" ]; then
+      [ "$(jq -r .last.outcome <<<"$st")" = installed ] && return 0
+      die "the hop to $2 didn't install: $(jq -r '.last.why // "?"' <<<"$st")"
+    fi
+    sleep 5
+  done
+  die "the hop to $2 didn't end within 75 minutes: $(jq -c '{flight, error}' <<<"$st")"
+}
+
 upgrade() {
   : "${TAG:?}" "${KERNEL:?}"
   if [ "$(jq -r '.upgrade_from_previous // ""' "$here/../../releases/$TAG.json" 2>/dev/null)" = manual ]; then upgrade_by_installer; return; fi
@@ -290,11 +305,18 @@ upgrade() {
   # minutes. A check still rate-limited at the end is the infrastructure's failure, never the candidate's: no check is
   # recorded, so the result is incomplete and the candidate stays pending (graduate.mjs onFailure). Any other answer is
   # asked again every 30 seconds within the same 25 minutes (a GitHub hiccup).
-  local out='' end1=$((SECONDS + 25 * 60))
+  # A candidate that moves the checkpoint starts from an older baseline: the updater prepares the hop it needs first (each
+  # installed in turn, through latest), until it prepares the candidate itself.
+  local out='' end1=$((SECONDS + 25 * 60)) got=''
   while :; do
     out=$(in_co 'AIDENHQ_UPDATE_CANDIDATE="$1" node --disable-warning=ExperimentalWarning kernel/src/updates.ts check "$1" graduate' "$TAG" 2>&1) || true
     log "check: $out"
-    grep -q "^release $TAG prepared" <<<"$out" && { touch "$GRAD_DIR/reached-candidate"; break; }
+    got=$(sed -n 's/^release \([0-9.]*\) prepared .*/\1/p' <<<"$out" | head -1)
+    if [ -n "$got" ] && [ "$got" != "$TAG" ]; then
+      log "hop: $got first"; await_install "$data" "$got"
+      end1=$((SECONDS + 25 * 60)); continue
+    fi
+    [ "$got" = "$TAG" ] && { touch "$GRAD_DIR/reached-candidate"; break; }
     if [ "$SECONDS" -ge "$end1" ]; then
       grep -qE 'answered (403|429)' <<<"$out" && die "GitHub's API rate-limited the instance's updater for 25 minutes (infrastructure, not $TAG): $out"
       rec upgraded false "the updater didn't prepare $TAG: $out"; exit 1
