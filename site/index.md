@@ -2,7 +2,9 @@
 
 > Powerful agents, made easy. Build a team of AI agents that works for you 24/7. Start with Aiden, your AI chief of staff, who keeps track of everything, cuts the noise and handles routine work. Grow your team from a pre-built catalog, or describe a new agent in one sentence.
 
-Build a team of AI agents that works for you 24/7. Start with Aiden, your AI chief of staff, who keeps track of everything, cuts the noise, and handles routine work so you can focus on what matters. Grow your team with agents from the pre-built catalog, or create one by describing what you need in a single sentence.
+**Build a team of AI agents that works for you 24/7.**
+
+Start with **Aiden, your AI chief of staff**, who keeps track of everything, cuts the noise, and handles routine work so you can focus on what matters. Grow your team with agents from the pre-built catalog, or create one by describing what you need in a single sentence.
 
 AidenHQ is an open-source Agent OS. Run it on your own server with any model. Two ways to install, both first-class:
 
