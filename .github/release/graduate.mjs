@@ -274,8 +274,9 @@ async function selection(want = {}) {
       throw new Error(`${c.tag_name}'s checkpoint ${floor.release} must be an older graduated release, not a manual upgrade, whose kernel is ${floor.kernel}`);
     }
   }
-  if (floor?.release && floor.release !== baseFloor?.release && !want.baseline) {
-    if (file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} moves the checkpoint, so it can't be a manual upgrade`);
+  const moves = floor?.release && floor.release !== baseFloor?.release;
+  if (moves && file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} moves the checkpoint, so it can't be a manual upgrade`);
+  if (moves && !want.baseline) {
     from = baseFloor?.release ? await tagged(baseFloor.release) : await firstWithCheckpoint(releases.length ? releases : await allReleases(), latest);
     fromFile = await releaseFile(from);
   }
