@@ -949,7 +949,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .hs-av { background: var(--grad); color: var(--on-grad); font-weight: 800; display: grid; place-items: center; }
 
 /* ----- Hero: Aiden's morning ----- */
-.hm-day { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.1fr); height: 456px; }
+.hm-day { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.1fr); min-height: 456px; }
 .hm-day > section { padding: 16px 22px; display: flex; flex-direction: column; gap: 12px; }
 .hm-colh { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; }
 .hm-colh b { font-weight: 700; }
@@ -957,7 +957,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .hm-l { border-right: 1px solid var(--line); }
 .hm-r { border-left: 1px solid var(--line); }
 .hm-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
-.hm-now { position: relative; flex: none; height: 164px; border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--surface-2); transition: border-color .4s, background .4s; }
+.hm-now { position: relative; flex: none; min-height: 164px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--surface-2); transition: border-color .4s, background .4s; }
 .hm-now.keep { border-color: color-mix(in srgb, var(--pink) 60%, var(--line)); background: color-mix(in srgb, var(--pink) 6%, var(--surface)); }
 .hm-in { transition: opacity .3s, transform .4s var(--ease); }
 .hm-in.swap { opacity: 0; transform: translateY(-8px); }
@@ -973,7 +973,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .hm-more.on { opacity: 1; }
 .hm-more b { font-size: 34px; font-weight: 800; letter-spacing: -.03em; color: var(--teal); }
 .hm-more span { color: var(--text-2); font-size: 14px; }
-.hm-why { position: absolute; left: 16px; right: 16px; bottom: 14px; font-size: 13.5px; color: var(--text-2); opacity: 0; transition: opacity .3s; }
+.hm-why { margin-top: auto; padding-top: 10px; font-size: 13.5px; color: var(--text-2); opacity: 0; transition: opacity .3s; }
 .hm-why.on { opacity: 1; }
 .hm-why::before { content: "Aiden: "; font-weight: 700; color: var(--text); }
 .hm-handh { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--text-2); margin-top: auto; }
@@ -1000,7 +1000,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .hm-st b { display: block; font-size: 16px; }
 .hm-st span { font-size: 13.5px; color: var(--text-3); }
 .hm-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 8px; background: var(--surface-2); }
-.hm-slots li { display: flex; gap: 10px; align-items: center; height: 38px; padding: 0 4px; font-size: 15px; line-height: 1.25; border-top: 1px dashed var(--line); }
+.hm-slots li { display: flex; gap: 10px; align-items: center; min-height: 38px; padding: 0 4px; font-size: 15px; line-height: 1.25; border-top: 1px dashed var(--line); }
 .hm-slots li:first-child { border-top: 0; }
 .hm-slots .tx { flex: 1; min-width: 0; opacity: 0; transform: translateX(-10px); transition: opacity .45s, transform .5s cubic-bezier(.3, 1.4, .5, 1); }
 .hm-slots .tx b { font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
