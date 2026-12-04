@@ -1098,7 +1098,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
   .hm-core { width: 78px; height: 78px; font-size: 28px; }
   .hm-in p { font-size: 16.5px; }
   .hm-in header { padding-right: 92px; }
-  .hm-now { height: 190px; }
+  .hm-now { min-height: 190px; }
   #ha-typed { min-height: 88px; }
   .ha-row { flex-wrap: wrap; }
   .ha-trial { min-width: 150px; flex: 1 1 150px; }
