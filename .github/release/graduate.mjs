@@ -265,13 +265,17 @@ async function selection(want = {}) {
   const id = checkIdentity(identityOf(c, tagSha, file.kernel));
   // A candidate that moves the checkpoint is tested from the oldest release still supported (latest's checkpoint, or the first
   // release that knows checkpoints), so the run hops through latest to it with the updater's own hop logic.
+  // A named baseline (a manual run) is kept as asked.
   let from = latest, fromFile = baseFile;
   const [floor, baseFloor] = await Promise.all([floorOf(file.kernel), floorOf(baseFile.kernel)]);
-  if (floor?.release && floor.release !== baseFloor?.release) {
+  if (floor?.release) {
     const named = await tagged(floor.release), namedFile = await releaseFile(named);
-    if (named.draft || named.prerelease || namedFile.kernel !== floor.kernel || namedFile.upgrade_from_previous === "manual" || file.upgrade_from_previous === "manual" || compare(floor.release, base) > 0) {
-      throw new Error(`${c.tag_name}'s checkpoint ${floor.release} must be a graduated release no newer than ${base}, not a manual upgrade, with kernel ${floor.kernel}, and ${c.tag_name} itself not a manual upgrade`);
+    if (named.draft || named.prerelease || namedFile.kernel !== floor.kernel || namedFile.upgrade_from_previous === "manual" || compare(floor.release, c.tag_name) >= 0) {
+      throw new Error(`${c.tag_name}'s checkpoint ${floor.release} must be an older graduated release, not a manual upgrade, whose kernel is ${floor.kernel}`);
     }
+  }
+  if (floor?.release && floor.release !== baseFloor?.release && !want.baseline) {
+    if (file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} moves the checkpoint, so it can't be a manual upgrade`);
     from = baseFloor?.release ? await tagged(baseFloor.release) : await firstWithCheckpoint(releases.length ? releases : await allReleases(), latest);
     fromFile = await releaseFile(from);
   }
