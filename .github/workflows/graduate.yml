@@ -48,6 +48,7 @@ jobs:
       kernel: ${{ steps.pick.outputs.kernel }}
       baseline: ${{ steps.pick.outputs.baseline }}
       baseline_install_digest: ${{ steps.pick.outputs.baseline_install_digest }}
+      bridge: ${{ steps.pick.outputs.bridge }}
       candidate_file_digest: ${{ steps.pick.outputs.candidate_file_digest }}
       identity: ${{ steps.pick.outputs.identity }}
     steps:
@@ -84,6 +85,7 @@ jobs:
       KERNEL: ${{ needs.select.outputs.kernel }}
       BASELINE: ${{ needs.select.outputs.baseline }}
       BASELINE_INSTALL_DIGEST: ${{ needs.select.outputs.baseline_install_digest }}
+      BRIDGE: ${{ needs.select.outputs.bridge }}
       CANDIDATE_FILE_DIGEST: ${{ needs.select.outputs.candidate_file_digest }}
       IDENTITY: ${{ needs.select.outputs.identity }}
     steps:

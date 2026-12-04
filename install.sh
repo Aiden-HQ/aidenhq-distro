@@ -246,7 +246,7 @@ parse_args() {
     esac
     shift
   done
-  case "$REL" in *[!0-9.]*|'') die "release names look like 2026.11.18 or 2026.11.18.1, not '$REL'" ;; esac
+  case "${REL#v}" in *[!0-9.]*|'') die "release names look like v2026.12.20, 2026.11.18 or 2026.11.18.1, not '$REL'" ;; esac
   for v in DRY NO_TS UNINSTALL VERBOSE NONINT ONE_CLICK; do eval "case \$$v in 1|true|yes) $v=1 ;; *) $v=0 ;; esac"; done
   # --no-tailscale is local; local is passed to setup as --no-tailscale, which every release's setup knows.
   [ "$NO_TS" = 0 ] || EXPOSURE="${EXPOSURE:-local}"
@@ -610,7 +610,7 @@ safe_val() {
 existing_install() {
   INST_YAML="$SVC_HOME/aidenhq-instance/instance.yaml" INST_REL='' INST_EMAIL=''
   [ -r "$INST_YAML" ] || { INST_YAML=''; return 0; }   # the service user's own file, or root's run
-  INST_REL=$(sed -n 's/^release: *{ *name: *"\{0,1\}\([0-9][0-9.]*\)"\{0,1\}.*/\1/p' "$INST_YAML" | head -1)
+  INST_REL=$(sed -n 's/^release: *{ *name: *"\{0,1\}\(v\{0,1\}[0-9][0-9.]*\)"\{0,1\}.*/\1/p' "$INST_YAML" | head -1)
   INST_EMAIL=$(sed -n 's/^  owner_email: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' "$INST_YAML" | head -1)
   [ -n "${AIDENHQ_OWNER_EMAIL:-}" ] || [ -z "$INST_EMAIL" ] || AIDENHQ_OWNER_EMAIL=$INST_EMAIL
 }
@@ -624,7 +624,7 @@ check_upgrade() {
     say "existing install with no release pinned (its product is pinned by hand): setup leaves its pin as it is"
   elif [ "$INST_REL" = "$REL" ]; then
     say "existing install on $REL: this run repairs it"
-  elif ver_ge "$INST_REL" "$REL"; then
+  elif rel_ge "$INST_REL" "$REL"; then
     why="this server runs $INST_REL, newer than $REL: downgrades are refused (use the newest installer, https://get.aidenhq.ai)"
     [ "$DRY" = 1 ] || die "$why"
     warn "$why (a real run stops here)"
@@ -873,6 +873,8 @@ VM=aidenhq VM_AGENT=ai.aidenhq.vm
 # Every part counts: 2026.11.20 < 2026.11.20.2 (a day's second cut), as the kernel's compareRelease orders them.
 ver_ge() { awk -v a="$1" -v b="$2" 'BEGIN { n = split(a, x, "."); m = split(b, y, "."); if (m > n) n = m
   for (i = 1; i <= n; i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 } exit 0 }'; }
+# Release names (the kernel's compareRelease): every v name after every plain one, then as ver_ge.
+rel_ge() { case "$1/$2" in v*/v*|[!v]*/[!v]*) ver_ge "${1#v}" "${2#v}" ;; v*/*) return 0 ;; *) return 1 ;; esac; }
 vm_state() { [ -x "${LIMACTL:-}" ] && "$LIMACTL" list --format '{{.Status}}' "$VM" 2>/dev/null || :; }   # '' = no VM
 vm_sh() { "$LIMACTL" shell --workdir / "$VM" "$@"; }
 

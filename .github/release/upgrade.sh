@@ -37,7 +37,7 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 # shellcheck disable=SC1091 # kinstall.sh is checked on its own
 . "$here/.github/release/kinstall.sh"
 mode=$1 new=$(cd "$2" && pwd) rel=$3 relsha=$4 work=$5
-NAME='^[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$'
+NAME='^v?[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$'
 [[ "$mode" =~ ^(compile|review)$ ]] && [[ "$rel" =~ $NAME ]] && [[ "$relsha" =~ ^[0-9a-f]{40}$ ]] || { echo "usage: upgrade.sh compile|review <product checkout> <release> <distro sha> <work dir>" >&2; exit 2; }
 for v in AIDENHQ_GITHUB_TOKEN GITHUB_TOKEN GH_TOKEN GIT_CONFIG_COUNT; do
   [ -z "${!v:-}" ] || { echo "refusing: $v is set; the upgrade test runs without GitHub credentials" >&2; exit 1; }

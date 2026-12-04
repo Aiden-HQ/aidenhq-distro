@@ -24,6 +24,9 @@ test("select: the oldest pending pre-release above latest; rejected, drafts, gra
   assert.equal(pick(list, "2026.11.20"), null);
   assert.equal(pick([rel("2026.11.19", { body: "graduation: failed https://x" })], "2026.11.18"), null);
   assert.throws(() => pick(list, undefined), /no graduated release/);
+  // A `v` name follows every plain one, even the same day's.
+  assert.equal(pick([rel("v2026.11.20"), rel("2026.11.21")], "2026.11.20").tag_name, "2026.11.21");
+  assert.equal(pick([rel("v2026.11.20"), rel("v2026.11.20.1")], "2026.11.21").tag_name, "v2026.11.20");
 });
 
 test("only the candidate's own failed checks reject it; the baseline, rate limits, timeouts, cancels and promotion only open an issue", () => {

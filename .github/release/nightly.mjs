@@ -10,10 +10,14 @@ import { appendFileSync, writeFileSync } from "node:fs";
 
 const DISTRO = "Aiden-HQ/aidenhq-distro", KERNEL = "Aiden-HQ/AidenHQ";
 const CHECK = "ci-required";
-/** Release names: 2026.11, 2026.11.2, 2026.11.18 (a nightly), 2026.11.18.1 (the same day's second cut). */
-export const NAME = /^\d{4}\.\d{1,2}(\.\d+){0,2}$/;
+/** Release names: 2026.11.18 (a nightly), 2026.11.18.1 (the same day's second cut), and from the bridge release on the same with
+ * a `v` (v2026.12.20): a tag no updater before the bridge lists, so those installs stop at the bridge, whose updater carries on. */
+export const NAME = /^v?\d{4}\.\d{1,2}(\.\d+){0,2}$/;
+/** Every `v` name after every plain one, then part by part as numbers (the kernel's compareRelease). */
 export const compare = (a, b) => {
-  const [x, y] = [a, b].map((s) => s.split(".").map(Number));
+  const v = Number(a.startsWith("v")) - Number(b.startsWith("v"));
+  if (v) return v;
+  const [x, y] = [a, b].map((s) => s.replace(/^v/, "").split(".").map(Number));
   for (let i = 0; i < 4; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return Math.sign(d); }
   return 0;
 };
@@ -50,9 +54,9 @@ export function notes(commits) {
   return [...feats.map((n) => `New: ${n}`), ...fixes.map((n) => `Fixed: ${n}`)].slice(0, 20);
 }
 
-/** The release name for `day`: Y.M.D, then Y.M.D.1, .2 … while a tag or a release file already has it. */
-export async function nameFor(day, tags, exists) {
-  const base = `${day.getUTCFullYear()}.${day.getUTCMonth() + 1}.${day.getUTCDate()}`;
+/** The release name for `day`: [v]Y.M.D, then .1, .2 … while a tag or a release file already has it. */
+export async function nameFor(day, tags, exists, prefix = "") {
+  const base = `${prefix}${day.getUTCFullYear()}.${day.getUTCMonth() + 1}.${day.getUTCDate()}`;
   for (let n = 0; ; n++) {
     const name = n ? `${base}.${n}` : base;
     if (!tags.includes(name) && !(await exists(name))) return name;
@@ -69,6 +73,23 @@ async function ci(get, sha, waitMin) {
     if (state !== "pending" || Date.now() >= until) return state;
     await new Promise((r) => setTimeout(r, 60_000));
   }
+}
+
+/** Whether the kernel at `sha` accepts release name `name`: its rule (scripts/compiler/release.ts `NAME`; kernel/src/loader before #510). */
+export async function kernelAccepts(get, sha, name) {
+  let src;
+  for (const f of ["scripts/compiler/release.ts", "kernel/src/loader/release.ts"]) if ((src = await get(`repos/${KERNEL}/contents/${f}?ref=${sha}`, { allow404: true }))) break;
+  const re = src && /const NAME = \/(.+)\/;/.exec(Buffer.from(src.content, "base64").toString("utf8"))?.[1];
+  return !!re && new RegExp(re).test(name);
+}
+
+/** "v" once GitHub's latest (graduated) release is a `v` one or its kernel accepts `v` names (it is the bridge), else "". Every
+ * install's newest visible plain release is then one whose updater lists `v` tags. Hand cuts follow the same rule (release.yml). */
+export async function tagPrefix(get) {
+  const latest = await get(`repos/${DISTRO}/releases/latest`);
+  if (latest.tag_name.startsWith("v")) return "v";
+  const f = await file(get, DISTRO, `releases/${latest.tag_name}.json`, latest.tag_name);
+  return (await kernelAccepts(get, f.kernel, `v${latest.tag_name}`)) ? "v" : "";
 }
 
 /** `get` is the GitHub API reader (api above); a test or a fixture dry run passes its own. */
@@ -91,15 +112,10 @@ export async function decide({ now = new Date(), waitMin = 0, get = api, kernel 
   const pc = await get(`repos/${KERNEL}/compare/${prev.kernel}...${head}`);
   if (pc.behind_by) return { go: false, why: `main doesn't descend from ${last} (behind by ${pc.behind_by})`, ...base };
   const tags = (await get(`repos/${DISTRO}/tags?per_page=100`)).map((t) => t.name);
-  const name = await nameFor(now, tags, async (n) => !!(await get(`repos/${DISTRO}/contents/releases/${n}.json?ref=main`, { allow404: true })));
-  // A day's second cut (four parts) needs a kernel that accepts it: an older one's ops/setup.sh refuses the name on a fresh install.
-  if (name.split(".").length === 4) {
-    // The kernel's release-name rule; the loader moved to scripts/compiler (#510).
-    let src;
-    for (const f of ["scripts/compiler/release.ts", "kernel/src/loader/release.ts"]) if ((src = await get(`repos/${KERNEL}/contents/${f}?ref=${head}`, { allow404: true }))) break;
-    const re = src && /const NAME = \/(.+)\/;/.exec(Buffer.from(src.content, "base64").toString("utf8"))?.[1];
-    if (!re || !new RegExp(re).test(name)) return { go: false, why: `${name} is a day's second cut, and the kernel at ${head.slice(0, 12)} doesn't accept four-part names yet`, ...base };
-  }
+  const prefix = await tagPrefix(get);
+  const name = await nameFor(now, tags, async (n) => !!(await get(`repos/${DISTRO}/contents/releases/${n}.json?ref=main`, { allow404: true })), prefix);
+  // The cut's own kernel must accept its name (its ops/setup.sh refuses one it doesn't on a fresh install): a day's second cut, a `v` name.
+  if (!(await kernelAccepts(get, head, name))) return { go: false, why: `the kernel at ${head.slice(0, 12)} doesn't accept the name ${name} yet`, ...base };
   const release = { release: name, kernel: head, kernel_repo: KERNEL, notes: notes([...pc.commits].reverse()) };
   return { go: true, why: `${KERNEL} ${prev.kernel.slice(0, 12)}..${head.slice(0, 12)} (${pc.ahead_by} commits)`, name, release, prev: prev.kernel, ...base };
 }

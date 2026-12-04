@@ -110,6 +110,9 @@ Other inputs:
   (`curl -fsSL https://get.aidenhq.ai | sh`, as the same user). It reads the existing instance (its release and owner email),
   says `upgrading from <old> to <new>`, verifies the new release as on day one, moves the instance's pin (one commit) and
   applies; if that apply fails, the server is back on the old release and the pin commit is reverted. An installer older than the release the server runs is refused: downgrades never happen.
+  Releases after the bridge are named `v2026.12.20`: an install from before it moves to the bridge by itself, then on. If
+  that bridge install failed after its pin moved, or a rollback took the server below the bridge, run the same command
+  again (the current installer reads either name).
 - **Logs.** The log is `/var/log/aidenhq-install.log` when run as root, otherwise `~/.aidenhq/install.log` (mode 0600). On
   failure the installer prints the step, the last log lines and the log path.
 - **Removal.** `--uninstall` stops and removes the services and lists what it kept.
