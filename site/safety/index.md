@@ -4,7 +4,7 @@
 
 Agents are free to think, plan and draft. Anything that changes something (a message, a deploy, a merge, a settings change) is checked by the system before it happens, and the important ones come to you with the exact request.
 
-_Animation: Aiden sends an approval card to your phone to raise today's spend limit from $50 to $80 for the research you asked for; you tap Approve and the work continues_
+_Animation: Aiden's reply to Jordan would share your private calendar, so it sends an approval card to your phone first; you tap Approve and the reply goes out_
 
 ## Three levels, decided by the system.
 
