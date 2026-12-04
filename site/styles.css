@@ -860,13 +860,14 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 /* ===== Home. The hero scene (Aiden's morning) is the one loud thing; the Agent Architect scene plays lower down.
    Scene classes: hs- shared frame, hm- morning, ha- architect. Scenes follow the page theme; app.js plays them. ===== */
 .btn-lg { height: 44px; padding: 0 20px; font-size: 15.5px; }
-.h-hero { padding: clamp(28px, 3vw, 56px) 0 clamp(56px, 6vw, 104px); }
+.h-hero { padding: clamp(20px, 2.2vw, 44px) 0 clamp(56px, 6vw, 104px); }
 .h-intro { text-align: center; display: grid; justify-items: center; }
 .h-intro h1 { font-size: clamp(38px, 4.1vw, 68px); line-height: 1; letter-spacing: -.042em; font-weight: 800; text-wrap: balance; }
-.h-lede { margin-top: clamp(16px, 1.4vw, 22px); max-width: 66ch; font-size: clamp(16px, .3vw + 14px, 18.5px); line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
+.h-tag { margin-top: clamp(14px, 1.2vw, 20px); font-size: clamp(19px, .6vw + 14px, 25px); line-height: 1.3; font-weight: 650; letter-spacing: -.015em; color: var(--text); text-wrap: balance; }
+.h-lede { margin-top: 8px; max-width: 84ch; font-size: clamp(16px, .3vw + 14px, 18.5px); line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
 .h-lede b { color: var(--text); font-weight: 650; }
-.h-actions { margin-top: clamp(22px, 2vw, 32px); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.h-note { margin-top: 14px; font-size: 14px; color: var(--text-3); }
+.h-actions { margin-top: clamp(18px, 1.6vw, 26px); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.h-note { margin-top: 12px; font-size: 14px; color: var(--text-3); }
 .h-live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--teal); flex: none; }
 
 /* Sections */
@@ -925,7 +926,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
    as is for reduced motion. Hidden only while JS is about to play it, so nothing flashes or shifts. ----- */
 .hs-frame {
   --on-grad: #fff; --hs-gh: #24292F; --hs-dot: var(--bg-2);
-  position: relative; margin: clamp(32px, 3.4vw, 56px) auto 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  position: relative; margin: clamp(22px, 2.2vw, 40px) auto 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: var(--shadow-lg); overflow: hidden; text-align: left;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hs-frame { --on-grad: #0B1426; --hs-gh: #57606A; --hs-dot: #1d2029; } }
@@ -948,15 +949,15 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .hs-av { background: var(--grad); color: var(--on-grad); font-weight: 800; display: grid; place-items: center; }
 
 /* ----- Hero: Aiden's morning ----- */
-.hm-day { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.1fr); height: 520px; }
-.hm-day > section { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+.hm-day { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.1fr); min-height: 456px; }
+.hm-day > section { padding: 16px 22px; display: flex; flex-direction: column; gap: 12px; }
 .hm-colh { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; }
 .hm-colh b { font-weight: 700; }
 .hm-colh small { color: var(--text-3); font-size: 13px; font-variant-numeric: tabular-nums; }
 .hm-l { border-right: 1px solid var(--line); }
 .hm-r { border-left: 1px solid var(--line); }
 .hm-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
-.hm-now { position: relative; flex: none; height: 178px; border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--surface-2); transition: border-color .4s, background .4s; }
+.hm-now { position: relative; flex: none; min-height: 164px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--surface-2); transition: border-color .4s, background .4s; }
 .hm-now.keep { border-color: color-mix(in srgb, var(--pink) 60%, var(--line)); background: color-mix(in srgb, var(--pink) 6%, var(--surface)); }
 .hm-in { transition: opacity .3s, transform .4s var(--ease); }
 .hm-in.swap { opacity: 0; transform: translateY(-8px); }
@@ -972,7 +973,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .hm-more.on { opacity: 1; }
 .hm-more b { font-size: 34px; font-weight: 800; letter-spacing: -.03em; color: var(--teal); }
 .hm-more span { color: var(--text-2); font-size: 14px; }
-.hm-why { position: absolute; left: 16px; right: 16px; bottom: 14px; font-size: 13.5px; color: var(--text-2); opacity: 0; transition: opacity .3s; }
+.hm-why { margin-top: auto; padding-top: 10px; font-size: 13.5px; color: var(--text-2); opacity: 0; transition: opacity .3s; }
 .hm-why.on { opacity: 1; }
 .hm-why::before { content: "Aiden: "; font-weight: 700; color: var(--text); }
 .hm-handh { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--text-2); margin-top: auto; }
@@ -999,7 +1000,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .hm-st b { display: block; font-size: 16px; }
 .hm-st span { font-size: 13.5px; color: var(--text-3); }
 .hm-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 8px; background: var(--surface-2); }
-.hm-slots li { display: flex; gap: 10px; align-items: center; height: 44px; padding: 0 4px; font-size: 15px; line-height: 1.25; border-top: 1px dashed var(--line); }
+.hm-slots li { display: flex; gap: 10px; align-items: center; min-height: 38px; padding: 0 4px; font-size: 15px; line-height: 1.25; border-top: 1px dashed var(--line); }
 .hm-slots li:first-child { border-top: 0; }
 .hm-slots .tx { flex: 1; min-width: 0; opacity: 0; transform: translateX(-10px); transition: opacity .45s, transform .5s cubic-bezier(.3, 1.4, .5, 1); }
 .hm-slots .tx b { font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1097,7 +1098,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
   .hm-core { width: 78px; height: 78px; font-size: 28px; }
   .hm-in p { font-size: 16.5px; }
   .hm-in header { padding-right: 92px; }
-  .hm-now { height: 190px; }
+  .hm-now { min-height: 190px; }
   #ha-typed { min-height: 88px; }
   .ha-row { flex-wrap: wrap; }
   .ha-trial { min-width: 150px; flex: 1 1 150px; }
