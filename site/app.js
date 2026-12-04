@@ -135,7 +135,7 @@
      only advances while it is on screen, the tab is visible and Pause is off, so it resumes where it left off. */
   function homeScene(frame, body, onTick) {
     var btn = frame.querySelector('.hs-pause');
-    var api = { time: 0 };
+    var api = { time: 0 }, tweens = [];
     if (reduce || !('IntersectionObserver' in window)) {
       if (btn) btn.hidden = true;
       frame.classList.add('hs-ready');
@@ -153,10 +153,13 @@
       var dt = Math.min(now - last, 100); last = now; api.time += dt;
       var due = [];
       waiters = waiters.filter(function (w) { w.left -= dt; if (w.left > 0) return true; due.push(w.res); return false; });
+      tweens = tweens.filter(function (t) { t.t += dt; t.f(Math.min(1, t.t / t.ms)); return t.t < t.ms; });
       if (onTick) onTick(api.time);
       due.forEach(function (r) { r(); });
       raf = requestAnimationFrame(tick);
     }
+    api.later = function (ms, fn) { waiters.push({ left: ms, res: fn }); };
+    api.tween = function (ms, f) { tweens.push({ t: 0, ms: ms, f: f }); };
     api.wait = function (ms) { return new Promise(function (res) { waiters.push({ left: ms, res: res }); }); };
     if (btn) btn.addEventListener('click', function () {
       paused = !paused; btn.setAttribute('aria-pressed', String(paused)); btn.textContent = paused ? 'Play' : 'Pause'; sync();
@@ -175,15 +178,16 @@
     return api;
   }
   function textOf(id, t) { document.getElementById(id).textContent = t; }
-  function countTo(el, to, ms) {
-    var from = +el.textContent || 0, t0 = performance.now();
-    (function f(n) { var p = Math.min(1, (n - t0) / ms); el.textContent = Math.round(from + (to - from) * p); if (p < 1) requestAnimationFrame(f); })(t0);
+  function countTo(scene, el, to, ms) {
+    var from = +el.textContent || 0, token = el._count = {};
+    scene.tween(ms, function (p) { if (el._count === token) el.textContent = Math.round(from + (to - from) * p); });
   }
 
   /* Hero: Aiden's morning. Light trails run on a canvas; their ends are re-measured every frame, so a resize keeps them true. */
   (function () {
     var frame = document.getElementById('day');
     if (!frame) return;
+    if (!window.ResizeObserver || !document.getElementById('hm-fx').getContext) { frame.classList.add('hs-ready'); var pb = frame.querySelector('.hs-pause'); if (pb) pb.hidden = true; return; }
     var $ = function (id) { return document.getElementById(id); };
     var stage = $('hm-stage'), cv = $('hm-fx'), cx = cv.getContext('2d'), dots = $('hm-dots').children;
     var comets = [], dpr = 1, filled = 0, kept = 0, seen = 0, scene;
@@ -237,9 +241,9 @@
     function slots(ul, n) { ul.innerHTML = new Array(n + 1).join('<li><i></i><div class="tx"><b></b><span></span></div></li>'); }
     function fill(n) {
       for (var k = 0; k < n && filled < dots.length; k++, filled++) (function (d, k) {
-        setTimeout(function () { d.classList.add('on', 'pop'); setTimeout(function () { d.classList.remove('pop'); }, 300); }, k * 12);
+        scene.later(k * 12 + 1, function () { d.classList.add('on', 'pop'); scene.later(300, function () { d.classList.remove('pop'); }); });
       })(dots[filled], k);
-      countTo($('hm-count'), filled, 500);
+      countTo(scene, $('hm-count'), filled, 500);
     }
     function setSlot(li, t, s) { li.querySelector('b').textContent = t; li.querySelector('span').textContent = s; li.classList.add('on'); }
     function clearNow() {
@@ -257,14 +261,14 @@
     }
     function wait(ms, slow) { return scene.wait(ms * (slow ? SLOW : F)); }
     async function handle(m, i, slow) {
-      seen += slow ? 3 : 11; countTo($('hm-seen'), seen, 400); textOf('hm-clock', '06:' + String(6 + i * 6).padStart(2, '0'));
+      seen += slow ? 3 : 11; countTo(scene, $('hm-seen'), seen, 400); textOf('hm-clock', '06:' + String(6 + i * 6).padStart(2, '0'));
       clearNow(); await wait(250, slow);
       $('hm-i').className = 'hs-ic ' + ICON[m[0]][0]; $('hm-i').textContent = ICON[m[0]][1];
       textOf('hm-who', m[1]); textOf('hm-where', '· ' + m[2]); textOf('hm-txt', m[3]); textOf('hm-why', m[6]); textOf('hm-verdict', m[5]);
       $('hm-in').classList.remove('swap'); status('Reading', m[2] + ' · ' + m[1]);
       await wait(slow ? 1100 : 450, slow);
       await comet([$('hm-now'), 'r'], [$('hm-core'), 'c'], '--brand', (slow ? 900 : 650) * (slow ? SLOW : F), -0.15);
-      $('hm-core').classList.add('gulp'); setTimeout(function () { $('hm-core').classList.remove('gulp'); }, 250);
+      $('hm-core').classList.add('gulp'); scene.later(250, function () { $('hm-core').classList.remove('gulp'); });
       $('hm-verdict').classList.add('on', m[4] ? 'keep' : 'noise'); if (m[4]) $('hm-now').classList.add('keep'); $('hm-why').classList.add('on');
       status(m[4] ? 'This one needs you' : 'Handled, you can skip it', m[6].charAt(0).toUpperCase() + m[6].slice(1));
       await wait(slow ? 1500 : 800, slow);
@@ -282,9 +286,9 @@
       for (var i = 0; i < MSGS.length; i++) await handle(MSGS[i], i, i < 2);
       clearNow(); $('hm-more').classList.add('on'); status('Sorting the rest', 'all handled, none need you'); textOf('hm-clock', '06:52');
       for (var k = 0; k < 8; k++) {
-        comet([$('hm-now'), 'r'], [$('hm-core'), 'c'], '--brand', 440, -0.1 - k * 0.04); seen += 24; countTo($('hm-seen'), seen, 300); await wait(120);
+        comet([$('hm-now'), 'r'], [$('hm-core'), 'c'], '--brand', 440, -0.1 - k * 0.04); seen += 19; countTo(scene, $('hm-seen'), seen, 300); await wait(120);
       }
-      fill(210 - filled); countTo($('hm-seen'), 214, 500); await wait(1500);
+      fill(210 - filled); countTo(scene, $('hm-seen'), 214, 500); await wait(1500);
       textOf('hm-more-b', 'All caught up'); textOf('hm-more-s', 'Nothing new since 06:52');
       status('Doing what it can for you', 'no tap needed'); textOf('hm-clock', '07:10');
       for (k = 0; k < ACTIONS.length; k++) {
@@ -299,7 +303,7 @@
 
   /* Agent Architect: one sentence becomes a blueprint, a trial and a new teammate around Aiden. */
   (function () {
-    var frame = document.getElementById('build');
+    var frame = document.getElementById('architect');
     if (!frame) return;
     var $ = function (id) { return document.getElementById(id); };
     var scene, F = 0.8, SENTENCE = 'I need an agent that watches #support and drafts replies to billing questions.';
@@ -319,7 +323,7 @@
       await wait(1000); $('ha-bp').classList.add('on'); await wait(700);
       for (var r = 0; r < 4; r++) {
         rows[r].classList.add('on');
-        [].forEach.call(rows[r].querySelectorAll('.ha-chip'), function (c, i) { setTimeout(function () { c.classList.add('on'); }, 150 * i); });
+        [].forEach.call(rows[r].querySelectorAll('.ha-chip'), function (c, i) { scene.later(150 * i + 1, function () { c.classList.add('on'); }); });
         await wait(1100);
       }
       rows[4].classList.add('on'); await wait(500);
