@@ -219,6 +219,21 @@ async function tagCommit(tag, repo = DISTRO, opts = {}) {
   while (o?.type === "tag") o = (await api(`repos/${repo}/git/tags/${o.sha}`, opts)).object;
   return o?.sha ?? null;
 }
+/** A kernel's checkpoint (the product's kernel/checkpoint.json): { release, kernel }, {} for none, null for a kernel from before the file. */
+async function floorOf(kernel) {
+  const f = await api(`repos/${KERNEL}/contents/kernel/checkpoint.json?ref=${kernel}`, { allow404: true });
+  if (!f) return null;
+  const j = JSON.parse(Buffer.from(f.content, "base64").toString("utf8"));
+  return j.release ? { release: j.release, kernel: j.kernel } : {};
+}
+/** The oldest graduated release, at or before `latest`, whose kernel has the checkpoint file: the first whose updater hops. */
+async function firstWithCheckpoint(releases, latest) {
+  const graduated = releases.filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name) && compare(r.tag_name, latest.tag_name) <= 0).sort((a, b) => compare(b.tag_name, a.tag_name));
+  let first = null;
+  for (const r of graduated) { if ((await floorOf((await releaseFile(r)).kernel)) === null) break; first = r; }
+  if (!first) throw new Error(`no graduated release up to ${latest.tag_name} knows checkpoints: graduate this one by hand`);
+  return first;
+}
 /** The release's own <tag>.json asset, checked against its digest. */
 async function releaseFile(release) {
   const a = release.assets.find((x) => x.name === `${release.tag_name}.json`);
@@ -248,13 +263,31 @@ async function selection(want = {}) {
   const [file, tagSha, baseFile] = await Promise.all([releaseFile(c), tagCommit(c.tag_name), releaseFile(latest)]);
   if (!SHA.test(String(file.kernel)) || file.release !== c.tag_name) throw new Error(`${c.tag_name}.json is malformed`);
   const id = checkIdentity(identityOf(c, tagSha, file.kernel));
-  // The bootstrap: the baseline's own updater must be able to prepare a named pre-release, or the test can't upgrade it.
-  const u = await api(`repos/${KERNEL}/contents/kernel/src/updates.ts?ref=${baseFile.kernel}`, { allow404: true });
-  if (!u || !Buffer.from(u.content, "base64").toString("utf8").includes(CANDIDATE_ENV)) {
-    throw new Error(`baseline ${base} predates graduation (its updater has no ${CANDIDATE_ENV}); graduate one release by hand (README "Release graduation")`);
+  // A candidate that moves the checkpoint is tested from the oldest release still supported (latest's checkpoint, or the first
+  // release that knows checkpoints), so the run hops through latest to it with the updater's own hop logic.
+  // A named baseline (a manual run) is kept as asked.
+  let from = latest, fromFile = baseFile;
+  const [floor, baseFloor] = await Promise.all([floorOf(file.kernel), floorOf(baseFile.kernel)]);
+  if (floor?.release) {
+    const named = await tagged(floor.release), namedFile = await releaseFile(named);
+    if (named.draft || named.prerelease || namedFile.kernel !== floor.kernel || namedFile.upgrade_from_previous === "manual" || compare(floor.release, c.tag_name) >= 0) {
+      throw new Error(`${c.tag_name}'s checkpoint ${floor.release} must be an older graduated release, not a manual upgrade, whose kernel is ${floor.kernel}`);
+    }
   }
-  const baseAssets = assetsOf(latest);
-  return { tag: c.tag_name, published_at: c.published_at ?? c.created_at, release_id: c.id, tag_sha: tagSha, kernel: file.kernel, baseline: base, baseline_install_digest: baseAssets["install.sh"], candidate_file_digest: id.assets[`${c.tag_name}.json`], identity: JSON.stringify(id) };
+  const moves = floor?.release && floor.release !== baseFloor?.release;
+  if (moves && file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} moves the checkpoint, so it can't be a manual upgrade`);
+  if (moves && !want.baseline) {
+    from = baseFloor?.release ? await tagged(baseFloor.release) : await firstWithCheckpoint(releases.length ? releases : await allReleases(), latest);
+    fromFile = await releaseFile(from);
+  }
+  // The bootstrap: the baseline's own updater must be able to prepare a named pre-release (and hop, when the checkpoint moves).
+  const u = await api(`repos/${KERNEL}/contents/kernel/src/updates.ts?ref=${fromFile.kernel}`, { allow404: true });
+  const updater = u ? Buffer.from(u.content, "base64").toString("utf8") : "";
+  if (!updater.includes(CANDIDATE_ENV) || (from !== latest && !updater.includes("NeedsHop"))) {
+    throw new Error(`baseline ${from.tag_name} predates graduation (its updater has no ${CANDIDATE_ENV}${from !== latest ? " or no checkpoint hops" : ""}); graduate one release by hand (README "Release graduation")`);
+  }
+  const baseAssets = assetsOf(from);
+  return { tag: c.tag_name, published_at: c.published_at ?? c.created_at, release_id: c.id, tag_sha: tagSha, kernel: file.kernel, baseline: from.tag_name, baseline_install_digest: baseAssets["install.sh"], candidate_file_digest: id.assets[`${c.tag_name}.json`], identity: JSON.stringify(id) };
 }
 
 /** Opens an issue unless an open one's title starts with `prefix` (the whole title by default): graduation's one failure-issue path. */
