@@ -311,7 +311,8 @@ upgrade() {
   # Update now of a graduated release), and the candidate run starts from there.
   if [ -n "${BRIDGE:-}" ]; then
     local bout='' bend=$((SECONDS + 25 * 60))
-    until grep -q "^release $BRIDGE prepared" <<<"$bout"; do
+    # The baseline's own night may have installed it already.
+    until grep -q "^release $BRIDGE prepared" <<<"$bout" || [ "$(sudo cat "$data/updates/state.json" 2>/dev/null | jq -r '.last.release // ""')" = "$BRIDGE" ]; do
       [ "$SECONDS" -lt "$bend" ] || die "the baseline's updater didn't prepare the bridge $BRIDGE: $bout"
       bout=$(in_co 'node --disable-warning=ExperimentalWarning kernel/src/updates.ts check "$1" graduate' "$BRIDGE" 2>&1) || true
       log "bridge check: $bout"

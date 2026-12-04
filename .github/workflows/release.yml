@@ -72,10 +72,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           [[ "$TAG" =~ ^v?[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$TAG isn't a release name (2026.11.18, 2026.11.18.1, v2026.12.20)"; exit 1; }
-          # The format the nightly would cut now (`v` once latest is the bridge or after it): a hand cut follows it too.
-          want=$(node --input-type=module -e 'import { api, tagPrefix } from "./.github/release/nightly.mjs"; process.stdout.write(await tagPrefix(api))')
-          [ "${TAG:0:1}" = v ] && have=v || have=''
-          [ "$have" = "$want" ] || { echo "::error::$TAG: releases are cut as ${want:-plain} names now (README \"Nightly releases\")"; exit 1; }
+          # A `v` name only once latest is the bridge (or a `v` release), a plain one only while latest is plain (README "Nightly releases").
+          if [ "${TAG:0:1}" = v ]; then
+            [ "$(node --input-type=module -e 'import { api, tagPrefix } from "./.github/release/nightly.mjs"; process.stdout.write(await tagPrefix(api))')" = v ] \
+              || { echo "::error::$TAG: latest's kernel doesn't read v names yet: no updater could take it"; exit 1; }
+          else
+            latest=$(node --input-type=module -e 'import { api } from "./.github/release/nightly.mjs"; process.stdout.write((await api("repos/Aiden-HQ/aidenhq-distro/releases/latest")).tag_name)')
+            [ "${latest:0:1}" != v ] || { echo "::error::$TAG: releases are named v… since $latest"; exit 1; }
+          fi
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG isn't on main"; exit 1; }
           f="releases/$TAG.json"
           [ -f "$f" ] || { echo "::error::no $f"; exit 1; }

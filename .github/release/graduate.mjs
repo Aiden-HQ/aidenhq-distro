@@ -134,15 +134,14 @@ export function noteIncomplete(body, run) {
 }
 
 /** Release tags in order (YYYY.MM.DD.N): negative when `a` is older. */
-const tagOrder = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let k = 0; k < Math.max(x.length, y.length); k++) if ((x[k] ?? 0) !== (y[k] ?? 0)) return (x[k] ?? 0) - (y[k] ?? 0); return 0; };
 /**
  * The open issues graduation itself opened, closed once `tag` graduates: every cut it couldn't judge (infrastructure failure,
  * incomplete), each older cut it rejected (a later cut graduated past it, so whatever failed it no longer stops releases), and the stall
  * issue of this cut or an older one.
  */
 export const closable = (issues, tag) => issues.filter((i) => !i.pull_request && /^github-actions(\[bot\])?$/.test(i.user?.login ?? "") &&
-  (/^Graduation of \S+ didn't finish$/.test(i.title) || (/^Release (\S+) failed graduation$/.test(i.title) && tagOrder(i.title.split(" ")[1], tag) < 0) ||
-    (/^Graduation stalled: \S+ waiting since /.test(i.title) && tagOrder(i.title.split(" ")[2], tag) <= 0)));
+  (/^Graduation of \S+ didn't finish$/.test(i.title) || (/^Release (\S+) failed graduation$/.test(i.title) && compare(i.title.split(" ")[1], tag) < 0) ||
+    (/^Graduation stalled: \S+ waiting since /.test(i.title) && compare(i.title.split(" ")[2], tag) <= 0)));
 
 /** How long an eligible candidate may wait before select reports the stall. */
 export const STALL_HOURS = 24;
@@ -279,16 +278,19 @@ async function selection(want = {}) {
   if (moves && file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} moves the checkpoint, so it can't be a manual upgrade`);
   // The first `v` candidate: latest is the bridge (the newest plain release, whose kernel reads `v`). It is tested from the newest
   // graduated release whose kernel doesn't, which the updater can only move to the bridge, then to the candidate.
-  let bridge = "";
+  const all = releases.length ? releases : await allReleases();
   if (c.tag_name.startsWith("v") && !base.startsWith("v") && !want.baseline) {
     if (moves || file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} is the first v release: it can't move the checkpoint or be a manual upgrade`);
-    bridge = base;
-    from = await lastBeforeBridge(releases.length ? releases : await allReleases(), latest);
+    from = await lastBeforeBridge(all, latest);
     fromFile = await releaseFile(from);
   } else if (moves && !want.baseline) {
-    from = baseFloor?.release ? await tagged(baseFloor.release) : await firstWithCheckpoint(releases.length ? releases : await allReleases(), latest);
+    from = baseFloor?.release ? await tagged(baseFloor.release) : await firstWithCheckpoint(all, latest);
     fromFile = await releaseFile(from);
   }
+  // A baseline whose updater can't list a `v` candidate goes through the bridge (the newest graduated plain release) first.
+  const bridge = c.tag_name.startsWith("v") && !(await kernelAccepts(api, fromFile.kernel, `v${from.tag_name.replace(/^v/, "")}`))
+    ? all.filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name) && !r.tag_name.startsWith("v")).sort((a, b) => compare(b.tag_name, a.tag_name))[0]?.tag_name ?? ""
+    : "";
   // The bootstrap: the baseline's own updater must be able to prepare a named pre-release (and hop, when the checkpoint moves).
   const u = await api(`repos/${KERNEL}/contents/kernel/src/updates.ts?ref=${fromFile.kernel}`, { allow404: true });
   const updater = u ? Buffer.from(u.content, "base64").toString("utf8") : "";
