@@ -1,6 +1,6 @@
 # Connect a tool once. Every agent you allow can use it.
 
-> Connect Slack, Telegram, Gmail, Calendar, Drive, Jira, GitHub, Glean, Grafana and ClickHouse once, with your own accounts. Then grant each agent read or write access, tool by tool.
+> Connect Slack, Telegram, WhatsApp, Gmail, Calendar, Drive, Jira, GitHub, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash and your ChatGPT or Claude plan once, with your own accounts. Then grant each agent read or write access, tool by tool.
 
 Every connection speaks MCP, the open standard for agent tools. Sign in to Slack, Gmail, GitHub and the rest with your own accounts, one time. Then decide, agent by agent and tool by tool, who may read and who may write. Each routine Aiden runs for you, such as the morning brief or follow-ups, starts by itself once the tools it needs are connected.
 
@@ -8,19 +8,23 @@ _Animation: tools are connected once, then each agent is granted read or write a
 
 ## Works with the tools you already use.
 
-Most integrations are in the default install, so you only connect them; Grafana and ClickHouse are added in one step.
+Most integrations are in the default install, so you only connect them; HubSpot, Lightdash, Grafana and ClickHouse are added in one step.
 
 ### Talk and message
 
-Slack, Gmail, Telegram
+Slack, Gmail, Telegram, WhatsApp, Phone alerts
 
 ### Work and documents
 
-Calendar, Drive, Jira, GitHub, Glean
+Calendar, Drive, Jira, GitHub, Glean, Primer, HubSpot, Meeting notes
 
 ### Data and models
 
-Grafana, ClickHouse, OpenRouter, Warehouse
+Grafana, ClickHouse, Lightdash, OpenRouter, Warehouse, ChatGPT plan, Claude plan
+
+### Coding engines
+
+Claude Code, Codex, opencode
 
 ## Tools work best together.
 
@@ -28,13 +32,22 @@ Agents combine connections the way a person would, and every source feeds one sh
 
 | Tools | What your agents do with them | Installed by default |
 |---|---|---|
-| Telegram | Your chief of staff in your pocket: chat, voice notes and one-tap approvals. Voice notes need the separate Voice notes module. | Yes |
+| Telegram bot | Your chief of staff in your pocket: chat, voice notes and one-tap approvals. Voice notes need the separate Voice notes module. | Yes |
 | Slack | Agents in your channels, follow-ups on what people promised, and /aiden assign-channel. | Yes |
 | Gmail, Calendar, Drive | Follow-ups that never drop, meeting prep with every doc you need, and calendar changes on approval. | Yes |
 | GitHub | Engineers open changes, reviewers check them, and apps are built and deployed from them. | Yes |
 | Jira | A live status board of what every team is working on. | Yes |
 | Glean | Answers from across your company's documents when an agent needs context. | Yes |
 | Grafana, ClickHouse | Incident digests with the graphs attached, and metrics for your dashboards. | No |
+| Telegram, your own account | Every chat you are in lands in the warehouse and Intake turns what you owe into tasks. Agents you allow read, draft and send from your account, signed as the agent and reviewed first. | Yes |
+| WhatsApp | Your own account as a linked device, like WhatsApp Web: chats feed the warehouse and tasks, and agents you allow read and send, signed and reviewed. WhatsApp has no official way to link a personal account, so it may restrict accounts that use one. | Yes |
+| Phone alerts | Aiden's questions, results and alerts on your phone and computer, with Approve and Reject on the notification itself. | Yes |
+| Primer | Where agents publish design docs and write-ups, and read the comments people leave. Runs on your server with no setup. | Yes |
+| Meeting notes | Transcripts and Google Meet documents become notes matched to your calendar, and your action items become tasks. Needs Google. | Yes |
+| HubSpot | Your CRM for your agents: contacts, companies, deals and activities, live reads, reviewed writes and a copy in the warehouse. | No |
+| Lightdash | Agents answer metric questions from your semantic layer: governed metrics, saved charts and dashboards. | No |
+| ChatGPT or Claude plan | Run your agents on the plan you already pay for, with no API key. Sign in on the model step. | Yes |
+| Claude Code, Codex, opencode | The engines behind agent jobs: Codex writes code for Engineers, Claude Code runs jobs on your Claude plan, and opencode runs long-lived sessions. | Yes |
 | OpenRouter | The AI models your agents run on: pick any model for any agent. | Yes |
 | Warehouse | One shared database every source feeds and every app can read, each with its own private space. | Yes |
 

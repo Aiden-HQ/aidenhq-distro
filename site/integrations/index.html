@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Integrations: AidenHQ</title>
-<meta name="description" content="Connect Slack, Telegram, Gmail, Calendar, Drive, Jira, GitHub, Glean, Grafana and ClickHouse once, with your own accounts. Then grant each agent read or write access, tool by tool.">
+<meta name="description" content="Connect Slack, Telegram, WhatsApp, Gmail, Calendar, Drive, Jira, GitHub, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash and your ChatGPT or Claude plan once, with your own accounts. Then grant each agent read or write access, tool by tool.">
 <link rel="canonical" href="https://aidenhq.ai/integrations/">
 <link rel="alternate" type="text/markdown" href="/integrations/index.md">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AidenHQ">
 <meta property="og:title" content="Integrations: AidenHQ">
-<meta property="og:description" content="Connect Slack, Telegram, Gmail, Calendar, Drive, Jira, GitHub, Glean, Grafana and ClickHouse once, with your own accounts. Then grant each agent read or write access, tool by tool.">
+<meta property="og:description" content="Connect Slack, Telegram, WhatsApp, Gmail, Calendar, Drive, Jira, GitHub, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash and your ChatGPT or Claude plan once, with your own accounts. Then grant each agent read or write access, tool by tool.">
 <meta property="og:url" content="https://aidenhq.ai/integrations/">
 <meta property="og:image" content="https://aidenhq.ai/og/aidenhq.png">
 <meta property="og:image:type" content="image/png">
@@ -19,7 +19,7 @@
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Integrations: AidenHQ">
-<meta name="twitter:description" content="Connect Slack, Telegram, Gmail, Calendar, Drive, Jira, GitHub, Glean, Grafana and ClickHouse once, with your own accounts. Then grant each agent read or write access, tool by tool.">
+<meta name="twitter:description" content="Connect Slack, Telegram, WhatsApp, Gmail, Calendar, Drive, Jira, GitHub, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash and your ChatGPT or Claude plan once, with your own accounts. Then grant each agent read or write access, tool by tool.">
 <meta name="twitter:image" content="https://aidenhq.ai/og/aidenhq.png">
 <meta name="twitter:image:alt" content="AidenHQ: the workspace that runs itself. AI agents plan, build, ship and follow up around the clock, on a server you own.">
 <!--#include head-->
@@ -32,7 +32,7 @@
    "@id": "https://aidenhq.ai/integrations/#webpage",
    "url": "https://aidenhq.ai/integrations/",
    "name": "Integrations: AidenHQ",
-   "description": "Connect Slack, Telegram, Gmail, Calendar, Drive, Jira, GitHub, Glean, Grafana and ClickHouse once, with your own accounts. Then grant each agent read or write access, tool by tool.",
+   "description": "Connect Slack, Telegram, WhatsApp, Gmail, Calendar, Drive, Jira, GitHub, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash and your ChatGPT or Claude plan once, with your own accounts. Then grant each agent read or write access, tool by tool.",
    "inLanguage": "en",
    "isPartOf": {
     "@id": "https://aidenhq.ai/#website"
@@ -86,7 +86,7 @@
     <div class="sec-head reveal">
       <p class="eyebrow c-sky">Tools</p>
       <h2>Works with the tools you already use.</h2>
-      <p>Most integrations are in the default install, so you only connect them; Grafana and ClickHouse are added in one step.</p>
+      <p>Most integrations are in the default install, so you only connect them; HubSpot, Lightdash, Grafana and ClickHouse are added in one step.</p>
     </div>
     <div class="lgroup reveal"><h3>Talk and message</h3>
 <!--#include logos-talk-->
@@ -96,6 +96,9 @@
     </div>
     <div class="lgroup reveal"><h3>Data and models</h3>
 <!--#include logos-data-->
+    </div>
+    <div class="lgroup reveal"><h3>Coding engines</h3>
+<!--#include logos-engines-->
     </div>
   </div>
 </section>
@@ -110,13 +113,22 @@
     <table class="tbl reveal">
       <thead><tr><th>Tools</th><th>What your agents do with them</th><th class="hide-sm">Installed by default</th></tr></thead>
       <tbody>
-        <tr><td>Telegram</td><td>Your chief of staff in your pocket: chat, voice notes and one-tap approvals. Voice notes need the separate Voice notes module.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
+        <tr><td>Telegram bot</td><td>Your chief of staff in your pocket: chat, voice notes and one-tap approvals. Voice notes need the separate Voice notes module.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
         <tr><td>Slack</td><td>Agents in your channels, follow-ups on what people promised, and <code>/aiden assign-channel</code>.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
         <tr><td>Gmail, Calendar, Drive</td><td>Follow-ups that never drop, meeting prep with every doc you need, and calendar changes on approval.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
         <tr><td>GitHub</td><td>Engineers open changes, reviewers check them, and apps are built and deployed from them.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
         <tr><td>Jira</td><td>A live status board of what every team is working on.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
         <tr><td>Glean</td><td>Answers from across your company's documents when an agent needs context.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
         <tr><td>Grafana, ClickHouse</td><td>Incident digests with the graphs attached, and metrics for your dashboards.</td><td class="hide-sm"><span class="tag opt">No</span></td></tr>
+        <tr><td>Telegram, your own account</td><td>Every chat you are in lands in the warehouse and Intake turns what you owe into tasks. Agents you allow read, draft and send from your account, signed as the agent and reviewed first.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
+        <tr><td>WhatsApp</td><td>Your own account as a linked device, like WhatsApp Web: chats feed the warehouse and tasks, and agents you allow read and send, signed and reviewed. WhatsApp has no official way to link a personal account, so it may restrict accounts that use one.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
+        <tr><td>Phone alerts</td><td>Aiden&rsquo;s questions, results and alerts on your phone and computer, with Approve and Reject on the notification itself.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
+        <tr><td>Primer</td><td>Where agents publish design docs and write-ups, and read the comments people leave. Runs on your server with no setup.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
+        <tr><td>Meeting notes</td><td>Transcripts and Google Meet documents become notes matched to your calendar, and your action items become tasks. Needs Google.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
+        <tr><td>HubSpot</td><td>Your CRM for your agents: contacts, companies, deals and activities, live reads, reviewed writes and a copy in the warehouse.</td><td class="hide-sm"><span class="tag opt">No</span></td></tr>
+        <tr><td>Lightdash</td><td>Agents answer metric questions from your semantic layer: governed metrics, saved charts and dashboards.</td><td class="hide-sm"><span class="tag opt">No</span></td></tr>
+        <tr><td>ChatGPT or Claude plan</td><td>Run your agents on the plan you already pay for, with no API key. Sign in on the model step.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
+        <tr><td>Claude Code, Codex, opencode</td><td>The engines behind agent jobs: Codex writes code for Engineers, Claude Code runs jobs on your Claude plan, and opencode runs long-lived sessions.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
         <tr><td>OpenRouter</td><td>The AI models your agents run on: pick any model for any agent.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
         <tr><td>Warehouse</td><td>One shared database every source feeds and every app can read, each with its own private space.</td><td class="hide-sm"><span class="tag on">Yes</span></td></tr>
       </tbody>
