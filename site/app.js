@@ -191,7 +191,7 @@
     var $ = function (id) { return document.getElementById(id); };
     var stage = $('hm-stage'), cv = $('hm-fx'), cx = cv.getContext('2d'), dots = $('hm-dots').children;
     var comets = [], dpr = 1, filled = 0, kept = 0, seen = 0, scene;
-    var F = 0.8, SLOW = 0.95; /* wait scale: the first two messages stay slower so they can be read */
+    var F = 0.62, SLOW = 0.8; /* wait scale: the first two messages stay slower so they can be read */
     function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
     function pt(el, side) {
       var s = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
@@ -306,7 +306,7 @@
     var frame = document.getElementById('architect');
     if (!frame) return;
     var $ = function (id) { return document.getElementById(id); };
-    var scene, F = 0.8, SENTENCE = 'I need an agent that watches #support and drafts replies to billing questions.';
+    var scene, F = 0.65, SENTENCE = 'I need an agent that watches #support and drafts replies to billing questions.';
     var rows = frame.querySelectorAll('.ha-row'), mate = frame.querySelector('.ha-mate.new'), line = frame.querySelector('.ha-newline');
     var onEls = function () { return frame.querySelectorAll('.ha-bp.on, .ha-row.on, .ha-chip.on, .ha-hand.on'); };
     function wait(ms) { return scene.wait(ms * F); }
