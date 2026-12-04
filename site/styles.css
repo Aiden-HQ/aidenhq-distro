@@ -909,6 +909,20 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .h-tools > p { font-weight: 600; color: var(--text-2); }
 .h-tools > .lnk { justify-self: start; }
 
+/* Ready-made routines under the agent shelf, and "Everything in the box". */
+.h-sub { margin-top: clamp(28px, 3vw, 44px); font-size: 14px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
+.h-routines { margin-top: 12px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.h-routines li, .h-box li { display: grid; gap: 4px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.h-routines b, .h-box b { font-size: 15px; }
+.h-routines span, .h-box span { font-size: 13.5px; color: var(--text-2); }
+.h-box { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.h-box li { background: var(--bg); padding: clamp(16px, 1.5vw, 22px); gap: 6px; }
+.h-box b { font-size: 16.5px; letter-spacing: -.01em; }
+.h-box span { font-size: 15px; }
+.h-box em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--text-2); }
+@media (max-width: 1100px) { .h-routines, .h-box { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .h-routines, .h-box { grid-template-columns: 1fr; } }
+
 /* FAQ */
 .h-faq { display: grid; grid-template-columns: 1fr 1.6fr; gap: 24px clamp(32px, 6vw, 120px); align-items: start; }
 .h-qs { border-top: 1px solid var(--line-2); }

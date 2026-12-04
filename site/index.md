@@ -47,6 +47,21 @@ assistant (calendar, reminders, quick answers), Security team (finds holes and f
 every PR with several models), Follow-up chaser (tracks what people owe you), Designer and reviewer (mockups and
 screenshot reviews) and Engineer (builds apps and fixes code). [Browse the library](https://aidenhq.ai/library/index.md)
 
+Ready-made routines in the library:
+
+- **Standup draft:** Your standup update, drafted each weekday morning from yesterday's pull requests, tickets and threads.
+- **End-of-day wrap:** What got done, what slipped and tomorrow's top three, every weekday evening.
+- **Weekly review:** Every Friday: your wins, open loops and how heavy next week looks.
+- **Meeting prep:** A one-pager for upcoming meetings through the workday: who is in them, what changed, what to decide.
+- **1:1 prep:** Each Monday, what you owe each person, what they owe you and what you last discussed.
+- **Inbox zero:** Unread mail sorted into reply, delegate and archive suggestions. Nothing is sent or deleted.
+- **Slack catch-up:** The threads and DMs you have not answered yet, most important first.
+- **Topic watch:** The last day's news on the topics you name, with links.
+- **PR digest:** The pull requests that need you: reviews waiting, failing checks, stale reviews.
+- **Release notes draft:** Release notes drafted every Friday from the pull requests merged since your last release.
+- **Jira sprint pulse:** The Jira issues that are blocked or slipping toward the end of the sprint.
+- **Overdue tasks nudge:** Board tasks past their date, so nothing quietly slips.
+
 - **Describe your own:** open Team › Hire and say who you need: "when an alert fires, find the cause and open a fix", or
   "every Friday, tell me what our competitors changed". The Agent Architect looks in your team and the marketplaces
   first, and builds only what is missing.
@@ -54,6 +69,19 @@ screenshot reviews) and Engineer (builds apps and fixes code). [Browse the libra
   agents anytime: every change is in your history and rolls back in a step.
 - **Why they're powerful:** AidenHQ is an Agent OS. Each agent gets its own computer, memory of people and decisions, only
   the tools you grant it, and a team to hand work to and get reviews from. [Agents and teams](https://aidenhq.ai/agents/index.md)
+
+## Everything in the box
+
+Beyond the agents, the platform ships the pieces they lean on. Most are on from the first install; a few you add when you need them.
+
+- **Apps from one sentence:** Agents build, deploy and maintain internal apps for your team. [Apps](https://aidenhq.ai/apps/index.md)
+- **Sessions:** Long-lived work that waits at no cost and wakes when a pull request merges or a timer is due.
+- **Memory:** Each agent keeps its own facts and lessons, with their source, and reads them at the start of every job. [Agents](https://aidenhq.ai/agents/index.md)
+- **One shared warehouse:** Every source feeds one database, so agents and apps can answer across Slack, GitHub, Jira and more.
+- **Task search:** Find a task by what it was about, a file it touched or an identifier, done ones included.
+- **Voice notes:** Talk to Aiden by voice note in Telegram. Transcribed on your server; the audio never leaves it. (Add when you need it.)
+- **Server manager:** Keeps your Ubuntu and Debian servers patched over SSH in a quiet window, one approval per maintenance run. [Approvals](https://aidenhq.ai/safety/index.md) (Add when you need it.)
+- **Monitoring:** Host and fleet metrics; every alert becomes a task for Fleet Steward, and critical ones tell you in one line. (Add when you need it.)
 
 ## Teammates you can trust with real work
 
@@ -68,7 +96,7 @@ checked before it counts.
 - **No surprise bills:** one spend limit for the whole install: a day, a month and each task.
   [Spend limits](https://aidenhq.ai/safety/index.md#costs)
 
-Works with Slack, Gmail, Calendar, Drive, Telegram, GitHub, Jira, Glean and more.
+Works with Slack, Gmail, Calendar, Drive, Telegram, WhatsApp, GitHub, Jira, Glean, Primer, HubSpot, Lightdash and more.
 [Integrations](https://aidenhq.ai/integrations/index.md)
 
 ## Questions

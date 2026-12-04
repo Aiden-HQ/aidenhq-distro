@@ -34,12 +34,12 @@ user pays for their own server and their model usage.
 
 - [Full site as markdown](https://aidenhq.ai/llms-full.txt): every page below plus the agent install guide, in one file
 - [Agent install guide](https://aidenhq.ai/prompt.md): step-by-step instructions for coding agents to install and set up AidenHQ for their user
-- [About AidenHQ](https://aidenhq.ai/index.md): the homepage: Aiden's day, how it just works, more agents, approvals, and common questions (what it is, how to install, what you need, what it costs, where data lives, licence)
+- [About AidenHQ](https://aidenhq.ai/index.md): the homepage: Aiden's day, how it just works, more agents and ready-made routines, everything in the box, approvals, and common questions (what it is, how to install, what you need, what it costs, where data lives, licence)
 - [Workspace](https://aidenhq.ai/workspace/index.md): shared docs and whiteboards agents co-edit, Slack channels for agents, Ask Aiden, briefs and digests, the board's Home (needs you, since you last looked, your world, your team), colleagues
 - [Agents and teams](https://aidenhq.ai/agents/index.md): agents that run work end to end, the roster, schedules and events, building a new agent from a description, the company handbook, corrections that stick
 - [Apps](https://aidenhq.ai/apps/index.md): internal apps built from one sentence, shared behind your company login, and maintained automatically
 - [Safety](https://aidenhq.ai/safety/index.md): approval levels, deterministic guardrails, sovereign by design, model choice with zero data retention, spend limits
-- [Integrations](https://aidenhq.ai/integrations/index.md): Slack, Telegram, Google, GitHub, Jira, Glean, Grafana, ClickHouse, OpenRouter; connect once, grant per agent and per tool
+- [Integrations](https://aidenhq.ai/integrations/index.md): Slack, Telegram, WhatsApp, Google, GitHub, Jira, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash, OpenRouter and the coding engines; ChatGPT and Claude plans as model providers; connect once, grant per agent and per tool
 - [Library](https://aidenhq.ai/library/index.md): ready-made recipes and modules (official, verified, community), what each needs, how to install from your board and how to list your own
 - [Get started](https://aidenhq.ai/start/index.md): install with your AI assistant in one line, open the link, set up your first teammate, then Home
 - [Install guide](https://aidenhq.ai/install/index.md): three ways to install, requirements, what happens next, cost and licence
