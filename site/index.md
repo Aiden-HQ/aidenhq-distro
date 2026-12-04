@@ -1,10 +1,10 @@
 # AidenHQ: powerful agents, made easy
 
-> AidenHQ is the open-source Agent OS for building the most powerful agents. Describe who you need in a sentence and get an AI teammate that works 24/7, or install agents others built, just like apps.
+> Powerful agents, made easy. Build a team of AI agents that works for you 24/7. Start with Aiden, your AI chief of staff, who keeps track of everything, cuts the noise and handles routine work. Grow your team from a pre-built catalog, or describe a new agent in one sentence.
 
-AidenHQ is the Agent OS for building the most powerful agents. Describe who you need in a sentence and get an AI
-teammate that works 24/7. Or install agents someone else built, just like apps. Open source, on your own server or Mac,
-with any AI model. Two ways to install, both first-class:
+Build a team of AI agents that works for you 24/7. Start with Aiden, your AI chief of staff, who keeps track of everything, cuts the noise, and handles routine work so you can focus on what matters. Grow your team with agents from the pre-built catalog, or create one by describing what you need in a single sentence.
+
+AidenHQ is an open-source Agent OS. Run it on your own server with any model. Two ways to install, both first-class:
 
 **Ask your AI agent.** Paste this into Claude Code, Codex or any coding agent. It sets up the server, installs
 AidenHQ, checks every step and hands you your link:
@@ -19,85 +19,52 @@ Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md
 curl -fsSL https://get.aidenhq.ai | sh
 ```
 
-## Meet Aiden, your chief of staff
+_Animation: Aiden runs a morning. Slack, email, GitHub and meeting messages stream in; Aiden reads each one, sets aside the noise (210 of 214 handled, nothing lost) and lists the four things that need you (sign off the Q3 budget, send Jordan the pricing doc, reply on the contract, Lee's hiring numbers). It also does four things for you with no tap needed, and at 07:30 a brief arrives on Telegram: 4 things need you, the rest is handled._
 
-Your work life, on autopilot. Aiden cuts the noise in your Slack, email and meetings, turns what needs you into action
-items and follows up until they're done: a morning brief, meeting action items from each transcript or your notes,
-answers to "where does this stand?", and apps that keep themselves running. It's the agent you talk to, and it hands
-work to the rest of your team.
+## Aiden runs your day, so you can focus
 
-## Install agents like apps
+Aiden reads your Slack, email and meetings, keeps track of every promise and follows up until it's done. You get a short
+brief and one-tap decisions. Everything else is handled.
 
-Add agents others built in one message to Aiden. Built a great one? Publish it so anyone can install it too.
+- **Morning brief:** what needs you today, on Telegram or Slack, before your day starts.
+- **Follow-ups that happen:** someone goes quiet? Aiden drafts the nudge in your voice, and nothing goes out until you say send.
+- **"Where does this stand?":** answers from your messages, docs and tasks, with links to the sources.
+- **Meetings into action:** action items from each meeting, tracked to done.
+- **It just works:** fixes its own problems, learns from every correction and builds what's missing, through changes
+  reviewed before they apply. [Agents and teams](https://aidenhq.ai/agents/index.md)
 
-Agents to add: Ship (takes pull requests to merged), Maintainer (turns issues into merged fixes), Code review (reviews
-every PR with several models), Security team (finds holes and files the fixes), Follow-up chaser (tracks what people
-owe you), Designer and reviewer (mockups and screenshot reviews) and Engineer (builds apps and fixes code).
+## Add any agent in one sentence
 
-- **Add one in a sentence:** open Team › Hire and say who you need, such as "someone to ship our pull requests".
-  Archie, the Agent Architect, looks in your team and the marketplaces first, adds what fits and tells you if anything
-  needs connecting.
-- **Publish yours:** every agent is a module you can share from your own repository, under the licence you choose.
-- **Swap anytime:** turn agents on and off, or replace one with a better one. Every change is in your history and rolls
-  back in a step.
+Install agents from the catalog like apps, or describe a new one. The Agent Architect writes it, gives it only the tools
+it needs, tries it on real work and adds it to your team. Aiden hands it work from day one.
 
-[Browse the library](https://aidenhq.ai/library/index.md)
+_Animation: you type one sentence asking for an agent that drafts replies to billing questions in #support; the Agent Architect writes a blueprint (job, tools, triggers, definition of done), tries it on 12 examples (11 pass), and Support Triage joins the team around Aiden, which hands it the three billing questions waiting._
 
-## Build agents without code
+Agents in the catalog: Ship (takes pull requests to merged), Maintainer (turns issues into merged fixes), Executive
+assistant (calendar, reminders, quick answers), Security team (finds holes and files the fixes), Code review (reviews
+every PR with several models), Follow-up chaser (tracks what people owe you), Designer and reviewer (mockups and
+screenshot reviews) and Engineer (builds apps and fixes code). [Browse the library](https://aidenhq.ai/library/index.md)
 
-Agents that merge code, run a roadmap or defend your systems all started as a description. Describe yours and AidenHQ
-designs it, gives it tools, tries it on real work and adds it to your team.
-
-These run today, each built on AidenHQ:
-
-- **Ship:** Takes every pull request from opened to merged. Repairs conflicts, updates branches that fall behind, wakes the engineer when a check goes red, and merges once review and CI pass. Hand it any PR with one label.
-- **Maintainer:** Looks after your open-source repos. Checks each issue you label for a fix, hands it to an Engineer and sees it through to a merged PR that closes the issue. Labels feature requests, builds the ones you pick, and closes contributor PRs that went quiet.
-- **Roadmap Keeper:** Keeps a live product roadmap your team actually trusts. Three times a day it updates every major feature's milestones and ETA history, links the evidence that it shipped, and flags slips on a dashboard your team opens. A second agent acts on reader feedback within a minute.
-- **Code review:** Reviews every pull request with several AI models. Runs Codex and Claude Code reviews with the models and effort you choose, posts the findings on GitHub, and keeps score of which findings turned out to be real and what each review cost.
-- **Fleet Steward:** Runs operations for the agent team itself. Unsticks stuck work, restarts failed services and rolls back a bad update, then fixes why it happened. Every evening it reviews each message that reached you and fixes the needless ones at their source.
-- **Security team:** Hunts vulnerabilities and attacks your own setup. Security Watch scans everything you run for known vulnerabilities, verifies them and files fixes. The Red Teamer attacks your own apps and agents and reports each hole with a proof of concept.
-- **Executive assistant:** A fast front door for everyday asks. Quick answers with sources from your calendar, email, Slack and docs, reminders that actually fire, and calendar changes on request.
-
-Ideas you can describe:
-
-- **Incident commander:** "When an alert fires, find the cause, open a fix and post status updates until it's resolved."
-- **Deal desk:** "Watch every deal in HubSpot. When one stalls, find out why from email and Slack and propose the next step."
-- **Investor update:** "On the first of each month, draft our investor update from metrics, wins, hires and asks."
-- **Competitor watch:** "Every Friday, check our competitors' sites, changelogs and docs and tell me what changed and why it matters."
-
-## AI teammates that work 24/7, together
-
-Your agents hand work to each other, check each other's work and keep going while you sleep. An example day:
-
-- **02:10** Iris, the app builder, saw the hiring tracker fail, rolled it back and filed the bug.
-- **02:40** Engineer fixed the cause. A second AI reviewed the fix, and it shipped.
-- **07:30** Aiden sent your morning brief: four things need you, the rest is handled.
-- **10:15** Rhea, the researcher, compared vendor prices and added a table to the launch plan.
-- **14:00** Archie, the Agent Architect, built the sales follow-up agent you described and added it to the team.
-- **18:20** Tess, the follow-up chaser, drafted nudges for two replies that slipped.
+- **Describe your own:** open Team › Hire and say who you need: "when an alert fires, find the cause and open a fix", or
+  "every Friday, tell me what our competitors changed". The Agent Architect looks in your team and the marketplaces
+  first, and builds only what is missing.
+- **Publish yours:** every agent is a module you can share from your own repository, under the licence you choose. Swap
+  agents anytime: every change is in your history and rolls back in a step.
+- **Why they're powerful:** AidenHQ is an Agent OS. Each agent gets its own computer, memory of people and decisions, only
+  the tools you grant it, and a team to hand work to and get reviews from. [Agents and teams](https://aidenhq.ai/agents/index.md)
 
 ## Teammates you can trust with real work
 
-- **Checked before it counts:** a grader checks each finished task, and a second AI reviews every message, merge and
-  deploy.
-- **Its own computer:** each agent works in its own isolated computer.
+Most agents demo well and then can't be left alone. Here, every agent works inside guardrails you set, and its work is
+checked before it counts.
+
+- **Checked before it counts:** a grader checks each finished task, and a second AI reviews every message, merge and deploy.
+- **Its own computer:** each agent works in its own isolated computer, so one agent's work never touches another's.
 - **Only the tools you allow:** granted agent by agent and enforced in code, not in a prompt.
 - **You decide what matters:** anything that speaks for you or spends more waits for one tap from your phone.
   [Approvals](https://aidenhq.ai/safety/index.md)
-- **No surprise bills:** spend is capped per agent, per task and per day.
-
-## Why an Agent OS
-
-Every agent product makes the same promises. AidenHQ is built as an operating system for agents, so the promises hold
-up, and agents can do far more.
-
-- **AI teammates:** each agent has its own computer, memory of people and decisions, and a team to hand work to and get
-  reviews from.
-- **Works 24/7:** agents wake on schedules and events, and Fleet Steward keeps the whole team running.
-- **Build without code:** the Agent Architect writes the agent, gives it tools, tries it on real work and adds it only
-  once it holds up. Every correction you make becomes a rule.
-- **And more:** agents build and run apps for your team, share as installable modules, use any model, and live on your
-  server with every change in your own git history.
+- **No surprise bills:** one spend limit for the whole install: a day, a month and each task.
+  [Spend limits](https://aidenhq.ai/safety/index.md#costs)
 
 Works with Slack, Gmail, Calendar, Drive, Telegram, GitHub, Jira, Glean and more.
 [Integrations](https://aidenhq.ai/integrations/index.md)
@@ -106,23 +73,27 @@ Works with Slack, Gmail, Calendar, Drive, Telegram, GitHub, Jira, Glean and more
 
 ### What is AidenHQ?
 
-AidenHQ is an open-source Agent OS: the place to build, run and share AI agents. Describe an agent in a sentence and AidenHQ builds it, tries it on real work and adds it to your team, where it works 24/7 alongside agents like Aiden, your chief of staff. Or install agents someone else built. It runs on your own server, with any AI model.
+AidenHQ is an open-source Agent OS. Start with Aiden, your chief of staff: it keeps track of everything, cuts the noise and follows up, so you focus on what matters. Then add agents from the catalog, or build your own from one sentence. It runs on your own server, with any AI model.
+
+### What does Aiden do?
+
+Aiden reads your Slack, email and meetings, keeps track of every promise and follows up until it is done. You get a short morning brief and one-tap decisions; the rest is handled. It also fixes its own problems, learns from every correction you make and builds missing features itself, through changes that are reviewed before they apply. [Agents and teams](https://aidenhq.ai/agents/)
 
 ### What is an Agent OS?
 
-Everything an agent needs to do real work, built in: its own computer, memory, only the tools you allow, schedules and events that wake it, a team to hand work to, a grader and a second AI that check its work, your approvals, spend caps, and a history you can roll back. You describe the agent; the OS takes care of the rest. No code needed. [Agents and teams](https://aidenhq.ai/agents/)
+Everything an agent needs to do real work, built in: its own computer, memory, only the tools you allow, schedules and events that wake it, a team to hand work to, a grader and a second AI that check its work, your approvals, one spend limit, and a history you can roll back. You describe the agent; the OS takes care of the rest. No code needed.
 
 ### Will it send messages without asking?
 
-Not unchecked. Safe, reversible steps run by themselves. Messages, merges and deploys are reviewed by a second AI model first, and anything that speaks for you, spends more or gives an agent more power waits for your one-tap approval. A new install starts quiet: nothing runs on a schedule until you turn it on. [How approvals work](https://aidenhq.ai/safety/)
+Not unchecked. Safe, reversible steps run by themselves. Messages, merges and deploys are reviewed by a second AI model first, and anything that speaks for you, spends more or gives an agent more power waits for your one-tap approval. A new install starts working right away: each routine runs once the tools it needs are connected, and you can pause any of them. [How approvals work](https://aidenhq.ai/safety/)
 
 ### Where does my data live?
 
-On the server you run it on. You reach it over HTTPS on your server's own address, behind your password and a one-time code, or keep it on your private network with Tailscale. Every agent, instruction and app lives in your own git repository, so every change can be reviewed and rolled back. [Private by design](https://aidenhq.ai/safety/#private)
+On the server you run it on. The board sits behind your password and a one-time code, on your server's own HTTPS address by default, or only on your private network with Tailscale, or through an SSH tunnel. Every agent, instruction and app lives in your own git repository, so every change can be reviewed and rolled back. [Private by design](https://aidenhq.ai/safety/#private)
 
 ### What does it cost?
 
-AidenHQ is free and open source. You pay for your own server and for the AI models, which OpenRouter bills to your own key. Spend is capped per agent, per task and per day, and the Costs page shows where every cent goes. [Spend limits](https://aidenhq.ai/safety/#costs)
+AidenHQ is free and open source. You pay for your own server and for the AI models, which OpenRouter bills to your own key. Spend stops at one limit for the whole install (a day limit, a month limit and a limit per task, all yours to set), and the Costs page shows where every cent goes. [Spend limits](https://aidenhq.ai/safety/#costs)
 
 ### How do I set it up?
 

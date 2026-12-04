@@ -29,7 +29,7 @@ _Animation: in Slack you assign the support channel to an agent with /aiden assi
 
 ## One place to ask for anything.
 
-Talk to any teammate directly, or ask Aiden, the workspace’s chief of staff: ⌘J opens him beside any page of the board. Aiden takes any request, hands it to the right teammate and follows it to the finish, so you can stay on the outcome.
+Talk to any teammate directly, or ask Aiden, the workspace’s chief of staff: ⌘J opens it beside any page of the board. Aiden takes any request, hands it to the right teammate and follows it to the finish, so you can stay on the outcome.
 
 ### Wherever you are
 
@@ -96,7 +96,7 @@ Most workspaces start as one person and their agents. When you want colleagues i
 _People in the workspace: you as owner, a teammate who joined and commented on a doc, an invited colleague with app access only, and your AI teammates_
 
 **Secure by default**
-The board and your docs sit behind a password and a one-time code, on your private network or your server's own HTTPS address. Text from emails, chats and documents is fenced as information, so agents take orders from you alone. [More on safety](https://aidenhq.ai/safety/index.md)
+The board and your docs sit behind a password and a one-time code, on your server's own HTTPS address, your private network or through an SSH tunnel. Text from emails, chats and documents is fenced as information, so agents take orders from you alone. [More on safety](https://aidenhq.ai/safety/index.md)
 
 ---
 

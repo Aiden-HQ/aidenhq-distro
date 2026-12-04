@@ -136,7 +136,7 @@
       <h2>Your server, your keys, your history.</h2>
       <p class="lede-sm">AidenHQ runs on one machine you control. Your settings and history live there and in a private repository you control, and every change is recorded so it can be undone.</p>
       <ul class="ticks" style="--c: var(--sky)">
-        <li><b>One door, locked twice.</b> The board is behind a password and a one-time code, on your server's HTTPS address or only on your private network (Tailscale). Apart from SSH, that is the only door.</li>
+        <li><b>One door, locked twice.</b> The board is behind a password and a one-time code, on your server's HTTPS address (the default unless the server is already on your Tailscale network), only on your private network (Tailscale), or through an SSH tunnel: install picks one and you can change it. Apart from SSH, that is the only door.</li>
         <li><b>An encrypted vault.</b> Passwords and keys are kept encrypted, out of every prompt; each service gets exactly its own.</li>
         <li><b>Logins stay with the connection.</b> Agents use your tools through a connection that holds the sign-in for them.</li>
         <li><b>Full history.</b> Agents, instructions, settings and apps live in your own private repository. Go back to any earlier version.</li>
@@ -157,11 +157,11 @@
     <div class="sec-head reveal">
       <p class="eyebrow c-amber">Spend limits</p>
       <h2>Budgets you set. Every cent on the record.</h2>
-      <p>Every AI call is metered, attributed and capped, so a team that works all night stays exactly on budget.</p>
+      <p>Every AI call is metered, attributed and counted against one limit for the whole install, so a team that works all night stays exactly on budget.</p>
     </div>
     <ul class="caps four">
-      <li class="cap reveal" style="--c: var(--amber)"><h3>Per agent</h3><p>Budgets per run, per task and per day, enforced at the gateway.</p></li>
-      <li class="cap reveal" style="--c: var(--pink)"><h3>One monthly budget</h3><p>The model key carries your monthly budget, so the total is always under your control.</p></li>
+      <li class="cap reveal" style="--c: var(--amber)"><h3>A day and a task limit</h3><p>One install-wide limit per day (default $50) and one per task (default $20), enforced at the gateway. Past either, calls stop and you are told once.</p></li>
+      <li class="cap reveal" style="--c: var(--pink)"><h3>A monthly limit</h3><p>A month limit (default $1,000) caps the total, and you raise any limit in Settings.</p></li>
       <li class="cap reveal" style="--c: var(--teal)"><h3>Right model, right job</h3><p>Fast, efficient models for everyday work; frontier models where they earn their keep.</p></li>
       <li class="cap reveal" style="--c: var(--blue)"><h3>Every cost on record</h3><p>The Costs page shows spend by agent and by task, so you see exactly where it goes.</p></li>
     </ul>

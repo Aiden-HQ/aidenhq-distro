@@ -29,7 +29,7 @@ Home's Get started card has three optional items. Connect a model (OpenRouter is
 
 ### 4. Home
 
-Choose where your team reaches you (Telegram, Slack or only the board); a test message is sent for you. Home shows what needs you and what your team did, with tips such as ⌘J to talk to Aiden and ⌘K to search.
+Choose where your team reaches you (Telegram, Slack or only the board); a test message is sent for you. Aiden, your chief of staff, sends its first brief once you connect a model and finish the Get started card: what runs, and what each tool you connect would add. Home shows what needs you and what your team did, with tips such as ⌘J to talk to Aiden and ⌘K to search.
 
 On a Mac, keep it awake and on power so your agents keep working. Prefer a plain command? [See every way to install](https://aidenhq.ai/install/index.md).
 

@@ -2,7 +2,7 @@
 
 > Connect Slack, Telegram, Gmail, Calendar, Drive, Jira, GitHub, Glean, Grafana and ClickHouse once, with your own accounts. Then grant each agent read or write access, tool by tool.
 
-Every connection speaks MCP, the open standard for agent tools. Sign in to Slack, Gmail, GitHub and the rest with your own accounts, one time. Then decide, agent by agent and tool by tool, who may read and who may write.
+Every connection speaks MCP, the open standard for agent tools. Sign in to Slack, Gmail, GitHub and the rest with your own accounts, one time. Then decide, agent by agent and tool by tool, who may read and who may write. Each routine Aiden runs for you, such as the morning brief or follow-ups, starts by itself once the tools it needs are connected.
 
 _Animation: tools are connected once, then each agent is granted read or write access tool by tool; an agent without a write grant is blocked from posting_
 

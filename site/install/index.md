@@ -71,7 +71,7 @@ Telegram, Slack and Google are optional. Connect each one when a teammate needs 
 
 ### Private access
 
-The board is on your server's own HTTPS address, behind your password and a one-time code. Prefer it off the Internet? Put the server on Tailscale and only your devices reach it.
+The board is behind your password and a one-time code, on your server's own HTTPS address by default. Prefer it off the Internet? Choose Tailscale at install and only your devices reach it, or keep it on the server and use an SSH tunnel.
 
 ## Your workspace opens.
 
@@ -82,7 +82,7 @@ The installer ends with a one-time setup link. Open it in your browser, create y
 - **Ongoing:** new releases arrive as tested distros. You choose when to update.
 - **From your Claude:** add the board's `/mcp` address to Claude Code or Codex (Settings shows how) and manage AidenHQ from there.
 **What it costs**
-AidenHQ is free and open source. You bring a server and a model key, set the monthly budget you want, and the Costs page shows exactly where every cent goes. [Spend limits](https://aidenhq.ai/safety/index.md#costs)
+AidenHQ is free and open source. You bring a server and a model key, set the day, month and per-task spend limits you want, and the Costs page shows exactly where every cent goes. [Spend limits](https://aidenhq.ai/safety/index.md#costs)
 
 **Licence**
 The kernel is AGPL-3.0-only. The official modules, the app starter and the design system are MIT, so the apps your agents build are entirely yours. Commercial licences are available on request.
