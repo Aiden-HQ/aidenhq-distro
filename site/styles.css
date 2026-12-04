@@ -939,7 +939,7 @@ html:not(.js) .sc [class*="off"] { display: none !important; }
 .hs-sp { flex: 1; }
 .hs-clock { font: 500 15px var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
 .hs-pause { display: none; border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); border-radius: 7px; padding: 3px 12px; min-height: 28px; font-size: 13px; font-weight: 600; cursor: pointer; }
-.js .hs-pause { display: inline-block; }
+.js .hs-pause:not([hidden]) { display: inline-block; }
 .hs-pause:hover { color: var(--text); border-color: var(--text-3); }
 .hs-frame .h-live-dot { animation: hs-pulse 2s infinite; }
 @keyframes hs-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--teal) 60%, transparent); } 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
