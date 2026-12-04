@@ -76,6 +76,13 @@ Releases are named by their cut date (`2026.11.18`, UTC). A second cut on the sa
 Names compare part by part as numbers, so `2026.11.2` < `2026.11.18` < `2026.11.18.1` < `2026.11.19`. A kernel that
 predates four-part names ignores a day's second cut and takes the next day's release.
 
+**The `v` names and the bridge.** Once GitHub's latest release is one whose kernel reads `v` names (its
+`scripts/compiler/release.ts` `NAME`), every cut is named `v2026.12.20` (`v2026.12.20.1`, …), by the nightly
+(`tagPrefix`) and by a hand cut alike (`release.yml` refuses the other format). Every `v` name orders after every plain
+one. No updater from before that kernel lists a `v` tag, so those installs stop at the newest plain release, the
+**bridge** (the first such latest, and any plain cut after it), whose own updater then moves on to the `v` releases; that
+is how the product can later name a checkpoint without stranding them. Keep the bridge's release and assets published.
+
 Every day at 18:00 UTC, [`nightly.yml`](.github/workflows/nightly.yml) does the following:
 
 1. **Decide.** [`.github/release/nightly.mjs`](.github/release/nightly.mjs) reads product main's sha.
@@ -258,7 +265,8 @@ Operating it:
   (`gh release edit <tag> -R Aiden-HQ/aidenhq-distro --notes-file <file>`), then
   `gh workflow run graduate.yml -R Aiden-HQ/aidenhq-distro`.
 - **Reject one by hand:** add the line `graduation: failed <reason or link>` to its notes.
-- **Graduate one by hand** (the bootstrap, below, or an emergency fix): check it yourself, then
+- **Graduate one by hand** (the bootstrap, below, or an emergency fix; never the first `v` release, whose test is the
+  only proof that installs from before the bridge reach it): check it yourself, then
   `gh release edit <tag> -R Aiden-HQ/aidenhq-distro --prerelease=false --latest`. Never graduate a release older than
   the current latest.
 - **The secret:** `GRADUATE_OPENROUTER_KEY`, an OpenRouter key with a low spend limit. The test runs the candidate's

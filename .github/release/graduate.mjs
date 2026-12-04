@@ -19,13 +19,13 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { api as publicApi } from "./nightly.mjs";
+import { api as publicApi, compare, kernelAccepts, NAME } from "./nightly.mjs";
 import { compareLink, renderBody } from "./notes.mjs";
 import { previousKernel } from "./release-body.mjs";
 
 export const DISTRO = process.env.GITHUB_REPOSITORY || "Aiden-HQ/aidenhq-distro";
 const KERNEL = "Aiden-HQ/AidenHQ";
-export const NAME = /^\d{4}\.\d{1,2}(\.\d+){0,2}$/;
+export { NAME, compare };
 const SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 /** The rejected mark: one line in the release's body. Delete the line to have the release tested again. */
@@ -37,11 +37,6 @@ export const rejected = (body) => new RegExp(`^${MARK}\\b`, "m").test(String(bod
 /** The variable the baseline's updater must know (kernel/src/updates.ts) to prepare a named pre-release. */
 export const CANDIDATE_ENV = "AIDENHQ_UPDATE_CANDIDATE";
 
-export const compare = (a, b) => {
-  const [x, y] = [a, b].map((s) => s.split(".").map(Number));
-  for (let i = 0; i < 4; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return Math.sign(d); }
-  return 0;
-};
 
 /** The candidate among `releases` (the API's rows) above `latest` (a tag name): the oldest pending pre-release, or null. */
 export function pick(releases, latest) {
@@ -139,15 +134,14 @@ export function noteIncomplete(body, run) {
 }
 
 /** Release tags in order (YYYY.MM.DD.N): negative when `a` is older. */
-const tagOrder = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let k = 0; k < Math.max(x.length, y.length); k++) if ((x[k] ?? 0) !== (y[k] ?? 0)) return (x[k] ?? 0) - (y[k] ?? 0); return 0; };
 /**
  * The open issues graduation itself opened, closed once `tag` graduates: every cut it couldn't judge (infrastructure failure,
  * incomplete), each older cut it rejected (a later cut graduated past it, so whatever failed it no longer stops releases), and the stall
  * issue of this cut or an older one.
  */
 export const closable = (issues, tag) => issues.filter((i) => !i.pull_request && /^github-actions(\[bot\])?$/.test(i.user?.login ?? "") &&
-  (/^Graduation of \S+ didn't finish$/.test(i.title) || (/^Release (\S+) failed graduation$/.test(i.title) && tagOrder(i.title.split(" ")[1], tag) < 0) ||
-    (/^Graduation stalled: \S+ waiting since /.test(i.title) && tagOrder(i.title.split(" ")[2], tag) <= 0)));
+  (/^Graduation of \S+ didn't finish$/.test(i.title) || (/^Release (\S+) failed graduation$/.test(i.title) && compare(i.title.split(" ")[1], tag) < 0) ||
+    (/^Graduation stalled: \S+ waiting since /.test(i.title) && compare(i.title.split(" ")[2], tag) <= 0)));
 
 /** How long an eligible candidate may wait before select reports the stall. */
 export const STALL_HOURS = 24;
@@ -226,6 +220,12 @@ async function floorOf(kernel) {
   const j = JSON.parse(Buffer.from(f.content, "base64").toString("utf8"));
   return j.release ? { release: j.release, kernel: j.kernel } : {};
 }
+/** The newest graduated release before the bridge `latest` whose kernel doesn't read `v` names: an install from before the switch. */
+async function lastBeforeBridge(releases, latest) {
+  const graduated = releases.filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name) && compare(r.tag_name, latest.tag_name) < 0).sort((a, b) => compare(b.tag_name, a.tag_name));
+  for (const r of graduated) if (!(await kernelAccepts(api, (await releaseFile(r)).kernel, `v${r.tag_name}`))) return r;
+  throw new Error(`every graduated release before ${latest.tag_name} reads v names: there is no install from before the bridge to test from`);
+}
 /** The oldest graduated release, at or before `latest`, whose kernel has the checkpoint file: the first whose updater hops. */
 async function firstWithCheckpoint(releases, latest) {
   const graduated = releases.filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name) && compare(r.tag_name, latest.tag_name) <= 0).sort((a, b) => compare(b.tag_name, a.tag_name));
@@ -276,18 +276,31 @@ async function selection(want = {}) {
   }
   const moves = floor?.release && floor.release !== baseFloor?.release;
   if (moves && file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} moves the checkpoint, so it can't be a manual upgrade`);
-  if (moves && !want.baseline) {
-    from = baseFloor?.release ? await tagged(baseFloor.release) : await firstWithCheckpoint(releases.length ? releases : await allReleases(), latest);
+  // The first `v` candidate: latest is the bridge (the newest plain release, whose kernel reads `v`). It is tested from the newest
+  // graduated release whose kernel doesn't, which the updater can only move to the bridge, then to the candidate.
+  const all = releases.length ? releases : await allReleases();
+  if (c.tag_name.startsWith("v") && !base.startsWith("v") && !want.baseline) {
+    if (moves || file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} is the first v release: it can't move the checkpoint or be a manual upgrade`);
+    from = await lastBeforeBridge(all, latest);
+    fromFile = await releaseFile(from);
+  } else if (moves && !want.baseline) {
+    from = baseFloor?.release ? await tagged(baseFloor.release) : await firstWithCheckpoint(all, latest);
     fromFile = await releaseFile(from);
   }
+  // A baseline whose updater can't list a `v` candidate goes through the bridge (the newest graduated plain release) first. A
+  // checkpoint move starts at the bridge instead (one hop fewer: the first `v` release already proved the way to it).
+  let bridge = c.tag_name.startsWith("v") && !(await kernelAccepts(api, fromFile.kernel, `v${from.tag_name.replace(/^v/, "")}`))
+    ? all.filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name) && !r.tag_name.startsWith("v")).sort((a, b) => compare(b.tag_name, a.tag_name))[0]?.tag_name ?? ""
+    : "";
+  if (bridge && moves && !want.baseline) { from = await tagged(bridge); fromFile = await releaseFile(from); bridge = ""; }
   // The bootstrap: the baseline's own updater must be able to prepare a named pre-release (and hop, when the checkpoint moves).
   const u = await api(`repos/${KERNEL}/contents/kernel/src/updates.ts?ref=${fromFile.kernel}`, { allow404: true });
   const updater = u ? Buffer.from(u.content, "base64").toString("utf8") : "";
-  if (!updater.includes(CANDIDATE_ENV) || (from !== latest && !updater.includes("NeedsHop"))) {
-    throw new Error(`baseline ${from.tag_name} predates graduation (its updater has no ${CANDIDATE_ENV}${from !== latest ? " or no checkpoint hops" : ""}); graduate one release by hand (README "Release graduation")`);
+  if (!updater.includes(CANDIDATE_ENV) || (moves && from !== latest && !updater.includes("NeedsHop"))) {
+    throw new Error(`baseline ${from.tag_name} predates graduation (its updater has no ${CANDIDATE_ENV}${moves ? " or no checkpoint hops" : ""}); graduate one release by hand (README "Release graduation")`);
   }
   const baseAssets = assetsOf(from);
-  return { tag: c.tag_name, published_at: c.published_at ?? c.created_at, release_id: c.id, tag_sha: tagSha, kernel: file.kernel, baseline: from.tag_name, baseline_install_digest: baseAssets["install.sh"], candidate_file_digest: id.assets[`${c.tag_name}.json`], identity: JSON.stringify(id) };
+  return { tag: c.tag_name, published_at: c.published_at ?? c.created_at, release_id: c.id, tag_sha: tagSha, kernel: file.kernel, baseline: from.tag_name, bridge, baseline_install_digest: baseAssets["install.sh"], candidate_file_digest: id.assets[`${c.tag_name}.json`], identity: JSON.stringify(id) };
 }
 
 /** Opens an issue unless an open one's title starts with `prefix` (the whole title by default): graduation's one failure-issue path. */

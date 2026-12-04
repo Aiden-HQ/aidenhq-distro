@@ -34,7 +34,7 @@ jobs:
     steps:
       - id: gate
         run: |
-          [[ "$TAG" =~ ^[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$TAG isn't a release name (2026.11.18, 2026.11.18.1)"; exit 1; }
+          [[ "$TAG" =~ ^v?[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$TAG isn't a release name (2026.11.18, 2026.11.18.1, v2026.12.20)"; exit 1; }
           if [ -z "$WIF_PROVIDER" ] || [ -z "$WIF_SERVICE_ACCOUNT" ] || [ -z "$AR_REPOSITORY" ]; then
             msg="mirror-ar skipped: set the repo variables GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and AR_REPOSITORY to mirror $TAG to Artifact Registry"
             echo "::notice::$msg"; echo "### $msg" >> "$GITHUB_STEP_SUMMARY"

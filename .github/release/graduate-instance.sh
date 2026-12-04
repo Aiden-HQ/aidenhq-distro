@@ -307,11 +307,25 @@ upgrade() {
   # asked again every 30 seconds within the same 25 minutes (a GitHub hiccup).
   # A candidate that moves the checkpoint starts from an older baseline: the updater prepares the hop it needs first (each
   # installed in turn, through latest), until it prepares the candidate itself.
+  # The first `v` release: an updater from before the bridge never lists it, so it is first asked for the bridge by name (a plain
+  # Update now of a graduated release), and the candidate run starts from there.
+  if [ -n "${BRIDGE:-}" ]; then
+    local bout='' bend=$((SECONDS + 25 * 60))
+    # The baseline's own night may have installed it already.
+    until grep -q "^release $BRIDGE prepared" <<<"$bout" || [ "$(sudo cat "$data/updates/state.json" 2>/dev/null | jq -r '.last.release // ""')" = "$BRIDGE" ]; do
+      [ "$SECONDS" -lt "$bend" ] || die "the baseline's updater didn't prepare the bridge $BRIDGE: $bout"
+      bout=$(in_co 'node --disable-warning=ExperimentalWarning kernel/src/updates.ts check "$1" graduate' "$BRIDGE" 2>&1) || true
+      log "bridge check: $bout"
+      grep -q "^release $BRIDGE prepared" <<<"$bout" || sleep 30
+    done
+    await_install "$data" "$BRIDGE"
+    timing upgrade_bridge $((SECONDS - t)); t=$SECONDS
+  fi
   local out='' end1=$((SECONDS + 25 * 60)) got=''
   while :; do
     out=$(in_co 'AIDENHQ_UPDATE_CANDIDATE="$1" node --disable-warning=ExperimentalWarning kernel/src/updates.ts check "$1" graduate' "$TAG" 2>&1) || true
     log "check: $out"
-    got=$(sed -n 's/^release \([0-9.]*\) prepared .*/\1/p' <<<"$out" | head -1)
+    got=$(sed -n 's/^release \(v\{0,1\}[0-9.]*\) prepared .*/\1/p' <<<"$out" | head -1)
     if [ -n "$got" ] && [ "$got" != "$TAG" ]; then
       log "hop: $got first"; await_install "$data" "$got"
       end1=$((SECONDS + 25 * 60)); continue

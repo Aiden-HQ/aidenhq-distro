@@ -28,7 +28,7 @@ function wantsMarkdown(accept) {
 
 /** A cut installer: release.yml bakes its release, the release file's sha256 and the distro commit in; the repo's copy has none. */
 export function isCut(text) {
-  return /^DEFAULT_RELEASE=\d{4}\.\d{1,2}(\.\d+){0,2}$/m.test(text) && /^RELEASE_SHA256="[0-9a-f]{64}"$/m.test(text)
+  return /^DEFAULT_RELEASE=v?\d{4}\.\d{1,2}(\.\d+){0,2}$/m.test(text) && /^RELEASE_SHA256="[0-9a-f]{64}"$/m.test(text)
     && /^RELEASE_COMMIT="[0-9a-f]{40}"$/m.test(text) && text.trimEnd().endsWith('main "$@"');
 }
 

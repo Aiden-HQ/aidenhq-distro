@@ -27,7 +27,7 @@
 name: release
 on:
   push:
-    tags: ["20[0-9][0-9].[0-9]*"]
+    tags: ["20[0-9][0-9].[0-9]*", "v20[0-9][0-9].[0-9]*"]
   workflow_dispatch:
     inputs:
       release:
@@ -68,8 +68,18 @@ jobs:
         with:
           node-version: 24.x
       - name: The tag is on main and its release file names a real product sha
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          [[ "$TAG" =~ ^[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$TAG isn't a release name (2026.11.18, 2026.11.18.1)"; exit 1; }
+          [[ "$TAG" =~ ^v?[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$TAG isn't a release name (2026.11.18, 2026.11.18.1, v2026.12.20)"; exit 1; }
+          # A `v` name only once latest is the bridge (or a `v` release), a plain one only while latest is plain (README "Nightly releases").
+          if [ "${TAG:0:1}" = v ]; then
+            [ "$(node --input-type=module -e 'import { api, tagPrefix } from "./.github/release/nightly.mjs"; process.stdout.write(await tagPrefix(api))')" = v ] \
+              || { echo "::error::$TAG: latest's kernel doesn't read v names yet: no updater could take it"; exit 1; }
+          else
+            latest=$(node --input-type=module -e 'import { api } from "./.github/release/nightly.mjs"; process.stdout.write((await api("repos/Aiden-HQ/aidenhq-distro/releases/latest")).tag_name)')
+            [ "${latest:0:1}" != v ] || { echo "::error::$TAG: releases are named v… since $latest"; exit 1; }
+          fi
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG isn't on main"; exit 1; }
           f="releases/$TAG.json"
           [ -f "$f" ] || { echo "::error::no $f"; exit 1; }
@@ -186,7 +196,7 @@ jobs:
         env:
           MANIFEST: ${{ inputs.manifest }}
         run: |
-          [[ "$REL" =~ ^[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$REL isn't a release name (2026.11.18, 2026.11.18.1)"; exit 1; }
+          [[ "$REL" =~ ^v?[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$REL isn't a release name (2026.11.18, 2026.11.18.1, v2026.12.20)"; exit 1; }
           f="releases/$REL.json"
           if [ -n "$MANIFEST" ]; then
             [ ! -e "$f" ] || { echo "::error::$f is already on this commit"; exit 1; }
