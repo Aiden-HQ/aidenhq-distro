@@ -64,7 +64,7 @@ AidenHQ runs on one machine you control. Your settings and history live there an
 - **Full history.** Agents, instructions, settings and apps live in your own private repository. Go back to any earlier version.
 - **A record of everything.** Every decision, tool change and AI call is logged.
 **Your models, your rules**
-Pick any model for each agent, frontier or open-weight, through OpenRouter, with zero data retention enforced on every call so providers keep no copy of your prompts. Agents reach out to exactly the tools and services you connect and grant.
+Pick any model for each agent, frontier or open-weight, through OpenRouter, with zero data retention enforced on every call so providers keep no copy of your prompts. Or run the whole install on your own ChatGPT or Claude plan; your prompts then go to OpenAI or Anthropic under that plan's terms. Agents reach out to exactly the tools and services you connect and grant.
 
 ## Budgets you set. Every cent on the record.
 

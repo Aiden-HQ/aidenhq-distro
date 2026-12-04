@@ -123,7 +123,7 @@ On the server you run it on. The board sits behind your password and a one-time 
 
 ### What does it cost?
 
-AidenHQ is free and open source. You pay for your own server and for the AI models, which OpenRouter bills to your own key. Spend stops at one limit for the whole install (a day limit, a month limit and a limit per task, all yours to set), and the Costs page shows where every cent goes. [Spend limits](https://aidenhq.ai/safety/#costs)
+AidenHQ is free and open source. You pay for your own server and for the AI models: billed to your own OpenRouter key, or covered by the ChatGPT or Claude plan you already pay for. Spend stops at one limit for the whole install (a day limit, a month limit and a limit per task, all yours to set), and the Costs page shows where every cent goes. [Spend limits](https://aidenhq.ai/safety/#costs)
 
 ### How do I set it up?
 
