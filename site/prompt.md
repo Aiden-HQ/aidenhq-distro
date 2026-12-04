@@ -265,7 +265,7 @@ choices (agents, reviews, advisor) are changed later in Settings › Model provi
    (`<AIDENHQ_BOARD_URL>/#/team/hire`) runs the same flow. `modules` lists what is installed; `modules` with `name`
    shows one module's settings, and `change_settings` (`{"kind":"module","name":"<id>","on":false}`) turns one off.
 9. **Schedules.** A new install starts working: each routine runs once the connections it needs are connected, Aiden's first brief runs
-   when onboarding finishes, and model spend stops at the install's day, month and per-task limits. Ask which routines they want
+   once a model is connected and onboarding finishes, and model spend stops at the install's day, month and per-task limits. Ask which routines they want
    off or changed (the morning brief, a weekly look at how the agents work, an evening fleet digest). Aiden pauses or resumes a
    routine only on the owner's own words naming it, so pass their words through `ask` (e.g. "pause the daily brief"). Agent check-ins: ask how often: every 1, 2, 3, 4, 6, 8, 12
    or 24 hours (4 is a good default), then `change_settings` with
