@@ -1,16 +1,16 @@
-# Agents that run the work end to end.
+# Aiden up front, a team behind it.
 
-> Autonomous agents that run work end to end: specialists who plan, build, ship, maintain and follow up on schedules and events, a chief of staff to route requests, and new agents built from a one-sentence description.
+> Aiden, your chief of staff, runs your day. Behind it, a team of agents that plan, build, ship, maintain and follow up on schedules and events, from the catalog or built from a one-sentence description.
 
-An AI workforce of specialists that plan, build, ship, maintain and follow up on their own, around the clock, with the tools, data and instructions to finish the job. Need someone new? Describe them in a sentence and the Agent Architect builds them.
+You talk to Aiden, your chief of staff. It keeps track of everything, cuts the noise and hands work to a team of specialists that plan, build, ship, maintain and follow up on their own, around the clock. Add more from the catalog, or describe who you need in a sentence and the Agent Architect builds them.
 
 _Animation: the team at work: Aiden hands a task to Rhea (Researcher), Tess (Follow-up chaser) chases a reply, Nora (Meeting notes) files notes, and Iris (App builder) confirms every app is healthy_
 
 ## Named teammates, each with clear instructions.
 
-Every capability has one teammate you talk to: a face, a name and a role, a short set of instructions you can read, the tools it is allowed to use and a model picked for the job. Start with one and add the rest one at a time.
+Every capability has one teammate you talk to: a face, a name and a role, a short set of instructions you can read, the tools it is allowed to use and a model picked for the job. Aiden is there from day one; add the rest one at a time.
 
-- **Aiden · Chief of staff:** Triages your inbox, routes any request to the right teammate and chases it.
+- **Aiden · Chief of staff:** Cuts the noise in Slack, email and meetings, keeps track of what needs you, routes any request to the right teammate and follows it to done.
 - **Tess · Follow-up chaser:** Spots what people owe you in Slack and email and drafts the nudges.
 - **Nora · Meeting notes:** Keeps notes, decisions and actions from your meetings.
 - **Rhea · Researcher:** Finds and checks facts across the web and your tools.
@@ -20,14 +20,14 @@ Every capability has one teammate you talk to: a face, a name and a role, a shor
 - **Iris · App builder:** Builds the apps you ask for, ships them and keeps them healthy.
 - **Archie · Agent Architect:** Hires for you: finds the right teammate or builds a new one.
 - **Vik · Security:** Hunts vulnerabilities, attacks your own setup and files the fixes.
-- **The staff behind them:** Engineers, UI Designer and Reviewer, Red Teamer, Intake and the Fleet Steward work behind your teammates.
+- **The staff behind them:** Engineers, UI Designer and Reviewer, Red Teamer, Intake and the Fleet Steward, which fixes stuck work and its cause, work behind your teammates.
 - **Names are yours:** Rename any teammate. Their faces show who is working and who needs you.
 
 ## Agents that work as a team, not in silos.
 
 Every request becomes coordinated teamwork. Aiden, the chief of staff, routes it to the right specialist. Specialists delegate to each other, hand off with full context, call in reviewers and pass finished work to Iris, the app builder, to ship. You see every handoff in the open, and can step into any of them.
 
-- **Routing:** Aiden reads your messages and forwards and picks who does what.
+- **Routing:** Aiden reads your messages, forwards and meetings and picks who does what.
 - **Agent-to-agent handoffs** carry the goal, the context and a definition of done.
 - **Peer review:** agents check each other's work before anything ships.
 - **Fan-out:** big jobs split into parallel tasks that come back together.
@@ -52,7 +52,7 @@ Agents set their own reminders: "check back on Thursday if Dana has not replied"
 
 ## Describe the agent you wish you had.
 
-Open Team › Hire and say who you need in plain words. Archie, the Agent Architect, looks in your team and your marketplaces first: often a teammate you have can take it on, or one is ready to install. Only when nothing fits does he design a new one: its instructions, the tools it may use, when it wakes and which model it runs on. You confirm the design and the change lands through an approval. Then Archie tries the new agent on your examples, watches its first real work, and a grader checks the results until it runs on its own.
+Open Team › Hire and say who you need in plain words. Archie, the Agent Architect, looks in your team and your marketplaces first: often a teammate you have can take it on, or one is ready to install. Only when nothing fits does it design a new one: its instructions, the tools it may use, when it wakes and which model it runs on. You confirm the design and the change lands through an approval. Then Archie tries the new agent on your examples, watches its first real work, and a grader checks the results until it runs on its own.
 
 - **No prompt writing.** You describe the outcome; Archie writes the instructions.
 - **Proven on real work.** Archie watches a new agent's first work and fixes its handbook until it runs on its own.

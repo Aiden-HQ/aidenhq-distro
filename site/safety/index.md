@@ -58,7 +58,7 @@ Every component is pinned to an exact version, and new releases wait a week befo
 
 AidenHQ runs on one machine you control. Your settings and history live there and in a private repository you control, and every change is recorded so it can be undone.
 
-- **One door, locked twice.** The board is behind a password and a one-time code, on your server's HTTPS address or only on your private network (Tailscale). Apart from SSH, that is the only door.
+- **One door, locked twice.** The board is behind a password and a one-time code, on your server's HTTPS address (the default), only on your private network (Tailscale), or through an SSH tunnel: you pick one at install. Apart from SSH, that is the only door.
 - **An encrypted vault.** Passwords and keys are kept encrypted, out of every prompt; each service gets exactly its own.
 - **Logins stay with the connection.** Agents use your tools through a connection that holds the sign-in for them.
 - **Full history.** Agents, instructions, settings and apps live in your own private repository. Go back to any earlier version.
@@ -68,15 +68,15 @@ Pick any model for each agent, frontier or open-weight, through OpenRouter, with
 
 ## Budgets you set. Every cent on the record.
 
-Every AI call is metered, attributed and capped, so a team that works all night stays exactly on budget.
+Every AI call is metered, attributed and counted against one limit for the whole install, so a team that works all night stays exactly on budget.
 
-### Per agent
+### A day and a task limit
 
-Budgets per run, per task and per day, enforced at the gateway.
+One install-wide limit per day (default $50) and one per task (default $20), enforced at the gateway. Past either, calls stop and you are told once.
 
-### One monthly budget
+### A monthly limit
 
-The model key carries your monthly budget, so the total is always under your control.
+A month limit (default $1,000) caps the total, and you raise any limit in Settings.
 
 ### Right model, right job
 

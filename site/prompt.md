@@ -259,16 +259,15 @@ choices (agents, reviews, advisor) are changed later in Settings › Model provi
    `teammate_ref` after the colon (1 to 24 characters, unique among teammates). Routing uses keys, so a rename breaks
    nothing.
 8. **Hiring.** For a new need, `ask` the `builder` (from `teammates`) with the user's own description, e.g. "someone to
-   watch my PRs". He looks in their team and the installed marketplaces first and answers with a form: Extend
+   watch my PRs". It looks in their team and the installed marketplaces first and answers with a form: Extend
    `<key>`, Install `<id>`, or Build new (their answers and design confirmation, the build through an approval, then a try on their examples). Relay the options, and
    send the user's pick back with `ask` on the same chat (`chat`). The board's Team › Hire
    (`<AIDENHQ_BOARD_URL>/#/team/hire`) runs the same flow. `modules` lists what is installed; `modules` with `name`
    shows one module's settings, and `change_settings` (`{"kind":"module","name":"<id>","on":false}`) turns one off.
-9. **Schedules.** A new install starts quiet: nothing runs on a schedule and agents don't check in until the owner
-   turns it on, and model spend stops at a daily limit. Setting up a teammate turns its own schedules on; the others stay off
-   until the owner asks. Ask which others they want (a morning brief, a weekly look at how the
-   agents work, an evening fleet digest). Aiden resumes a routine only on the owner's own words naming it, so pass
-   their words through `ask` (e.g. "resume the daily brief"). Agent check-ins: ask how often: every 1, 2, 3, 4, 6, 8, 12
+9. **Schedules.** A new install starts working: each routine runs once the connections it needs are connected, Aiden's first brief runs
+   when onboarding finishes, and model spend stops at the install's day, month and per-task limits. Ask which routines they want
+   off or changed (the morning brief, a weekly look at how the agents work, an evening fleet digest). Aiden pauses or resumes a
+   routine only on the owner's own words naming it, so pass their words through `ask` (e.g. "pause the daily brief"). Agent check-ins: ask how often: every 1, 2, 3, 4, 6, 8, 12
    or 24 hours (4 is a good default), then `change_settings` with
    `changes: [{"kind":"agent","agent":"<key>","field":"heartbeat","value":4}]` (`false` turns them off).
 10. **Cards.** If `status` shows pending cards, read them with `approvals`, explain each, and `decide` (id plus the
