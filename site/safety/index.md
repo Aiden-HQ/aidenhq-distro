@@ -4,7 +4,7 @@
 
 Agents are free to think, plan and draft. Anything that changes something (a message, a deploy, a merge, a settings change) is checked by the system before it happens, and the important ones come to you with the exact request.
 
-_Animation: Aiden sends an approval card to your phone with the exact email it wants to send; you tap Approve and it is sent_
+_Animation: Aiden sends an approval card to your phone to share the hiring tracker app with the sales group; you tap Approve and it is shared_
 
 ## Three levels, decided by the system.
 
