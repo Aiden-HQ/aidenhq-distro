@@ -89,8 +89,8 @@
       <p class="lede-sm">Which level an action gets is set by rules in code, not by the agent asking. No prompt can talk its way past them, and one setting dials how much runs on its own.</p>
       <ul class="levels">
         <li style="--c: var(--teal)"><b>Runs by itself</b><span>Safe, reversible steps: updating a task, drafting a reply, reading a doc.</span></li>
-        <li style="--c: var(--violet)"><b>A second AI checks it</b><span>Merges, deploys, messages to allowed people. The reviewer is always a different AI model family from the one asking.</span></li>
-        <li style="--c: var(--amber)"><b>You decide</b><span>Anything that widens an agent's reach, raises spending, or vetoes a decision. One tap from your phone.</span></li>
+        <li style="--c: var(--violet)"><b>A second AI checks it</b><span>Risky steps such as messages to allowed people, some merges and some deploys. On OpenRouter the reviewer is a different AI model family from the one asking.</span></li>
+        <li style="--c: var(--amber)"><b>You decide</b><span>New access from a marketplace module, higher spending, or vetoing a decision. One tap from your phone.</span></li>
       </ul>
     </div>
     <div class="reveal">
@@ -100,8 +100,8 @@
           <tr><td>Update a task or a board</td><td><span class="tag on">Runs by itself</span></td></tr>
           <tr><td>Remind a teammate on Slack</td><td><span class="tag" style="--c: var(--violet)">Second AI</span></td></tr>
           <tr><td>Merge a reviewed code change</td><td><span class="tag" style="--c: var(--violet)">Second AI</span></td></tr>
-          <tr><td>Deploy a new app version</td><td><span class="tag" style="--c: var(--violet)">Second AI</span></td></tr>
-          <tr><td>Give an agent a new tool</td><td><span class="tag w">You</span></td></tr>
+          <tr><td>Deploy a new app version</td><td><span class="tag" style="--c: var(--violet)">Runs by itself; a second AI if the app keeps data</span></td></tr>
+          <tr><td>Give an agent a marketplace tool</td><td><span class="tag w">You</span></td></tr>
           <tr><td>Raise a spend limit</td><td><span class="tag w">You</span></td></tr>
           <tr><td>Share an app with a new group</td><td><span class="tag w">You</span></td></tr>
         </tbody>
@@ -121,10 +121,10 @@
     <ul class="caps">
       <li class="cap reveal" style="--c: var(--pink)"><h3>Prompt-injection resistant</h3><p>Emails, chats and documents are fenced as information, so agents read everything and take orders only from you.</p></li>
       <li class="cap reveal" style="--c: var(--violet)"><h3>Tool by tool permissions</h3><p>Every tool call passes one checkpoint that confirms the agent was granted that exact tool.</p></li>
-      <li class="cap reveal" style="--c: var(--blue)"><h3>A locked box for code</h3><p>Coding agents work in a sealed space with their own network and no passwords, fully isolated from the rest of your server.</p></li>
+      <li class="cap reveal" style="--c: var(--blue)"><h3>A locked box for code</h3><p>Coding agents work in a sealed container with no passwords, isolated from the rest of your server.</p></li>
       <li class="cap reveal" style="--c: var(--teal)"><h3>Their own identity</h3><p>Agents speak as clearly labelled assistants with their own identity, so you always know who said what.</p></li>
-      <li class="cap reveal" style="--c: var(--amber)"><h3>Security on staff</h3><p>Security Watch hunts known vulnerabilities and ships the fixes; a Red Teamer stress-tests your setup the way an attacker would.</p></li>
-      <li class="cap reveal" style="--c: var(--sky)"><h3>Careful with updates</h3><p>Every component is pinned to an exact version, and new releases wait a week before they are used, unless they fix a security hole.</p></li>
+      <li class="cap reveal" style="--c: var(--amber)"><h3>Security on staff</h3><p>Security Watch hunts known vulnerabilities and files fix tasks; a Red Teamer stress-tests your own apps and agents the way an attacker would.</p></li>
+      <li class="cap reveal" style="--c: var(--sky)"><h3>Careful with updates</h3><p>Every component is pinned to an exact version, and a release reaches you only after it has been tested.</p></li>
     </ul>
   </div>
 </section>
@@ -136,17 +136,17 @@
       <h2>Your server, your keys, your history.</h2>
       <p class="lede-sm">AidenHQ runs on one machine you control. Your settings and history live there and in a private repository you control, and every change is recorded so it can be undone.</p>
       <ul class="ticks" style="--c: var(--sky)">
-        <li><b>One door, locked twice.</b> The board is behind a password and a one-time code, on your server's HTTPS address (the default unless the server is already on your Tailscale network), only on your private network (Tailscale), or through an SSH tunnel: install picks one and you can change it. Apart from SSH, that is the only door.</li>
+        <li><b>Locked twice.</b> The board is behind a password and a one-time code, on your server's HTTPS address, only on your private network (Tailscale), on your own domain through Cloudflare, or through an SSH tunnel: install picks one and you can change it. Opening anything else, such as a shared app, is your decision.</li>
         <li><b>An encrypted vault.</b> Passwords and keys are kept encrypted, out of every prompt; each service gets exactly its own.</li>
         <li><b>Logins stay with the connection.</b> Agents use your tools through a connection that holds the sign-in for them.</li>
-        <li><b>Full history.</b> Agents, instructions, settings and apps live in your own private repository. Go back to any earlier version.</li>
+        <li><b>Full history.</b> Your settings, custom agents and app registry live in your own private repository. Go back to any earlier version.</li>
         <li><b>A record of everything.</b> Every decision, tool change and AI call is logged.</li>
       </ul>
     </div>
     <div class="reveal">
       <div class="note" style="border-color: color-mix(in srgb, var(--sky) 35%, var(--line)); background: color-mix(in srgb, var(--sky) 6%, var(--surface))">
         <span class="pi" style="--c: var(--sky)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></span>
-        <div><b>Your models, your rules</b><p>Pick any model for each agent, frontier or open-weight, through OpenRouter, with zero data retention enforced on every call so providers keep no copy of your prompts. Agents reach out to exactly the tools and services you connect and grant.</p></div>
+        <div><b>Your models, your rules</b><p>Pick any model for each agent, frontier or open-weight, through OpenRouter, with zero data retention enforced on every call so providers keep no copy of your prompts. Or run the whole install on your own ChatGPT or Claude plan; your prompts then go to OpenAI or Anthropic under that plan&rsquo;s terms. Agents reach out to exactly the tools and services you connect and grant.</p></div>
       </div>
     </div>
   </div>
@@ -157,13 +157,13 @@
     <div class="sec-head reveal">
       <p class="eyebrow c-amber">Spend limits</p>
       <h2>Budgets you set. Every cent on the record.</h2>
-      <p>Every AI call is metered, attributed and counted against one limit for the whole install, so a team that works all night stays exactly on budget.</p>
+      <p>Every AI call is metered, attributed and counted against one limit for the whole install, so a team that works all night stays within budget.</p>
     </div>
     <ul class="caps four">
-      <li class="cap reveal" style="--c: var(--amber)"><h3>A day and a task limit</h3><p>One install-wide limit per day (default $50) and one per task (default $20), enforced at the gateway. Past either, calls stop and you are told once.</p></li>
+      <li class="cap reveal" style="--c: var(--amber)"><h3>A day and a task limit</h3><p>One install-wide limit per day (default $50) and one per task (default $20), enforced at the gateway. Past either, new calls stop and you are told once.</p></li>
       <li class="cap reveal" style="--c: var(--pink)"><h3>A monthly limit</h3><p>A month limit (default $1,000) caps the total, and you raise any limit in Settings.</p></li>
       <li class="cap reveal" style="--c: var(--teal)"><h3>Right model, right job</h3><p>Fast, efficient models for everyday work; frontier models where they earn their keep.</p></li>
-      <li class="cap reveal" style="--c: var(--blue)"><h3>Every cost on record</h3><p>The Costs page shows spend by agent and by task, so you see exactly where it goes.</p></li>
+      <li class="cap reveal" style="--c: var(--blue)"><h3>Every cost on record</h3><p>The Costs page shows spend by agent and by task. On a ChatGPT or Claude plan it shows API-rate estimates, not charges, and the limits count those.</p></li>
     </ul>
   </div>
 </section>
