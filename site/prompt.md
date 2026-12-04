@@ -272,6 +272,13 @@ choices (agents, reviews, advisor) are changed later in Settings › Model provi
 11. **First message.** Send their first message to Aiden with `ask` (it waits up to `wait_seconds` and returns the
    chat id; read a later reply with `get_task`). Relay the reply.
 
+12. **Building with their own agent.** For an app or a teammate the user wants built by the agent they are talking to, call
+   `build_guide` (`kind`: `app` or `teammate`) and follow it page by page (`next_cursor`): it is the instance's current process.
+   `build_kit` serves the starting files (or an existing local module's files with `module`), `source_sample` a few real rows of
+   a connected source's view, and `propose_module` (name, base, files, plan, and `app_files` for an app's code) files the module as
+   one card the AI reviewer decides and opens the app's pull request. The board's Build in Claude button copies the same
+   request as a prompt.
+
 Tell the user they can keep managing AidenHQ through this MCP from their own agent: ask Aiden or any teammate anything,
 check `status`, decide cards, connect services and change settings. On the board, Home shows what needs them and ⌘J
 opens Ask Aiden beside any page.
