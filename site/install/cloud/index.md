@@ -20,15 +20,15 @@ AIDENHQ_OWNER_EMAIL="$OWNER_EMAIL" AIDENHQ_OWNER_NAME="$OWNER_NAME" sh /root/aid
 
 ## Hetzner
 
-Cloud Console, Create server: Falkenstein, Nuremberg or Helsinki, Ubuntu 24.04, Cost-Optimized CX33 (4 vCPU, 8 GB, 80 GB; 8.49 euro a month excluding VAT; in another location, or for more room, Regular Performance CPX32 with 160 GB), public IPv4, paste the script into Cloud config. Cloud firewall: allow TCP 22, 443, 8446.
+Cloud Console, Create server: Falkenstein, Nuremberg or Helsinki, Ubuntu 24.04, Cost-Optimized CX33 (4 vCPU, 8 GB, 80 GB; 8.49 euro a month excluding VAT; in another location, or for more room, Regular Performance CPX32 with 160 GB), public IPv4, paste the script into Cloud config. Cloud firewall: allow TCP 22, 443, 8446, 8447.
 
 ## DigitalOcean
 
-Create, Droplets: nearest region, Ubuntu 24.04 (LTS) x64, Basic 8 GB / 4 vCPUs / 160 GB ($48 a month), a password or SSH key, Additional Options, Startup scripts (user data): paste the script. Cloud firewall: allow TCP 22, 443, 8446.
+Create, Droplets: nearest region, Ubuntu 24.04 (LTS) x64, Basic 8 GB / 4 vCPUs / 160 GB ($48 a month), a password or SSH key, Additional Options, Startup scripts (user data): paste the script. Cloud firewall: allow TCP 22, 443, 8446, 8447.
 
 ## Hostinger (API setup)
 
-Hostinger documents post-install scripts through its API only; no hPanel paste field was found. Buy KVM 4 (4 vCPU, 16 GB, 200 GB; $12.99 a month on the 24-month term). Create an API token at hpanel.hostinger.com/profile/api. With `Authorization: Bearer <token>` on `https://developers.hostinger.com`: `POST /api/vps/v1/post-install-scripts` with `{"name": "aidenhq-setup", "content": "<script>"}` (the reply has the script id); `GET /api/vps/v1/templates` and `GET /api/vps/v1/virtual-machines` for the Ubuntu 24.04 template id and your server's id; `POST /api/vps/v1/virtual-machines/<vm id>/recreate` with `{"template_id": <id>, "post_install_script_id": <id>, "ssh_keys": ["<your public SSH key>"]}` (the key lets you log in later; a VPS awaiting first setup takes `/setup` with the same body plus `data_center_id`). Firewall in hPanel: allow TCP 22, 443, 8446.
+Hostinger documents post-install scripts through its API only; no hPanel paste field was found. Buy KVM 4 (4 vCPU, 16 GB, 200 GB; $12.99 a month on the 24-month term). Create an API token at hpanel.hostinger.com/profile/api. With `Authorization: Bearer <token>` on `https://developers.hostinger.com`: `POST /api/vps/v1/post-install-scripts` with `{"name": "aidenhq-setup", "content": "<script>"}` (the reply has the script id); `GET /api/vps/v1/templates` and `GET /api/vps/v1/virtual-machines` for the Ubuntu 24.04 template id and your server's id; `POST /api/vps/v1/virtual-machines/<vm id>/recreate` with `{"template_id": <id>, "post_install_script_id": <id>, "ssh_keys": ["<your public SSH key>"]}` (the key lets you log in later; a VPS awaiting first setup takes `/setup` with the same body plus `data_center_id`). Firewall in hPanel: allow TCP 22, 443, 8446, 8447.
 
 ## Open your link
 

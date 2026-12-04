@@ -8,18 +8,18 @@ _Animation: the team at work: Aiden hands a task to Rhea (Researcher), Tess (Fol
 
 ## Named teammates, each with clear instructions.
 
-Every capability has one teammate you talk to: a face, a name and a role, a short set of instructions you can read, the tools it is allowed to use and a model picked for the job. Aiden is there from day one; add the rest one at a time.
+Every capability has one teammate you talk to: a face, a name and a role, a short set of instructions you can read, the tools it is allowed to use and a model picked for the job. Aiden and several teammates come installed; add the rest, such as Tess and Mia, when you need them.
 
 - **Aiden · Chief of staff:** Cuts the noise in Slack, email and meetings, keeps track of what needs you, routes any request to the right teammate and follows it to done.
 - **Tess · Follow-up chaser:** Spots what people owe you in Slack and email and drafts the nudges.
 - **Nora · Meeting notes:** Keeps notes, decisions and actions from your meetings.
 - **Rhea · Researcher:** Finds and checks facts across the web and your tools.
-- **Max · PR reviewer:** Reviews every pull request with several AI models.
+- **Max · PR reviewer:** Reviews the pull requests on your repos with several AI models.
 - **Sam · Release manager:** Takes pull requests from opened to merged.
 - **Mia · Repo maintainer:** Turns the issues you label into merged fixes.
 - **Iris · App builder:** Builds the apps you ask for, ships them and keeps them healthy.
 - **Archie · Agent Architect:** Hires for you: finds the right teammate or builds a new one.
-- **Vik · Security:** Hunts vulnerabilities, attacks your own setup and files the fixes.
+- **Vik · Security:** Scans for vulnerabilities, attacks your own setup and files fix tasks.
 - **The staff behind them:** Engineers, UI Designer and Reviewer, Red Teamer, Intake and the Fleet Steward, which fixes stuck work and its cause, work behind your teammates.
 - **Names are yours:** Rename any teammate. Their faces show who is working and who needs you.
 
@@ -29,22 +29,22 @@ Every request becomes coordinated teamwork. Aiden, the chief of staff, routes it
 
 - **Routing:** Aiden reads your messages, forwards and meetings and picks who does what.
 - **Agent-to-agent handoffs** carry the goal, the context and a definition of done.
-- **Peer review:** agents check each other's work before anything ships.
+- **Peer review:** agents check each other's work.
 - **Fan-out:** big jobs split into parallel tasks that come back together.
 
 _Animation: one request moves through a team of agents: Aiden routes it to Rhea (Researcher), Rhea hands findings to an Engineer, the UI Reviewer sends back two fixes, the Engineer resolves them, and Iris (App builder) ships it live_
 
 ## Always on, and wide awake when work arrives.
 
-Agents run in the background on a heartbeat. They wake on a schedule, the moment something happens in your tools, or when another agent hands them a task, and they book their own follow-ups.
+Agents run in the background on a heartbeat. They wake on a schedule, when something happens in your tools, or when another agent hands them a task, and they book their own follow-ups.
 
 ### On a schedule
 
-The morning brief at 08:00, a weekly metrics review on Mondays, a health check every hour.
+The morning brief on weekday mornings, a weekly metrics review on Mondays, a health check every hour.
 
 ### On events
 
-A new email, a failed deploy, a Slack mention or a comment on a doc wakes the right agent instantly.
+A new email, a failed deploy, a Slack mention or a comment on a doc wakes the right agent.
 
 ### Self-scheduled
 
@@ -80,17 +80,17 @@ Reusable how-tos any agent can pick up, from drafting a reply to preparing a mee
 
 ### Your working style
 
-A short profile of how you like to read, decide and be asked, followed by every agent.
+A short profile of how you like to read, decide and be asked, which your agents follow.
 
 ## Agents that remember, and get better every week.
 
-Agents keep long-term memory of people, decisions and your preferences, and carry it into every task. Each correction you make becomes a rule and an eval. Archie, the Agent Architect, studies how the team works, proposes sharper handbooks and skills, and prunes what no longer helps. Evals gate every change, so the team only ever levels up.
+Agents keep long-term memory of people, decisions and your preferences, and carry it into every task. Your corrections are kept and can lead to reviewed changes to an agent's handbook, skills or settings. Archie, the Agent Architect, studies how the team works, proposes sharper handbooks and skills, and prunes what no longer helps.
 
 - **Long-term memory** of people, projects, decisions and preferences.
-- **Learn once:** corrections turn into rules and automatic checks.
+- **Learn once:** corrections are kept and can become reviewed handbook changes.
 - **A coach on the team** that refines and prunes the playbook.
-- **Evals gate every change** to an agent's instructions.
-- **Done means graded** against a clear definition of done.
+- **Reviewed changes.** An AI reviewer checks every change to an agent's instructions.
+- **Graded work.** A grader checks a delegated task's result against its definition of done.
 
 _Animation: you correct an agent once; it saves the preference to long-term memory, Archie (Agent Architect) proposes a handbook change, the evals pass, and every agent follows the new rule_
 

@@ -1,6 +1,6 @@
 # From one line to your AI team.
 
-> Install AidenHQ by asking your AI coding agent or running one command, open the link it gives you, set up your first teammate and land on Home.
+> Install AidenHQ by asking your AI coding agent or running one command, open the link it gives you, land on Home and set up your first teammate.
 
 Your AI coding agent installs AidenHQ for you, or you run one command. Then you open one link, create your account and land on Home, where Get started helps you set up your first teammate.
 
@@ -25,7 +25,7 @@ When the install reaches 100% your assistant gives you one setup link. Open it, 
 
 ### 3. Your first teammate
 
-Home's Get started card has three optional items. Connect a model (OpenRouter is recommended; a ChatGPT plan signs in with a device code, a Claude plan with one pasted code), then set up Tess, the recommended first teammate (who chases what people owe you), with one-click Connect Slack.
+Home's Get started card has three items, and only the model is required. Connect a model (OpenRouter is recommended; a ChatGPT plan signs in with a device code, a Claude plan with one pasted code), then set up Tess, the recommended first teammate (who chases what people owe you); the board walks you through connecting Slack and Google.
 
 ### 4. Home
 

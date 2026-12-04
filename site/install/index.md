@@ -50,7 +50,7 @@ No terminal. Create a server at Hetzner, DigitalOcean or Hostinger with one past
 
 Prefer to see every step? The setup guide walks through each one by hand, with a check after every step.
 
-[Read the setup guide](https://github.com/Aiden-HQ/AidenHQ/blob/main/SETUP.md)
+[Read the step-by-step setup guide](https://github.com/Aiden-HQ/AidenHQ/blob/main/docs/setup.md)
 
 ## What you need.
 
@@ -63,7 +63,7 @@ A modest server runs the whole workspace. Reach it over HTTPS on its own address
 
 ### An AI model key
 
-An OpenRouter key (recommended), or a ChatGPT or Claude plan you sign in with. Home's Get started card connects it in the browser, and you can change the model choices later in Settings › Model provider.
+An OpenRouter key (recommended), or a ChatGPT plan (Plus, Pro or Business) or Claude plan (Pro, Max, or a Team or Enterprise seat with Claude Code) you sign in with. Home's Get started card connects it in the browser, and you can change the model choices later in Settings › Model provider.
 
 ### Your tools, when you want them
 
@@ -71,21 +71,21 @@ Telegram, Slack and Google are optional. Connect each one when a teammate needs 
 
 ### Private access
 
-The board is behind your password and a one-time code, on your server's own HTTPS address by default. Prefer it off the Internet? Choose Tailscale at install and only your devices reach it, or keep it on the server and use an SSH tunnel.
+The board is behind your password and a one-time code, on your server's own HTTPS address. Prefer another way in? Choose Tailscale so only your devices reach it, a Cloudflare tunnel on your own domain, or keep it on the server and use an SSH tunnel.
 
 ## Your workspace opens.
 
-The installer ends with a one-time setup link. Open it in your browser, create your account with a password, then your authenticator, and land on Home. Its Get started card has three optional items: connect a model, set up your first teammate (Tess) on your own data, and choose where your team reaches you.
+The installer ends with a one-time setup link. Open it in your browser, create your account with a password, then your authenticator, and land on Home. Its Get started card has three items, and only the model is required: connect a model, set up your first teammate (Tess) on your own data, and choose where your team reaches you.
 
 - **Day one:** your first teammate shows what it found, and Home shows what needs you. Ask Aiden for anything real: a doc to research, a follow-up, an app.
 - **Week one:** add the next teammate from Team › Hire, or describe the one you need: Archie, the Agent Architect, looks in your team and the marketplaces first and builds only what is missing.
-- **Ongoing:** new releases arrive as tested distros. You choose when to update.
+- **Ongoing:** tested releases install overnight by default. Turn that off in Settings, or choose Update now.
 - **From your Claude:** add the board's `/mcp` address to Claude Code or Codex (Settings shows how) and manage AidenHQ from there.
 **What it costs**
-AidenHQ is free and open source. You bring a server and a model key, set the day, month and per-task spend limits you want, and the Costs page shows exactly where every cent goes. [Spend limits](https://aidenhq.ai/safety/index.md#costs)
+AidenHQ is free and open source. You bring a server and a model key, set the day, month and per-task spend limits you want, and the Costs page shows where the spend goes. [Spend limits](https://aidenhq.ai/safety/index.md#costs)
 
 **Licence**
-The kernel is AGPL-3.0-only. The official modules, the app starter and the design system are MIT, so the apps your agents build are entirely yours. Commercial licences are available on request.
+The kernel is AGPL-3.0-only. The official modules, the app starter and the design system are MIT, so the apps your agents build carry no AGPL obligations. Commercial licences are available on request.
 
 **For AI agents**
 Installing AidenHQ for someone? Follow [prompt.md](https://aidenhq.ai/prompt.md): what to ask, how to handle secrets, the exact commands and how to verify. Every page on this site has a markdown twin (add `index.md` to its path), and [llms.txt](https://aidenhq.ai/llms.txt) lists them all. The full installer options are in the [install reference](https://github.com/Aiden-HQ/aidenhq-distro/blob/main/INSTALL.md).

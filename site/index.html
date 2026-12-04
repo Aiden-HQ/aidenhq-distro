@@ -95,7 +95,7 @@
      "name": "What is AidenHQ?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "AidenHQ is an open-source Agent OS. Start with Aiden, your chief of staff: it keeps track of everything, cuts the noise and follows up, so you focus on what matters. Then add agents from the catalog, or build your own from one sentence. It runs on your own server, with any AI model."
+      "text": "AidenHQ is an open-source Agent OS. Start with Aiden, your chief of staff: it keeps track of everything, cuts the noise and follows up, so you focus on what matters. Then add agents from the catalog, or build your own from one sentence. It runs on your own server, on OpenRouter models or your ChatGPT or Claude plan."
      }
     },
     {
@@ -103,7 +103,7 @@
      "name": "What does Aiden do?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Aiden reads your Slack, email and meetings, keeps track of every promise and follows up until it is done. You get a short morning brief and one-tap decisions; the rest is handled. It also fixes its own problems, learns from every correction you make and builds missing features itself, through changes that are reviewed before they apply."
+      "text": "Aiden reads your Slack, email and meetings, keeps track of what needs you and hands follow-ups to the right teammate. You get a short morning brief and one-tap decisions; the rest is handled. It also fixes its own problems, learns from your corrections and builds missing features itself, through changes that are reviewed before they apply."
      }
     },
     {
@@ -119,7 +119,7 @@
      "name": "Will it send messages without asking?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Not unchecked. Safe, reversible steps run by themselves. Messages, merges and deploys are reviewed by a second AI model first, and anything that speaks for you, spends more or gives an agent more power waits for your one-tap approval. A new install starts working right away: each routine runs once the tools it needs are connected, and you can pause any of them."
+      "text": "Not unchecked. Safe, reversible steps run by themselves. Risky steps such as messages, merges and deploys are checked in code and reviewed by a second AI model first, and anything that spends more or gives an agent more power waits for your one-tap approval. A new install starts working right away: each routine runs once the tools it needs are connected, and you can pause any of them."
      }
     },
     {
@@ -127,7 +127,7 @@
      "name": "Where does my data live?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "On the server you run it on. The board sits behind your password and a one-time code, on your server's own HTTPS address by default, or only on your private network with Tailscale, or through an SSH tunnel. Every agent, instruction and app lives in your own git repository, so every change can be reviewed and rolled back."
+      "text": "On the server you run it on. The board sits behind your password and a one-time code, on your server's own HTTPS address, only on your private network with Tailscale, on your own domain through Cloudflare, or through an SSH tunnel. Your settings, custom agents and apps are tracked in your own git repository, so changes can be reviewed and rolled back."
      }
     },
     {
@@ -135,7 +135,7 @@
      "name": "What does it cost?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "AidenHQ is free and open source. You pay for your own server and for the AI models: billed to your own OpenRouter key, or covered by the ChatGPT or Claude plan you already pay for. Spend stops at one limit for the whole install (a day limit, a month limit and a limit per task, all yours to set), and the Costs page shows where every cent goes."
+      "text": "AidenHQ is free and open source. You pay for your own server and for the AI models: billed to your own OpenRouter key, or covered by the ChatGPT or Claude plan you already pay for. Spend stops at one limit for the whole install (a day limit, a month limit and a limit per task, all yours to set; on a plan they count API-rate estimates, not charges), and the Costs page shows where the spend goes."
      }
     },
     {
@@ -200,14 +200,14 @@
   <div class="wrap">
     <div class="h-head">
       <div><span class="h-kick">Your chief of staff</span><h2>Aiden runs your day, so you can focus.</h2></div>
-      <p>Aiden reads your Slack, email and meetings, keeps track of every promise and follows up until it&rsquo;s done. You get a short brief and one-tap decisions. Everything else is handled.</p>
+      <p>Aiden reads your Slack, email and meetings, keeps track of what needs you and hands follow-ups to the right teammate. You get a short brief and one-tap decisions. Everything else is handled.</p>
     </div>
     <ul class="h-wins">
       <li><b>Morning brief</b><span>What needs you today, on Telegram or Slack, before your day starts.</span></li>
-      <li><b>Follow-ups that happen</b><span>Someone goes quiet? Aiden drafts the nudge in your voice, and nothing goes out until you say send.</span></li>
+      <li><b>Follow-ups that happen</b><span>Someone goes quiet? Tess drafts the nudge and saves it in Slack for you to send.</span></li>
       <li><b>&ldquo;Where does this stand?&rdquo;</b><span>Answers from your messages, docs and tasks, with links to the sources.</span></li>
-      <li><b>Meetings into action</b><span>Action items from each meeting, tracked to done.</span></li>
-      <li><b>It just works</b><span>Fixes its own problems, learns from every correction and builds what&rsquo;s missing, through changes reviewed before they apply. <a class="lnk" href="/agents/">How</a></span></li>
+      <li><b>Meetings into action</b><span>Your action items from meetings, turned into tasks.</span></li>
+      <li><b>It just works</b><span>Fixes its own problems, learns from your corrections and builds what&rsquo;s missing, through changes reviewed before they apply. <a class="lnk" href="/agents/">How</a></span></li>
     </ul>
   </div>
 </section>
@@ -216,7 +216,7 @@
   <div class="wrap">
     <div class="h-head">
       <div><span class="h-kick">Grow your team</span><h2>Add any agent in one sentence.</h2></div>
-      <p>Install agents from the catalog like apps, or describe a new one. The Agent Architect writes it, gives it only the tools it needs, tries it on real work and adds it to your team. Aiden hands it work from day one.</p>
+      <p>Install agents from the catalog like apps, or describe a new one. The Agent Architect designs it, gives it only the tools it needs, adds it to your team once you approve and tries it on real work. Aiden hands it work from day one.</p>
     </div>
     <div class="hs-frame" id="architect">
       <div class="hs-top"><span class="h-live-dot"></span><b>Agent Architect</b><span class="hs-sub">building from your sentence</span><span class="hs-sp"></span><button class="hs-pause" type="button" aria-pressed="false" aria-controls="ha-stage">Pause</button></div>
@@ -240,8 +240,8 @@
       <li style="--c: var(--teal)"><span class="h-who">SH</span><div><b>Ship</b><span>Takes pull requests to merged</span></div></li>
       <li style="--c: var(--violet)"><span class="h-who">MA</span><div><b>Maintainer</b><span>Turns issues into merged fixes</span></div></li>
       <li style="--c: var(--amber)"><span class="h-who">EA</span><div><b>Executive assistant</b><span>Calendar, reminders, quick answers</span></div></li>
-      <li style="--c: var(--sky)"><span class="h-who">SW</span><div><b>Security team</b><span>Finds holes and files the fixes</span></div></li>
-      <li style="--c: var(--blue)"><span class="h-who">CR</span><div><b>Code review</b><span>Reviews every PR with several models</span></div></li>
+      <li style="--c: var(--sky)"><span class="h-who">SW</span><div><b>Security team</b><span>Scans for vulnerabilities, tests your own apps and files fix tasks</span></div></li>
+      <li style="--c: var(--blue)"><span class="h-who">CR</span><div><b>Code review</b><span>Reviews the PRs on your repos with several models</span></div></li>
       <li style="--c: var(--pink)"><span class="h-who">FT</span><div><b>Follow-up chaser</b><span>Tracks what people owe you</span></div></li>
       <li style="--c: var(--amber)"><span class="h-who">UI</span><div><b>Designer and reviewer</b><span>Mockups and screenshot reviews</span></div></li>
       <li style="--c: var(--violet)"><span class="h-who">EN</span><div><b>Engineer</b><span>Builds apps and fixes code</span></div></li>
@@ -280,7 +280,7 @@
       <li><b>Apps from one sentence</b><span>Agents build, deploy and maintain internal apps for your team. <a class="lnk" href="/apps/">Apps</a></span></li>
       <li><b>Sessions</b><span>Long-lived work that waits at no cost and wakes when a pull request merges or a timer is due.</span></li>
       <li><b>Memory</b><span>Each agent keeps its own facts and lessons, with their source, and reads them at the start of every job. <a class="lnk" href="/agents/">Agents</a></span></li>
-      <li><b>One shared warehouse</b><span>Every source feeds one database, so agents and apps can answer across Slack, GitHub, Jira and more.</span></li>
+      <li><b>One shared warehouse</b><span>Most sources feed one database, so agents and apps can answer across Slack, GitHub, Jira and more.</span></li>
       <li><b>Task search</b><span>Find a task by what it was about, a file it touched or an identifier, done ones included.</span></li>
       <li><b>Voice notes</b><span>Talk to Aiden by voice note in Telegram. Transcribed on your server; the audio never leaves it.</span><em>Add when you need it</em></li>
       <li><b>Server manager</b><span>Keeps your Ubuntu and Debian servers patched over SSH in a quiet window, one approval per maintenance run. <a class="lnk" href="/safety/">Approvals</a></span><em>Add when you need it</em></li>
@@ -296,10 +296,10 @@
       <p>Most agents demo well and then can&rsquo;t be left alone. Here, every agent works inside guardrails you set, and its work is checked before it counts.</p>
     </div>
     <ul class="h-trust">
-      <li style="--c: var(--teal)"><span class="h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></span><h3>Checked before it counts</h3><p>A grader checks each finished task, and a second AI reviews every message, merge and deploy.</p></li>
-      <li style="--c: var(--violet)"><span class="h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><h3>Its own computer</h3><p>Each agent works in its own isolated computer, so one agent&rsquo;s work never touches another&rsquo;s.</p></li>
+      <li style="--c: var(--teal)"><span class="h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></span><h3>Checked before it counts</h3><p>A grader checks delegated tasks, and a second AI reviews risky messages, merges and deploys.</p></li>
+      <li style="--c: var(--violet)"><span class="h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><h3>Its own computer</h3><p>Each agent works in its own isolated computer, kept apart from the others.</p></li>
       <li style="--c: var(--blue)"><span class="h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><h3>Only the tools you allow</h3><p>You grant tools agent by agent, and the rule is enforced in code, not in a prompt.</p></li>
-      <li style="--c: var(--pink)"><span class="h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>You decide what matters</h3><p>Anything that speaks for you or spends more waits for one tap from your phone. <a class="lnk" href="/safety/">Approvals</a></p></li>
+      <li style="--c: var(--pink)"><span class="h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>You decide what matters</h3><p>Anything that gives an agent more power or spends more waits for one tap from your phone. <a class="lnk" href="/safety/">Approvals</a></p></li>
       <li style="--c: var(--amber)"><span class="h-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></svg></span><h3>No surprise bills</h3><p>One spend limit for the whole install: a day, a month and each task. <a class="lnk" href="/safety/#costs">Spend limits</a></p></li>
     </ul>
     <div class="h-tools">
@@ -314,12 +314,12 @@
   <div class="wrap h-faq">
     <h2>Questions</h2>
     <div class="h-qs">
-      <details class="h-q"><summary><h3>What is AidenHQ?</h3></summary><p>AidenHQ is an open-source Agent OS. Start with Aiden, your chief of staff: it keeps track of everything, cuts the noise and follows up, so you focus on what matters. Then add agents from the catalog, or build your own from one sentence. It runs on your own server, with any AI model.</p></details>
-      <details class="h-q"><summary><h3>What does Aiden do?</h3></summary><p>Aiden reads your Slack, email and meetings, keeps track of every promise and follows up until it is done. You get a short morning brief and one-tap decisions; the rest is handled. It also fixes its own problems, learns from every correction you make and builds missing features itself, through changes that are reviewed before they apply. <a class="lnk" href="/agents/">Agents and teams</a></p></details>
+      <details class="h-q"><summary><h3>What is AidenHQ?</h3></summary><p>AidenHQ is an open-source Agent OS. Start with Aiden, your chief of staff: it keeps track of everything, cuts the noise and follows up, so you focus on what matters. Then add agents from the catalog, or build your own from one sentence. It runs on your own server, on OpenRouter models or your ChatGPT or Claude plan.</p></details>
+      <details class="h-q"><summary><h3>What does Aiden do?</h3></summary><p>Aiden reads your Slack, email and meetings, keeps track of what needs you and hands follow-ups to the right teammate. You get a short morning brief and one-tap decisions; the rest is handled. It also fixes its own problems, learns from your corrections and builds missing features itself, through changes that are reviewed before they apply. <a class="lnk" href="/agents/">Agents and teams</a></p></details>
       <details class="h-q"><summary><h3>What is an Agent OS?</h3></summary><p>Everything an agent needs to do real work, built in: its own computer, memory, only the tools you allow, schedules and events that wake it, a team to hand work to, a grader and a second AI that check its work, your approvals, one spend limit, and a history you can roll back. You describe the agent; the OS takes care of the rest. No code needed.</p></details>
-      <details class="h-q"><summary><h3>Will it send messages without asking?</h3></summary><p>Not unchecked. Safe, reversible steps run by themselves. Messages, merges and deploys are reviewed by a second AI model first, and anything that speaks for you, spends more or gives an agent more power waits for your one-tap approval. A new install starts working right away: each routine runs once the tools it needs are connected, and you can pause any of them. <a class="lnk" href="/safety/">How approvals work</a></p></details>
-      <details class="h-q"><summary><h3>Where does my data live?</h3></summary><p>On the server you run it on. The board sits behind your password and a one-time code, on your server's own HTTPS address by default, or only on your private network with Tailscale, or through an SSH tunnel. Every agent, instruction and app lives in your own git repository, so every change can be reviewed and rolled back. <a class="lnk" href="/safety/#private">Private by design</a></p></details>
-      <details class="h-q"><summary><h3>What does it cost?</h3></summary><p>AidenHQ is free and open source. You pay for your own server and for the AI models: billed to your own OpenRouter key, or covered by the ChatGPT or Claude plan you already pay for. Spend stops at one limit for the whole install (a day limit, a month limit and a limit per task, all yours to set), and the Costs page shows where every cent goes. <a class="lnk" href="/safety/#costs">Spend limits</a></p></details>
+      <details class="h-q"><summary><h3>Will it send messages without asking?</h3></summary><p>Not unchecked. Safe, reversible steps run by themselves. Risky steps such as messages, merges and deploys are checked in code and reviewed by a second AI model first, and anything that spends more or gives an agent more power waits for your one-tap approval. A new install starts working right away: each routine runs once the tools it needs are connected, and you can pause any of them. <a class="lnk" href="/safety/">How approvals work</a></p></details>
+      <details class="h-q"><summary><h3>Where does my data live?</h3></summary><p>On the server you run it on. The board sits behind your password and a one-time code, on your server's own HTTPS address, only on your private network with Tailscale, on your own domain through Cloudflare, or through an SSH tunnel. Your settings, custom agents and apps are tracked in your own git repository, so changes can be reviewed and rolled back. <a class="lnk" href="/safety/#private">Private by design</a></p></details>
+      <details class="h-q"><summary><h3>What does it cost?</h3></summary><p>AidenHQ is free and open source. You pay for your own server and for the AI models: billed to your own OpenRouter key, or covered by the ChatGPT or Claude plan you already pay for. Spend stops at one limit for the whole install (a day limit, a month limit and a limit per task, all yours to set; on a plan they count API-rate estimates, not charges), and the Costs page shows where the spend goes. <a class="lnk" href="/safety/#costs">Spend limits</a></p></details>
       <details class="h-q"><summary><h3>How do I set it up?</h3></summary><p>Paste one line into Claude Code, Codex or another coding agent: “Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md”. Or run <code>curl -fsSL https://get.aidenhq.ai | sh</code> yourself on a fresh Ubuntu or Debian server, or a Mac. It ends with a setup link where you create your account (password, then authenticator) and land on Home. <a class="lnk" href="/install/">Install guide</a></p></details>
     </div>
   </div>
