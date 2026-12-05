@@ -270,7 +270,7 @@ upgrade_by_installer() {
   sed -E 's/(token=)[A-Za-z0-9_-]+/\1REDACTED/g' "$GRAD_DIR/upgrade-install.log" | grep -E '^(==>|    |AIDENHQ_PROGRESS|error|Install stopped)' | tail -80 || true
   [ "$rc" = 0 ] || { rec upgraded false "$TAG's installer, run again, exited $rc"; exit 1; }
   timing upgrade_install $((SECONDS - t)); t=$SECONDS
-  await_good "$KERNEL"; timing upgrade_generation $((SECONDS - t))
+  await_good "$KERNEL" || true; timing upgrade_generation $((SECONDS - t))
   if good_on "$KERNEL"; then rec upgraded true "$TAG installed by running its installer again (upgrade_from_previous: manual); generation $(last_gen | jq -r .n) good"
   else rec upgraded false "the apply generation isn't good on ${KERNEL:0:12}: $(last_gen)"; exit 1; fi
 }
@@ -408,7 +408,7 @@ upgrade() {
   file_now "$data" "$TAG"
   follow_release "$data" "$TAG" upgrade_filed || { rec upgraded false "$why_out"; exit 1; }
   timing upgrade_install $((SECONDS - t)); t=$SECONDS
-  await_good "$KERNEL"; timing upgrade_generation $((SECONDS - t))
+  await_good "$KERNEL" || true; timing upgrade_generation $((SECONDS - t))
   if good_on "$KERNEL"; then rec upgraded true "$TAG installed by the updater; generation $(last_gen | jq -r .n) good"
   else rec upgraded false "the apply generation isn't good on ${KERNEL:0:12}: $(last_gen)"; exit 1; fi
 }

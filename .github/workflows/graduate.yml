@@ -118,10 +118,14 @@ jobs:
       - name: d. Upgrade to the candidate and smoke checks
         timeout-minutes: 30
         run: bash .github/release/graduate-remote.sh run
+      # Always, so a step cut short by its timeout still hands back what the VM decided (reached-candidate among it).
       - name: Result
         id: result
         if: ${{ !cancelled() }}
-        run: node .github/release/graduate-checks.mjs result
+        timeout-minutes: 3
+        run: |
+          bash .github/release/graduate-remote.sh collect
+          node .github/release/graduate-checks.mjs result
       - name: Passed
         if: ${{ !cancelled() }}
         env:
@@ -194,6 +198,7 @@ jobs:
           SSH_KEY: ${{ secrets.GRADUATE_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.GRADUATE_KNOWN_HOSTS }}
           GH_TOKEN: ${{ github.token }}
+          TEST_RESULT: ${{ needs.test.result }}
         run: |
           mkdir -m 0700 "$RUNNER_TEMP/grad" "$RUNNER_TEMP/ssh"
           printf '%s\n' "$SSH_KEY" >"$RUNNER_TEMP/ssh/key" && chmod 0600 "$RUNNER_TEMP/ssh/key"

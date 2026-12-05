@@ -347,9 +347,10 @@ async function select() {
 async function fresh() {
   let s = await selection();
   if (!s) {
-    const graduated = (await allReleases()).filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name)).sort((a, b) => compare(b.tag_name, a.tag_name));
-    if (graduated.length < 2) throw new Error("fewer than two graduated releases: nothing to test a fresh install from");
-    s = await selection({ candidate: graduated[0].tag_name, baseline: graduated[1].tag_name });
+    const latest = (await api(`repos/${DISTRO}/releases/latest`)).tag_name;
+    const before = (await allReleases()).filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name) && compare(r.tag_name, latest) < 0).sort((a, b) => compare(b.tag_name, a.tag_name))[0];
+    if (!before) throw new Error(`no graduated release before latest ${latest}: nothing to test a fresh install from`);
+    s = await selection({ candidate: latest, baseline: before.tag_name });
   }
   summary(`**Fresh install test**: ${s.baseline} installed from scratch, then upgraded to ${s.tag}${s.bridge ? ` through ${s.bridge}` : ""}.`);
   output({ found: "true", ...s });

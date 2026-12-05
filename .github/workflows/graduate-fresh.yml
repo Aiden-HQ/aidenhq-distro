@@ -131,7 +131,8 @@ jobs:
 
   report:
     needs: [pick, test]
-    if: ${{ always() && needs.pick.outputs.found == 'true' && needs.test.result != 'cancelled' }}
+    # Also when picking the pair failed (a missing asset, an unsupported baseline): that is a failure of the test too.
+    if: ${{ always() && (needs.pick.result == 'failure' || (needs.pick.outputs.found == 'true' && needs.test.result != 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -145,7 +146,7 @@ jobs:
           node-version: 24.x
       - env:
           GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ needs.test.result }}
+          RESULT: ${{ needs.pick.result == 'failure' && 'failure' || needs.test.result }}
           FAILURES: ${{ needs.test.outputs.failures }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/release/graduate.mjs fresh-report
