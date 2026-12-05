@@ -330,9 +330,9 @@ follow_release() { # data release [timing-phase-for-filing]
   while [ "$SECONDS" -lt "$end" ]; do
     st=$(sudo cat "$1/updates/state.json" 2>/dev/null || echo '{}')
     [ "$(jq -r '.last.release // ""' <<<"$st")" = "$2" ] && break
-    # Neither prepared nor filed any more, and not ended: the kernel dropped it (e.g. re-prepared on a moved main without the
+    # Neither prepared, filed nor asked for again (a moved main is re-asked), and not ended: the kernel dropped it (e.g. re-prepared on a moved main without the
     # candidate's name). Said within seconds, as the harness's limit (the baseline's kernel, never the candidate's failure).
-    if [ "$(jq -r --arg r "$2" '[.ready.release, .flight.release] | index($r) != null' <<<"$st")" = true ]; then gone=0
+    if [ "$(jq -r --arg r "$2" '[.ready.release, .flight.release, .asking.release] | index($r) != null' <<<"$st")" = true ]; then gone=0
     elif [ $((gone += 1)) -ge 15 ]; then harness upgraded "the instance's kernel dropped $2 before it ended (not prepared, not filed): $(jq -c '{ready: (.ready.release // null), flight, last, error}' <<<"$st")"; fi
     rec_id=$(jq -r '.flight.record // ""' <<<"$st")
     if [ -z "$filed" ] && [ -n "$rec_id" ] && [ -n "${3:-}" ]; then filed=1; timing "$3" $((SECONDS - t)); fi

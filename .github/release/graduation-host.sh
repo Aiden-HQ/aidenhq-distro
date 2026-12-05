@@ -32,7 +32,8 @@ setup() {
   [ "$(id -u)" = 0 ] || { echo "setup runs as root" >&2; exit 1; }
   apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils socat >/dev/null
   # The VM's SSH is a Unix socket: QEMU's user network forwards to one only in newer releases (Ubuntu 26.04's 10.2 does).
-  if timeout 3 qemu-system-x86_64 -machine none -display none -netdev user,id=p,hostfwd=unix:/tmp/aidenhqgradprobe.sock-:22 2>&1 | grep -q "Invalid host forwarding"; then
+  local probe; probe=$(timeout 3 qemu-system-x86_64 -machine none -display none -netdev user,id=p,hostfwd=unix:/tmp/aidenhqgradprobe.sock-:22 2>&1 || true)
+  if grep -q "Invalid host forwarding" <<<"$probe"; then
     rm -f /tmp/aidenhqgradprobe.sock; echo "this QEMU can't forward to a Unix socket (hostfwd=unix:): use a newer one" >&2; exit 1
   fi
   rm -f /tmp/aidenhqgradprobe.sock
