@@ -102,7 +102,7 @@ Every day at 18:00 UTC, [`nightly.yml`](.github/workflows/nightly.yml) does the 
    multi-arch index into `ghcr.io/aiden-hq/paperclip` under the same digest (the release file's `images.paperclip`). A chain flagged `shared` in the lister's output (the node services' `service-base`) is built first, in the bases job, and the chains that name it as their `base` build on its registry digest for the platform; their keys include its key. A changed image builds each platform on its own native runner (`ubuntu-latest` for amd64,
    `ubuntu-24.04-arm` for arm64, no emulation) and collect merges the two. A new week rebuilds everything once, so
    unpinned base images and apt packages pick up security updates; bump `KEY_VERSION` to force a full rebuild. A build reuses
-   the week's registry layer cache (`cache-<epoch>-<week>-<arch>` per image; bump `CACHE_EPOCH` in release.yml with `KEY_VERSION`), so a changed image keeps the digests of its unchanged
+   the week's registry layer cache (`cache-<KEY_VERSION>-<week>-<arch>` per image), so a changed image keeps the digests of its unchanged
    layers and an upgrading install pulls only what moved.
    A published release is also mirrored, by digest and for both platforms, to Polygon's Artifact Registry for hosted AidenHQ
    ([`mirror-ar.yml`](.github/workflows/mirror-ar.yml), dispatched after publish, or by hand) through Workload Identity Federation, with no secret. It needs the repo variables

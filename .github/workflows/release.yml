@@ -440,6 +440,13 @@ jobs:
           tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/paperclip:pull" | jq -er .token)
           curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/paperclip/manifests/$digest" \
             || { echo "::error::ghcr.io/$owner/paperclip isn't publicly readable: make the package public (Package settings > Change visibility), then re-run"; exit 1; }
+          # The same for a shared base (a package the first release that carries it creates private).
+          for name in $(jq -r '.[][] | select(.shared == true) | .name' <<<"$CHAINS"); do
+            sdigest=$(digest_of "ghcr.io/$owner/$name:$REL")
+            tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$name:pull" | jq -er .token)
+            curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/$name/manifests/$sdigest" \
+              || { echo "::error::ghcr.io/$owner/$name isn't publicly readable: make the package public (Package settings > Change visibility), then re-run"; exit 1; }
+          done
           out=$(jq -sc 'add' parts.jsonl)
           jq -S -n --argjson i "$out" '{ images: $i }' > images.json
           jq -r '.images | keys[]' images.json | cmp - names/names-out.txt || { echo "::error::the built images aren't the planned ones"; exit 1; }
@@ -460,7 +467,7 @@ jobs:
             gh api --paginate "/orgs/$owner/packages/container/$name/versions?per_page=100" \
               --jq '.[] | select((.metadata.container.tags | length) > 0 and all(.metadata.container.tags[]; startswith("cache-"))) | "\(.id) \(.metadata.container.tags | join(","))"' 2>/dev/null \
               | while read -r id tags; do
-                  if grep -Eq "^cache-[0-9]+-($keep)-(amd64|arm64)(,|$)" <<<"$tags"; then continue; fi
+                  if grep -Eq "(^|,)cache-[0-9]+-($keep)-(amd64|arm64)(,|$)" <<<"$tags"; then continue; fi
                   gh api -X DELETE "/orgs/$owner/packages/container/$name/versions/$id" >/dev/null 2>&1 && echo "deleted $name cache $tags" || echo "::warning::could not delete $name cache $tags"
                 done || true
           done < names/names-out.txt

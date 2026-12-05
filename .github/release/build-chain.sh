@@ -10,9 +10,8 @@ out='{}'
 # install pulls only the layers that moved. The cache never decides whether an image is built (the key does); a cache that is
 # missing or fails to push only costs time.
 week=$(date -u +%G-W%V)
-# CACHE_EPOCH: bump it with KEY_VERSION (image-key.mjs) so a forced rebuild starts from no cache. mode=min exports only the
+# The plan's KEY_VERSION (`epoch`, per image) is in the tag, so a forced rebuild starts from no cache. mode=min exports only the
 # layers of the final image (already public in the release image), never a builder stage's source.
-CACHE_EPOCH=1
 # Again, on the unpacked copy, before anything is built.
 jq -e 'all(.[]; (.name | test("^[a-z0-9][a-z0-9._-]*$")) and (.key | test("^[0-9a-f]{32}$")) and (.context | test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not)) and ((.base // "x") | test("^[a-z0-9][a-z0-9._-]*$")))' <<<"$CHAIN" >/dev/null \
   || { echo "::error::unsafe image name, key or context"; exit 1; }
@@ -31,6 +30,7 @@ done
 for i in $(seq 0 $(( $(jq length <<<"$CHAIN") - 1 ))); do
   name=$(jq -r ".[$i].name" <<<"$CHAIN"); ctx=$(jq -r ".[$i].context" <<<"$CHAIN"); key=$(jq -r ".[$i].key" <<<"$CHAIN")
   parent=$(jq -r ".[$i].base // empty" <<<"$CHAIN")
+  epoch=$(jq -er ".[$i].epoch" <<<"$CHAIN")
   base=()
   # A Dockerfile outside the context's root (docker's -f is relative to the working directory, not the context).
   df=$(jq -r ".[$i].dockerfile // empty" <<<"$CHAIN")
@@ -56,7 +56,7 @@ for i in $(seq 0 $(( $(jq length <<<"$CHAIN") - 1 ))); do
     echo "reused $name ($ARCH): $ref"
   else
     docker buildx build --platform "linux/$ARCH" --provenance=false --push -t "$ref" \
-      --cache-from "type=registry,ref=$img:cache-$CACHE_EPOCH-$week-$ARCH" --cache-to "type=registry,ref=$img:cache-$CACHE_EPOCH-$week-$ARCH,mode=min,ignore-error=true" \
+      --cache-from "type=registry,ref=$img:cache-$epoch-$week-$ARCH" --cache-to "type=registry,ref=$img:cache-$epoch-$week-$ARCH,mode=min,ignore-error=true" \
       --metadata-file "$RUNNER_TEMP/meta.json" "${base[@]}" "$ctx"
     digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/meta.json")
     echo "built $name ($ARCH): $ref"
