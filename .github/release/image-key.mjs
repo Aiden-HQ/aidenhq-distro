@@ -13,7 +13,8 @@
 //   dockerfile    the Dockerfile's path in the context, when it isn't the root's (a whole-checkout context)
 //   contexts      an image's extra named build contexts (`contexts`: name -> path), hashed the same way, by name
 //   product sha   for an image whose Dockerfile declares ARG AIDENHQ_PRODUCT_SHA (the hosted kernel), when one is given
-//   parent key    the key of the image it builds FROM (the only build arg is BASE, the parent's digest)
+//   parent key    the key of the image it builds FROM (the only build arg is BASE, the parent's digest). The parent is earlier in the chain, or
+//                 the last chain a `shared` base (built first, on its own: release.yml's bases job); the entry carries it as `base_key`
 // The key is computed once, in plan, so every build leg and the manifest job use the same one.
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
@@ -57,18 +58,18 @@ const wantsSha = (kernelDir, img) => /^[ \t]*[Aa][Rr][Gg][ \t]+AIDENHQ_PRODUCT_S
 
 export function withKeys(chains, kernelDir, now = new Date(), productSha = "") {
   const week = isoWeek(now);
+  const keys = {}; // by image name, across chains: a shared base's chain comes first and the chains that name it as `base` read its key
   return chains.map((chain) => {
-    const keys = {};
     return chain.map((img) => {
       const parent = img.base ? keys[img.base] : null;
-      if (img.base && !parent) throw new Error(`${img.name} builds FROM ${img.base}, which isn't earlier in its chain`);
+      if (img.base && !parent) throw new Error(`${img.name} builds FROM ${img.base}, which isn't earlier in its chain or an earlier chain`);
       const args = productSha && wantsSha(kernelDir, img) ? { AIDENHQ_PRODUCT_SHA: productSha } : null;
       const key = createHash("sha256")
         .update(JSON.stringify([KEY_VERSION, week, contextHash(join(kernelDir, img.context)), parent, ...(img.dockerfile ? [{ dockerfile: img.dockerfile }] : []), ...(args ? [args] : []), ...(img.contexts ? [Object.entries(img.contexts).sort(([x], [y]) => (x < y ? -1 : 1)).map(([n, d]) => [n, contextHash(join(kernelDir, d))])] : [])]))
         .digest("hex")
         .slice(0, 32);
       keys[img.name] = key;
-      return { ...img, ...(args ? { args } : {}), key };
+      return { ...img, ...(args ? { args } : {}), ...(parent ? { base_key: parent } : {}), key };
     });
   });
 }
