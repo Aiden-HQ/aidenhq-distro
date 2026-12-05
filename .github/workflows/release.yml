@@ -340,6 +340,11 @@ jobs:
           cd "$RUNNER_TEMP/kernel"
           owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           out='{}'
+          # This week's layer cache, one tag per image and platform (the key's ISO week: a new week starts cold, so base images and apt
+          # packages are refreshed). A change to one image reuses its unchanged layers, so their digests stay the same and an upgrading
+          # install pulls only the layers that moved. The cache never decides whether an image is built (the key does); a cache that is
+          # missing or fails to push only costs time.
+          week=$(date -u +%G-W%V)
           # Again, on the unpacked copy, before anything is built.
           jq -e 'all(.[]; (.name | test("^[a-z0-9][a-z0-9._-]*$")) and (.key | test("^[0-9a-f]{32}$")) and (.context | test("^[A-Za-z0-9._/-]+$") and (startswith("/") | not) and (split("/") | index("..") | not)) and ((.base // "x") | test("^[a-z0-9][a-z0-9._-]*$")))' <<<"$CHAIN" >/dev/null \
             || { echo "::error::unsafe image name, key or context"; exit 1; }
@@ -372,6 +377,7 @@ jobs:
               echo "reused $name ($ARCH): $ref"
             else
               docker buildx build --platform "linux/$ARCH" --provenance=false --push -t "$ref" \
+                --cache-from "type=registry,ref=$img:cache-$week-$ARCH" --cache-to "type=registry,ref=$img:cache-$week-$ARCH,mode=max,ignore-error=true" \
                 --metadata-file "$RUNNER_TEMP/meta.json" "${base[@]}" "$ctx"
               digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/meta.json")
               echo "built $name ($ARCH): $ref"
