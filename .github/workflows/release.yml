@@ -460,7 +460,7 @@ jobs:
         run: |
           owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           keep="$(date -u +%G-W%V)|$(date -u -d '7 days ago' +%G-W%V)"
-          for name in $(cat names/names-out.txt); do
+          while read -r name; do
             [ "$name" != paperclip ] || continue
             gh api --paginate "/orgs/$owner/packages/container/$name/versions?per_page=100" \
               --jq '.[] | select((.metadata.container.tags | length) > 0 and all(.metadata.container.tags[]; startswith("cache-"))) | "\(.id) \(.metadata.container.tags | join(","))"' 2>/dev/null \
@@ -468,7 +468,7 @@ jobs:
                   if grep -Eq "^cache-[0-9]+-($keep)-(amd64|arm64)(,|$)" <<<"$tags"; then continue; fi
                   gh api -X DELETE "/orgs/$owner/packages/container/$name/versions/$id" >/dev/null 2>&1 && echo "deleted $name cache $tags" || echo "::warning::could not delete $name cache $tags"
                 done || true
-          done
+          done < names/names-out.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: images.json
