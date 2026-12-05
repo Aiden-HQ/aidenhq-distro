@@ -19,7 +19,6 @@ import { createWrites } from "./writes.ts";
 import { createReviewLoop } from "./review-loop.ts";
 import { hostPlanner } from "./apply-tier.ts";
 import { KERNEL_KINDS } from "./kinds.ts";
-import { inventoryOf } from "./paths.ts";
 import { checksFile } from "./checks.ts";
 import { KERNEL } from "./updates.ts";
 import { LOCAL_KINDS } from "../../modules/codehost-local/src/host.ts";
@@ -58,7 +57,6 @@ const writes = createWrites({
   records, log, secret: () => "", resolver: {} as never, connections: watched(join(configDir, "kernel", "connections.json"), (j) => j as never, {}),
   registry: () => ({ ...moduleKinds(), ...LOCAL_KINDS, ...KERNEL_KINDS }),
   repos: () => ({ product: process.env.AIDENHQ_PRODUCT_REPO, instance: instanceRepo, agentsOrgs: [instanceRepo.split("/")[0]!] }) as never,
-  paths: watched(join(configDir, "kernel", "paths.json"), inventoryOf, undefined),
   checks: checksFile(join(configDir, "kernel", "checks.json")),
   autonomy: () => (["off", "tier0", "full"].includes(autonomy) ? autonomy : "off") as never,
   onTask: { open: async () => true, notify: async () => {} },
