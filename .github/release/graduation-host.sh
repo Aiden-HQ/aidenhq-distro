@@ -19,10 +19,12 @@
 set -euo pipefail
 HOME_DIR=/var/lib/aidenhq-graduation
 D=$HOME_DIR/vm UNIT=aidenhq-graduation-vm.service SELF=/usr/local/bin/aidenhq-graduation
+R=/run/aidenhqgraduation   # the VM's sockets: QEMU's forwarding rule takes an absolute path with no '-'
+
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 awake() { systemctl is-active --quiet "$UNIT"; }
-hmp() { printf '%s\n' "$1" | socat -t 900 - "UNIX-CONNECT:$D/mon.sock" | tr -d '\r'; }
-to_vm() { ssh -i "$D/vm_key" -o ProxyCommand="socat - UNIX-CONNECT:$D/ssh.sock" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$D/known_hosts" -o LogLevel=ERROR root@graduation "$@"; }
+hmp() { printf '%s\n' "$1" | socat -t 900 - "UNIX-CONNECT:$R/mon.sock" | tr -d '\r'; }
+to_vm() { ssh -i "$D/vm_key" -o ProxyCommand="socat - UNIX-CONNECT:$R/ssh.sock" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$D/known_hosts" -o LogLevel=ERROR root@graduation "$@"; }
 snap() { cat "$D/current" 2>/dev/null || true; }
 
 setup() {
@@ -42,12 +44,14 @@ User=graduate
 Group=graduate
 SupplementaryGroups=kvm
 ExecStart=$SELF qemu
+RuntimeDirectory=aidenhqgraduation
+RuntimeDirectoryMode=0700
 Nice=10
 CPUWeight=20
 IOWeight=20
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
-MemoryMax=12G
+MemoryMax=10G
 RuntimeMaxSec=45min
 IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7 $own
 BindReadOnlyPaths=/run/systemd/resolve/resolv.conf:/etc/resolv.conf
@@ -62,7 +66,7 @@ EOF
     set -euo pipefail; cd "$1"; B=https://cloud-images.ubuntu.com/releases/noble/release I=ubuntu-24.04-server-cloudimg-amd64.img
     curl -fsSL -o SHA256SUMS "$B/SHA256SUMS"; curl -fsSL -o "$I" "$B/$I"
     [ "$(awk -v i="$I" "\$2 == \"*\" i || \$2 == i { print \$1 }" SHA256SUMS)" = "$(sha256sum "$I" | cut -d" " -f1)" ] || { echo "$I: bad checksum" >&2; exit 1; }
-    qemu-img convert -O qcow2 "$I" disk.qcow2 && rm -f "$I" && qemu-img resize -q disk.qcow2 140G
+    qemu-img convert -O qcow2 "$I" disk.qcow2 && rm -f "$I" && qemu-img resize -q disk.qcow2 66G
     [ -f vm_key ] || ssh-keygen -q -t ed25519 -N "" -f vm_key -C graduation-vm
     printf "#cloud-config\nhostname: graduation\ndisable_root: false\nusers:\n  - name: root\n    ssh_authorized_keys: [\"%s\"]\nssh_pwauth: false\n" "$(cat vm_key.pub)" >user-data
     printf "instance-id: graduation-1\nlocal-hostname: graduation\n" >meta-data
@@ -72,13 +76,12 @@ EOF
 
 # The unit's process: the same machine every time (a snapshot only loads into the machine it was taken on).
 qemu() {
-  rm -f "$D/mon.sock" "$D/ssh.sock"
   local s; s=$(snap)
-  exec qemu-system-x86_64 -name graduation -machine q35,accel=kvm -cpu host -smp 6 -m 10G \
+  exec qemu-system-x86_64 -name graduation -machine q35,accel=kvm -cpu host -smp 6 -m 8G \
     -drive file="$D/disk.qcow2",if=virtio,cache=none,discard=unmap \
     -drive file="$D/seed.iso",media=cdrom,readonly=on \
-    -netdev "user,id=n0,hostfwd=unix:$D/ssh.sock-:22" -device virtio-net-pci,netdev=n0 -device virtio-rng-pci \
-    -monitor "unix:$D/mon.sock,server=on,wait=off" -display none ${s:+-loadvm "$s"}
+    -netdev "user,id=n0,hostfwd=unix:$R/ssh.sock-:22" -device virtio-net-pci,netdev=n0 -device virtio-rng-pci \
+    -monitor "unix:$R/mon.sock,server=on,wait=off" -display none ${s:+-loadvm "$s"}
 }
 
 verb=${1:-}
@@ -103,7 +106,8 @@ case "$verb" in
     sudo -n systemctl start "$UNIT"
     end=$((SECONDS + 180))
     until to_vm true 2>/dev/null; do
-      awake && [ "$SECONDS" -lt "$end" ] || { log "the VM didn't answer in 3 minutes"; journalctl -u "$UNIT" -n 20 --no-pager >&2 || true; exit 1; }
+      awake || { log "the VM stopped (journalctl -u $UNIT on the host)"; exit 1; }
+      [ "$SECONDS" -lt "$end" ] || { log "the VM didn't answer in 3 minutes"; exit 1; }
       sleep 0.2
     done
     # A snapshot keeps the clock of the moment it was taken.
@@ -111,6 +115,8 @@ case "$verb" in
     s=$(snap); log "awake from ${s:-its disk (no snapshot yet)} in $((SECONDS - t0))s" ;;
   save)
     awake || { log "the VM is asleep: nothing to save"; exit 1; }
+    # The smallest snapshot: images and build cache nothing runs, and the freed blocks back to the host (discard=unmap).
+    to_vm 'docker image prune -af >/dev/null; docker builder prune -af >/dev/null; journalctl --vacuum-size=50M >/dev/null 2>&1; fstrim -a >/dev/null' || log "the VM's cleanup before the snapshot failed; saving anyway"
     # A new name first; the old snapshot goes only once the new one is on the disk and named in `current`.
     old=$(snap) new="s$(date -u +%Y%m%d%H%M%S)"
     out=$(hmp "savevm $new")
@@ -119,7 +125,11 @@ case "$verb" in
     [ -z "$old" ] || [ "$old" = "$new" ] || hmp "delvm $old" >/dev/null
     sudo -n systemctl stop "$UNIT"
     log "saved as $new in $((SECONDS - t0))s" ;;
-  sleep) ! awake || sudo -n systemctl stop "$UNIT"; log "asleep" ;;
+  sleep)
+    ! awake || sudo -n systemctl stop "$UNIT"
+    # The run's writes dropped from the disk now (not at the next wake), so only the snapshot takes room.
+    s=$(snap); [ -z "$s" ] || qemu-img snapshot -a "$s" "$D/disk.qcow2"
+    log "asleep on ${s:-its disk} in $((SECONDS - t0))s" ;;
   status) if awake; then echo awake; else echo asleep; fi; echo "snapshot: $(snap)"; qemu-img snapshot -l -U "$D/disk.qcow2" ;;
   *) echo "usage: aidenhq-graduation wake | vm | save | sleep | status (graduate); setup (root)" >&2; exit 2 ;;
 esac

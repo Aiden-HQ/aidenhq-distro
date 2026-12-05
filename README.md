@@ -282,7 +282,7 @@ only through one root-owned script, [`graduation-host.sh`](.github/release/gradu
 `/usr/local/bin/aidenhq-graduation`:
 
 - The VM is the unit `aidenhq-graduation-vm.service`, run as the unprivileged user `graduate` (group `kvm`): plain QEMU,
-  6 vCPU and 10 GB (MemoryMax 12 GB) at a low CPU and IO weight, an Ubuntu 24.04 cloud image (qcow2, 140 GB). Its network is
+  6 vCPU and 8 GB (MemoryMax 10 GB) at a low CPU and IO weight, an Ubuntu 24.04 cloud image (qcow2, 66 GB virtual, thin). Its network is
   QEMU's user mode (no bridge, no host firewall or Docker change) and can't reach the host's own addresses, loopback or
   private networks (IPAddressDeny); its SSH is a Unix socket on the host. The installer inside owns the VM's Docker. A VM
   awake for 45 minutes is stopped.
