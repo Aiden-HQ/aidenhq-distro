@@ -120,16 +120,18 @@ case "$verb" in
     s=$(snap); log "awake from ${s:-its disk (no snapshot yet)} in $((SECONDS - t0))s" ;;
   save)
     awake || { log "the VM is asleep: nothing to save"; exit 1; }
-    # The smallest snapshot: images and build cache nothing runs, the freed blocks back to the host (discard=unmap), then a
-    # clean shutdown.
-    to_vm 'docker image prune -af >/dev/null; docker builder prune -af >/dev/null; journalctl --vacuum-size=50M >/dev/null 2>&1; fstrim / >/dev/null; systemctl poweroff' || true
+    # The smallest snapshot, holding nothing of this run: its checks and scripts (graduate-remote.sh's /root/graduate and
+    # /root/graduate-src; the owner's session stays), images and build cache nothing runs; the freed blocks back to the host
+    # (discard=unmap); then a clean shutdown.
+    to_vm 'cd /root/graduate && rm -rf checks timings harness reached-candidate flight-record result.json prepull.log prepull.done /root/graduate-src; docker image prune -af >/dev/null; docker builder prune -af >/dev/null; journalctl --vacuum-size=50M >/dev/null 2>&1; fstrim / >/dev/null; systemctl poweroff' || true
     end=$((SECONDS + 120))
     while awake && [ "$SECONDS" -lt "$end" ]; do sleep 0.5; done
     awake && { log "the VM didn't shut down in 2 minutes: nothing saved"; sudo -n systemctl stop "$UNIT"; exit 1; }
     # A new name first; the old snapshot goes only once the new one is on the disk and named in `current`.
     old=$(snap) new="s$(date -u +%Y%m%d%H%M%S)"
     qemu-img snapshot -c "$new" "$D/disk.qcow2"
-    echo "$new" >"$D/current.tmp" && mv "$D/current.tmp" "$D/current"
+    printf '%s\n' "$new" >"$D/current.tmp"
+    mv "$D/current.tmp" "$D/current"
     for o in $(qemu-img snapshot -l "$D/disk.qcow2" | awk 'NR > 2 { print $2 }'); do [ "$o" = "$new" ] || qemu-img snapshot -d "$o" "$D/disk.qcow2"; done
     log "saved as $new (was ${old:-none}) in $((SECONDS - t0))s" ;;
   sleep)

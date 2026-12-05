@@ -25,8 +25,9 @@ host() { # verb [stdin]
     -o ConnectTimeout=20 -o ServerAliveInterval=15 -o LogLevel=ERROR "graduate@$GRADUATE_HOST" "$1"
 }
 timing() { mkdir -p "$GRAD_DIR/timings"; echo "$2" >"$GRAD_DIR/timings/$1.json"; echo "timing: $1 $2s"; }
-# In the VM: each regular file under $1 matching the find expression after it, as `relative-name base64` lines on fd 3.
-SEND='send() { local d=$1; shift; (cd "$d" 2>/dev/null && find . -type f "$@" -size -2048k -printf "%P\n" | while IFS= read -r f; do printf "%s %s\n" "$f" "$(base64 -w0 "$f")"; done) >&3; }'
+# In the VM: each regular file under $1 matching the find expression after it, as `relative-name base64` lines on fd 3 (the
+# last 2 MB of a longer one).
+SEND='send() { local d=$1; shift; (cd "$d" 2>/dev/null && find . -type f "$@" -printf "%P\n" | while IFS= read -r f; do printf "%s %s\n" "$f" "$(tail -c 2000000 "$f" | base64 -w0)"; done) >&3; }'
 receive() { # dir name-pattern byte-cap: the `name base64` lines on stdin, each written only when its name matches
   local n b
   while read -r n b; do
