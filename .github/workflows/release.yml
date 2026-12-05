@@ -278,6 +278,8 @@ jobs:
         env:
           CHAINS: ${{ steps.list.outputs.chains }}
         run: |
+          # pipefail: a lookup pipeline that breaks (xargs can't start a worker) stops the plan, never reads as "every image present".
+          set -o pipefail
           owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           export owner
           # Every platform tag the chains name, looked up twenty-four at a time (one at a time took 39 s): those the registry lacks.
