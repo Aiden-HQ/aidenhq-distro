@@ -177,8 +177,8 @@ release the nightly started with `GITHUB_TOKEN`), and runs every 6 hours to catc
 2. **Test** on the standing instance ([`graduate-remote.sh`](.github/release/graduate-remote.sh), which runs
    [`graduate-instance.sh`](.github/release/graduate-instance.sh), [`graduate-scenario.mjs`](.github/release/graduate-scenario.mjs)
    and [`graduate-checks.mjs`](.github/release/graduate-checks.mjs) inside it). The instance is a VM on the graduation host
-   (below), asleep between runs, with a snapshot (RAM and disk) of itself on latest, its owner already signed up:
-   1. **Wake**: the VM starts from its snapshot, and its clock is set. Every run starts from that same state.
+   (below), asleep between runs, with a disk snapshot of itself on latest, its owner already signed up:
+   1. **Wake**: the VM boots from its snapshot. Every run starts from that same state.
    2. **Begin**: a clean run directory; the instance pins the baseline and its generation is good (`baseline_installed`). If
       latest moved past the snapshot (a release graduated by hand), the instance's own updater moves it there first.
    3. **Upgrade**, by the baseline's own installed updater: beside the candidate's images being pulled (its release file,
@@ -289,8 +289,11 @@ only through one root-owned script, [`graduation-host.sh`](.github/release/gradu
 - The workflow's key logs in as `graduate`, and its `authorized_keys` line forces the entry point:
   `restrict,command="/usr/local/bin/aidenhq-graduation ssh" <key>`. The key can only `wake`, `vm` (a script to run as root
   inside the VM), `save` or `sleep` the VM, or read its `status`; `graduate` may start and stop only that unit (sudoers).
-- Snapshots are QEMU's internal ones (`savevm`), named by date. The file `current` names the one a wake loads, and is moved
-  only once the new snapshot is on the disk.
+- One disk snapshot (`qemu-img snapshot`, taken offline after a clean shutdown, named by date): the file `current` names it,
+  and the old one is deleted only once the new one is on the disk. `save` first prunes the VM's unused images and build
+  cache and trims its disk; `wake` and `sleep` both put the disk back on the snapshot, so a run's writes never stay. A
+  cold boot to a ready instance took about 50 s and beat loading a RAM snapshot (74 s, and 8 GB more on disk). Measured
+  on ours: 29-33 GB on the host for the VM, at rest.
 
 Set it up once, as root on the host:
 
@@ -299,13 +302,18 @@ sudo install -m 0755 .github/release/graduation-host.sh /usr/local/bin/aidenhq-g
 sudo aidenhq-graduation setup                     # packages, user, unit, the VM's disk and cloud-init seed
 sudo -u graduate aidenhq-graduation wake          # boots the new disk (no snapshot yet)
 # Install the current latest in it, with the scripts of this repo (GRAD_DIR=/root/graduate keeps the owner's session):
-#   graduate-instance.sh prepare and install, then graduate-scenario.mjs baseline, the model key on stdin only.
+#   graduate-instance.sh prepare and install, then graduate-scenario.mjs baseline, the model key on stdin only. Then, for a
+#   faster boot and shutdown: touch /etc/cloud/cloud-init.disabled; disable snapd, unattended-upgrades and the apt timers;
+#   DefaultTimeoutStopSec=15s for the system and user managers.
 sudo -u graduate aidenhq-graduation save          # the first snapshot
 ```
 
 Then put the `graduate` key (`restrict,command=...` above) in `~graduate/.ssh/authorized_keys`, and its private key, the
 host's `ssh-keyscan` lines and its address in the `releases` environment's secrets. A broken VM is rebuilt the same way after
-`sudo -u graduate aidenhq-graduation sleep` and removing `/var/lib/aidenhq-graduation/vm`.
+`sudo -u graduate aidenhq-graduation sleep` and removing `/var/lib/aidenhq-graduation/vm`. When latest moved in a way the
+instance's own updater can't follow unattended (a release graduated by hand with `upgrade_from_previous: manual`, or one its
+reviewer leaves to the owner), `begin` fails on every run: `wake`, move the VM to latest by hand (its installer run again,
+or the owner's tap on its board), then `save`.
 
 An install whose updater predates the graduated filter ignores the pre-release flag and takes a cut as soon as its
 release run passes. The gate holds for an install once it runs a release with the filter.
