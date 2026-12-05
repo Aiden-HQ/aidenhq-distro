@@ -1,5 +1,5 @@
 # The nightly release (README "Nightly releases"). Each evening, when product main moved since the newest published release
-# and its CI passed: decide (.github/release/nightly.mjs), build and push the images (release.yml's plan/images/collect,
+# and its CI passed: decide (.github/release/nightly.mjs), build and push the images (release.yml's plan/bases/images/collect,
 # called), write releases/<name>.json with them onto main, tag it and dispatch release.yml on the tag: install and test on a
 # fresh runner, then publish it as a pre-release. A failed test deletes the tag (release.yml `alert`). graduate.yml then
 # upgrades a test instance to it; only a release that graduates is what get.aidenhq.ai and the updaters serve.
@@ -57,7 +57,7 @@ jobs:
   images:
     needs: decide
     if: github.ref == 'refs/heads/main' && needs.decide.outputs.go == 'true' && !inputs.dry_run
-    # The ceiling for every job release.yml declares (each job keeps its own, narrower, permissions); only plan/images/collect run.
+    # The ceiling for every job release.yml declares (each job keeps its own, narrower, permissions); only plan/bases/images/collect run.
     permissions:
       contents: write
       packages: write
