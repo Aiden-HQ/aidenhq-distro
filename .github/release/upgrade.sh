@@ -117,7 +117,7 @@ if [ "$ok" = 1 ]; then
   if ! { git init -q --bare -b main "$u/product.git" && git -C "$new" push -q "$u/product.git" "$kernel:refs/heads/main" \
       && git clone -q "$u/product.git" "$old" && git -C "$old" checkout -q --detach "$RK" \
       && for p in scripts kernel; do kinstall "$old/$p"; done \
-      && { [ "$mode" = compile ] || (cd "$old" && node "$(kpath "$old" scripts/compile.mjs)" >"$u/compile.log" 2>&1); } \
+      && { [ "$mode" = compile ] || (cd "$old" && mkdir -p "$u/secrets" && AIDENHQ_SECRETS_DIR="$u/secrets" node "$(kpath "$old" scripts/compile.mjs)" >"$u/compile.log" 2>&1); } \
       && git -C "$here" show "$relsha:releases/$rel.json" >"$u/new-release.json"; }; then
     tail -20 "$u/compile.log" 2>/dev/null || true; echo "::error::upgrade from $R: couldn't set up $R's product (${RK:0:12}) in $old"; ok=0
   elif ! out=$(git -C "$u/instance" checkout -q -b "release/$rel" && cp "$here/.github/release/pin-as-installed.ts" "$old/kernel/src/pin-as-installed.ts" \
