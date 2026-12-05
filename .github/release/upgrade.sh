@@ -133,7 +133,7 @@ if [ "$ok" = 1 ]; then
     if [ "$(sed -n 's/^product: *//p' "$u/instance/instance.yaml")" != "$kernel" ]; then
       echo "::error::upgrade from $R: the pin didn't move product: to $kernel"; ok=0
     elif [ "$mode" = compile ]; then
-      if ! (cd "$new" && AIDENHQ_COMPILE_STAGE=1 node "$(kpath "$new" scripts/compile.mjs)" \
+      if ! (cd "$new" && mkdir -p "$u/secrets" && AIDENHQ_COMPILE_STAGE=1 AIDENHQ_SECRETS_DIR="$u/secrets" node "$(kpath "$new" scripts/compile.mjs)" \
           && { [ ! -f scripts/compiler/release.ts ] || node scripts/compiler/release.ts "$u/instance/instance.yaml"; }); then
         echo "::error::upgrade from $R: the new product's staged compile of the pinned instance failed (above)"; ok=0
       fi
