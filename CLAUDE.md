@@ -16,8 +16,9 @@ gitignored `CLAUDE.local.md`, never in this file.
 - `installer/`: `test.sh` (offline test of the release checks) and `RESEARCH.md` (design notes).
 - `releases/<name>.json`: one manifest per release. Cut by the nightly or by hand (README "Cut one by hand").
 - `.github/workflows/`: `ci` (installer + site), `nightly` (decide, build, cut), `release` (tag run: verify, test,
-  publish as pre-release), `graduate` (upgrade a test instance, promote to latest, mirror the release to the product repo). Their scripts are in
-  `.github/release/`.
+  publish as pre-release), `graduate` (upgrade the standing test instance, a VM on the graduation host, then promote to latest and
+  mirror the release to the product repo), `graduate-fresh` (nightly, non-blocking: a from-scratch install upgraded the same
+  way). Their scripts are in `.github/release/`; `graduation-host.sh` is the host's one entry point.
 - `library/`: the library index (`marketplace.json`, `advisories.json`, `CONTRIBUTING.md`, `AUDIT.md`: how third parties list a
   module or recipe). `.github/workflows/library.yml` checks and audits every PR that touches it with the scripts in `.github/library/`
   (they run from the base branch; the PR's index is data, never executed).

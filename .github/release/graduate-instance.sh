@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2024  # single-quoted programs run in another shell; redirects write the runner's own files
-# The host's side of graduation's test instance (.github/workflows/graduate.yml, test job), on a fresh GitHub-hosted runner
-# with no token, or on a fresh Ubuntu VM given the same env (README "Release graduation", `run`): the service user, the disk,
+# The host's side of graduation's test instance: inside the standing VM (graduate.yml through graduate-remote.sh: begin,
+# upgrade), on a fresh GitHub-hosted runner with no token (graduate-fresh.yml: the from-scratch install), or on a fresh Ubuntu
+# VM given the same env (README "Release graduation", `run`): the service user, the disk,
 # the baseline install with its own published installer, the upgrade by the installed updater, and the host
 # checks after it. The owner's side (first run, a chat, the checks after the upgrade) is graduate-scenario.mjs.
 #   bash graduate-instance.sh prepare                 service user (uid 1000, as Paperclip's image wants) and disk
 #   bash graduate-instance.sh prepull-start           in the background: the candidate's images the baseline runs (prepull)
 #   bash graduate-instance.sh install                 BASELINE's install.sh (checked against BASELINE_INSTALL_DIGEST)
+#   bash graduate-instance.sh begin                   the standing instance (graduate-remote.sh): a clean run directory, the
+#                                                     instance on BASELINE (moved there first if latest moved) and good
 #   bash graduate-instance.sh upgrade                 TAG through the instance's own updater (AIDENHQ_UPDATE_CANDIDATE), or
 #                                                     its installer run again when its file sets upgrade_from_previous: manual
 #   bash graduate-instance.sh release-check           running release, kernel and images; generation
@@ -243,7 +246,7 @@ install_baseline() {
     st=$(in_co 'docker compose ps -q paperclip board | xargs -r docker inspect -f "{{.State.Health.Status}}"' 2>/dev/null | sort -u | tr '\n' ' ' | sed 's/ $//')
     [ "$st" = healthy ] && break
     [ "$SECONDS" -lt "$hend" ] || { rec baseline_installed false "Paperclip and the board weren't healthy 5 minutes after the install (${st:-no containers})"; exit 1; }
-    sleep 2
+    sleep 1
   done
   if sudo grep -Eq "^release: \{ *name: \"?${BASELINE//./\\.}\"?" "$INST/instance.yaml"; then rec baseline_installed true "$BASELINE"
   else rec baseline_installed false "instance.yaml doesn't pin $BASELINE"; exit 1; fi
@@ -267,26 +270,119 @@ upgrade_by_installer() {
   sed -E 's/(token=)[A-Za-z0-9_-]+/\1REDACTED/g' "$GRAD_DIR/upgrade-install.log" | grep -E '^(==>|    |AIDENHQ_PROGRESS|error|Install stopped)' | tail -80 || true
   [ "$rc" = 0 ] || { rec upgraded false "$TAG's installer, run again, exited $rc"; exit 1; }
   timing upgrade_install $((SECONDS - t)); t=$SECONDS
-  local end2=$((SECONDS + 20 * 60))
-  until good_on "$KERNEL" || [ "$SECONDS" -ge "$end2" ]; do sleep 2; done
-  timing upgrade_generation $((SECONDS - t))
+  await_good "$KERNEL" || true; timing upgrade_generation $((SECONDS - t))
   if good_on "$KERNEL"; then rec upgraded true "$TAG installed by running its installer again (upgrade_from_previous: manual); generation $(last_gen | jq -r .n) good"
   else rec upgraded false "the apply generation isn't good on ${KERNEL:0:12}: $(last_gen)"; exit 1; fi
 }
 
-# A hop the updater prepared on the way to the candidate (a release that already graduated): installed within 75 minutes, or
-# the run stops before the candidate was touched (no reached-candidate: an issue, never the candidate's rejection).
-await_install() { # data release
-  local st='{}' end=$((SECONDS + 75 * 60))
+# The instance's updater, asked for `release` by name (candidate: yes for a pre-release, with AIDENHQ_UPDATE_CANDIDATE), until
+# its check prepares it: verified and prepared as any release. A hop it prepares on the way (a graduated release, when the
+# checkpoint moved) is installed first. GitHub's API, unauthenticated, may be rate-limited (403/429) on a shared address: asked
+# again for 10 minutes, then the infrastructure's failure (no check recorded: incomplete, never the candidate's). Any other
+# answer is asked again every 2 seconds within the same 10 minutes. Returns 1 with the last answer in $prep_out.
+prep_out=''
+prepare_release() { # data release yes|no
+  local got end=$((SECONDS + 10 * 60))
+  settled "$1"
+  while :; do
+    prep_out=$(in_co 'if [ "$2" = yes ]; then export AIDENHQ_UPDATE_CANDIDATE="$1"; fi; node --disable-warning=ExperimentalWarning kernel/src/updates.ts check "$1" graduate' "$2" "$3" 2>&1) || true
+    log "check: $prep_out"
+    got=$(sed -n 's/^release \(v\{0,1\}[0-9.]*\) prepared .*/\1/p' <<<"$prep_out" | head -1)
+    if [ -n "$got" ] && [ "$got" != "$2" ]; then
+      log "hop: $got first"; file_now "$1" "$got"; await_install "$1" "$got"
+      end=$((SECONDS + 10 * 60)); continue
+    fi
+    [ "$got" = "$2" ] && return 0
+    if [ "$SECONDS" -ge "$end" ]; then
+      grep -qE 'answered (403|429)' <<<"$prep_out" && die "GitHub's API rate-limited the instance's updater for 10 minutes (infrastructure, not $2): $prep_out"
+      return 1
+    fi
+    if grep -qE 'answered (403|429)' <<<"$prep_out"; then sleep 30; else sleep 2; fi
+  done
+}
+# The instance settled before a release is asked for (5 minutes): no update prepared or filed, no apply running, the last
+# generation good. A release prepared while an apply still moves the instance's main fails to land, and an older kernel then
+# drops it (run 47549170562).
+settled() { # data
+  local st end=$((SECONDS + 5 * 60))
+  while :; do
+    st=$(sudo cat "$1/updates/state.json" 2>/dev/null || echo '{}')
+    if [ -z "$(jq -r '(.ready.release // "") + (.flight.record // "")' <<<"$st")" ] && ! pgrep -f apply-config-work.sh >/dev/null \
+      && [ "$(last_gen | jq -r .health)" = good ]; then return 0; fi
+    [ "$SECONDS" -lt "$end" ] || die "the instance didn't settle in 5 minutes (an update or apply still running): $(jq -c '{ready: (.ready.release // null), flight, error}' <<<"$st") last generation: $(last_gen)"
+    sleep 1
+  done
+}
+# The owner's Update now for the release the check just prepared (graduate-scenario.mjs file-now), so the kernel files it at
+# once instead of at its next updates pass (every 5 minutes). Only while it is prepared and not yet filed (a kernel that
+# files at once has already); a failure here is logged and the pass files it.
+file_now() { # data release
+  local st; st=$(sudo cat "$1/updates/state.json" 2>/dev/null || echo '{}')
+  [ "$(jq -r '.ready.release // ""' <<<"$st")" = "$2" ] && [ -z "$(jq -r '.flight.record // ""' <<<"$st")" ] || return 0
+  node "$here/graduate-scenario.mjs" file-now "$2" || log "Update now for $2 didn't go through: the kernel's next updates pass files it"
+}
+# A prepared release, followed to its end through the AI reviewer or panel: installed (0) or not (the kernel's why in
+# $why_out, 1), within 20 minutes. A record that waits on the owner (Tier 2 on its merits, e.g. new module authority under a
+# baseline that keeps it the owner's) needs a tap this test doesn't make: the run stops there as the harness's limit.
+why_out=''
+follow_release() { # data release [timing-phase-for-filing]
+  local st='{}' rec_state='' shown=0 end=$((SECONDS + 20 * 60)) filed='' rec_id='' saved_rec='' t=$SECONDS gone=0
   while [ "$SECONDS" -lt "$end" ]; do
     st=$(sudo cat "$1/updates/state.json" 2>/dev/null || echo '{}')
-    if [ "$(jq -r '.last.release // ""' <<<"$st")" = "$2" ]; then
-      [ "$(jq -r .last.outcome <<<"$st")" = installed ] && return 0
-      die "the hop to $2 didn't install: $(jq -r '.last.why // "?"' <<<"$st")"
-    fi
-    sleep 5
+    [ "$(jq -r '.last.release // ""' <<<"$st")" = "$2" ] && break
+    # Neither prepared, filed nor asked for again (a moved main is re-asked), and not ended: the kernel dropped it (e.g. re-prepared on a moved main without the
+    # candidate's name). Said within seconds, as the harness's limit (the baseline's kernel, never the candidate's failure).
+    if [ "$(jq -r --arg r "$2" '[.ready.release, .flight.release, .asking.release] | index($r) != null' <<<"$st")" = true ]; then gone=0
+    elif [ $((gone += 1)) -ge 15 ]; then harness upgraded "the instance's kernel dropped $2 before it ended (not prepared, not filed): $(jq -c '{ready: (.ready.release // null), flight, last, error}' <<<"$st")"; fi
+    rec_id=$(jq -r '.flight.record // ""' <<<"$st")
+    if [ -z "$filed" ] && [ -n "$rec_id" ] && [ -n "${3:-}" ]; then filed=1; timing "$3" $((SECONDS - t)); fi
+    # The record id survives the kernel deleting `flight` from state.json when the record ends (kernel/src/updates.ts
+    # follow(), `delete s.flight`), so the failure note can still name the card's reviewer verdict.
+    if [ -n "$rec_id" ] && [ "$rec_id" != "$saved_rec" ]; then printf '%s\n' "$rec_id" >"$GRAD_DIR/flight-record"; saved_rec=$rec_id; fi
+    rec_state=$(record_state "$1" "$rec_id")
+    [ "${rec_state%% *}" != owner ] || harness upgraded "the update's record $rec_id waits on the owner's approval (rule ${rec_state#* }) after the AI review; the baseline $BASELINE makes this move the owner's"
+    if [ $((SECONDS - shown)) -ge 60 ]; then log "waiting: $(jq -c '{ready: (.ready.release // null), flight: (.flight | if . then {release, record} else null end), error}' <<<"$st") record: ${rec_state:-none}"; shown=$SECONDS; fi
+    sleep 1
   done
-  die "the hop to $2 didn't end within 75 minutes: $(jq -c '{flight, error}' <<<"$st")"
+  if [ "$(jq -r '.last.release // ""' <<<"$st")" != "$2" ]; then why_out="the update record didn't end within 20 minutes (record: ${rec_state:-none}): $(jq -c '{flight, error}' <<<"$st")"; return 1; fi
+  [ "$(jq -r .last.outcome <<<"$st")" = installed ] && return 0
+  saved_rec=$(cat "$GRAD_DIR/flight-record" 2>/dev/null || true)
+  why_out=$(upgraded_note "$1" "$2" "$(jq -r '.last.why // "?"' <<<"$st")" "${saved_rec:-$rec_id}")
+  return 1
+}
+# A hop (a release that already graduated) on the way: installed, or the run stops before the candidate was touched (no
+# reached-candidate: an issue, never the candidate's rejection).
+await_install() { # data release
+  follow_release "$1" "$2" || die "the hop to $2 didn't install: $why_out"
+}
+# The apply generation settled good on `kernel` (5 minutes).
+await_good() { # kernel
+  local end=$((SECONDS + 5 * 60))
+  until good_on "$1" || [ "$SECONDS" -ge "$end" ]; do sleep 1; done
+  good_on "$1"
+}
+
+# The standing instance (graduate-remote.sh), each run: a clean run directory beside the owner's session, and the instance
+# on the baseline with a good generation. One the latest moved past (a release graduated by hand) is moved to it first by
+# its own updater, as any install would be.
+begin() {
+  : "${BASELINE:?}"
+  rm -rf "$GRAD_DIR/checks" "$GRAD_DIR/timings"
+  rm -f "$GRAD_DIR"/{harness,reached-candidate,flight-record,result.json,prepull.done,prepull.log}
+  touch "$GRAD_DIR/install.done"   # prepull: no install to wait for
+  local data pin product
+  data=$(data_dir)
+  pin=$(sudo sed -n 's/^release: *{ *name: *"\{0,1\}\([^",]*\).*/\1/p' "$INST/instance.yaml")
+  if [ "$pin" != "$BASELINE" ]; then
+    log "the standing instance runs ${pin:-no release}, latest is $BASELINE: moving it there first"
+    prepare_release "$data" "$BASELINE" no || { rec baseline_installed false "its updater didn't prepare $BASELINE: $prep_out"; exit 1; }
+    file_now "$data" "$BASELINE"
+    follow_release "$data" "$BASELINE" || { rec baseline_installed false "$why_out"; exit 1; }
+    timing catch_up $((SECONDS - t0))
+  fi
+  product=$(sudo sed -n 's/^product: *//p' "$INST/instance.yaml")
+  if await_good "$product"; then rec baseline_installed true "$BASELINE, generation $(last_gen | jq -r .n) good"
+  else rec baseline_installed false "the standing instance's generation isn't good on $BASELINE: $(last_gen)"; exit 1; fi
 }
 
 upgrade() {
@@ -299,75 +395,20 @@ upgrade() {
   data=$(data_dir)
   rm -f "$GRAD_DIR/flight-record"   # never a previous run's record id
   log "pre-pull: $([ -f "$GRAD_DIR/prepull.done" ] && echo 'done' || echo "still running (the apply pulls the rest)"): $(tail -1 "$GRAD_DIR/prepull.log" 2>/dev/null || echo 'no log')"
-  # The instance's own updater, asked for exactly this pre-release: verified and prepared as any release, then filed by the
-  # kernel as a kernel.apply that the AI reviewer decides (auto-updates are on for a new install). GitHub's API,
-  # unauthenticated from a shared runner address, may be rate-limited (403/429) until its hourly reset: retried for 25
-  # minutes. A check still rate-limited at the end is the infrastructure's failure, never the candidate's: no check is
-  # recorded, so the result is incomplete and the candidate stays pending (graduate.mjs onFailure). Any other answer is
-  # asked again every 30 seconds within the same 25 minutes (a GitHub hiccup).
-  # A candidate that moves the checkpoint starts from an older baseline: the updater prepares the hop it needs first (each
-  # installed in turn, through latest), until it prepares the candidate itself.
   # The first `v` release: an updater from before the bridge never lists it, so it is first asked for the bridge by name (a plain
-  # Update now of a graduated release), and the candidate run starts from there.
-  if [ -n "${BRIDGE:-}" ]; then
-    local bout='' bend=$((SECONDS + 25 * 60))
-    # The baseline's own night may have installed it already.
-    until grep -q "^release $BRIDGE prepared" <<<"$bout" || [ "$(sudo cat "$data/updates/state.json" 2>/dev/null | jq -r '.last.release // ""')" = "$BRIDGE" ]; do
-      [ "$SECONDS" -lt "$bend" ] || die "the baseline's updater didn't prepare the bridge $BRIDGE: $bout"
-      bout=$(in_co 'node --disable-warning=ExperimentalWarning kernel/src/updates.ts check "$1" graduate' "$BRIDGE" 2>&1) || true
-      log "bridge check: $bout"
-      grep -q "^release $BRIDGE prepared" <<<"$bout" || sleep 30
-    done
-    await_install "$data" "$BRIDGE"
+  # Update now of a graduated release), and the candidate run starts from there. The baseline's own night may have installed it.
+  if [ -n "${BRIDGE:-}" ] && [ "$(sudo cat "$data/updates/state.json" 2>/dev/null | jq -r '.last.release // ""')" != "$BRIDGE" ]; then
+    prepare_release "$data" "$BRIDGE" no || die "the baseline's updater didn't prepare the bridge $BRIDGE: $prep_out"
+    file_now "$data" "$BRIDGE"; await_install "$data" "$BRIDGE"
     timing upgrade_bridge $((SECONDS - t)); t=$SECONDS
   fi
-  local out='' end1=$((SECONDS + 25 * 60)) got=''
-  while :; do
-    out=$(in_co 'AIDENHQ_UPDATE_CANDIDATE="$1" node --disable-warning=ExperimentalWarning kernel/src/updates.ts check "$1" graduate' "$TAG" 2>&1) || true
-    log "check: $out"
-    got=$(sed -n 's/^release \(v\{0,1\}[0-9.]*\) prepared .*/\1/p' <<<"$out" | head -1)
-    if [ -n "$got" ] && [ "$got" != "$TAG" ]; then
-      log "hop: $got first"; await_install "$data" "$got"
-      end1=$((SECONDS + 25 * 60)); continue
-    fi
-    [ "$got" = "$TAG" ] && { touch "$GRAD_DIR/reached-candidate"; break; }
-    if [ "$SECONDS" -ge "$end1" ]; then
-      grep -qE 'answered (403|429)' <<<"$out" && die "GitHub's API rate-limited the instance's updater for 25 minutes (infrastructure, not $TAG): $out"
-      rec upgraded false "the updater didn't prepare $TAG: $out"; exit 1
-    fi
-    if grep -qE 'answered (403|429)' <<<"$out"; then sleep 60; else sleep 10; fi
-  done
+  prepare_release "$data" "$TAG" yes || { rec upgraded false "the updater didn't prepare $TAG: $prep_out"; exit 1; }
+  touch "$GRAD_DIR/reached-candidate"
   timing upgrade_prepare $((SECONDS - t)); t=$SECONDS
-  # The kernel files it at its next updates pass (every 5 minutes) and follows its record to the end: installed, or failed
-  # with why (75 minutes), through the AI reviewer or panel ("review"). A record that ends up waiting on the owner (Tier 2 on
-  # its merits, e.g. new module authority under a baseline that keeps it the owner's) needs a tap this test doesn't make:
-  # the run stops there as the harness's limit, never the candidate's failure.
-  local st='{}' rec_state='' shown=0 end=$((SECONDS + 75 * 60)) filed='' rec_id='' saved_rec=''
-  while [ "$SECONDS" -lt "$end" ]; do
-    st=$(sudo cat "$data/updates/state.json" 2>/dev/null || echo '{}')
-    [ "$(jq -r '.last.release // ""' <<<"$st")" = "$TAG" ] && break
-    if [ -z "$filed" ] && [ -n "$(jq -r '.flight.record // ""' <<<"$st")" ]; then
-      filed=1; timing upgrade_filed $((SECONDS - t)); t=$SECONDS
-    fi
-    # The record id survives the kernel deleting `flight` from state.json when the record ends (kernel/src/updates.ts
-    # follow(), `delete s.flight`), so the failure note can still name the card's reviewer verdict.
-    rec_id=$(jq -r '.flight.record // ""' <<<"$st")
-    if [ -n "$rec_id" ] && [ "$rec_id" != "$saved_rec" ]; then printf '%s\n' "$rec_id" >"$GRAD_DIR/flight-record"; saved_rec=$rec_id; fi
-    rec_state=$(record_state "$data" "$(jq -r '.flight.record // ""' <<<"$st")")
-    [ "${rec_state%% *}" != owner ] || harness upgraded "the update's record $(jq -r '.flight.record' <<<"$st") waits on the owner's approval (rule ${rec_state#* }) after the AI review; the baseline $BASELINE makes this move the owner's"
-    if [ $((SECONDS - shown)) -ge 120 ]; then log "waiting: $(jq -c '{ready: (.ready.release // null), flight: (.flight | if . then {release, record} else null end), error}' <<<"$st") record: ${rec_state:-none}"; shown=$SECONDS; fi
-    sleep 2
-  done
-  if [ "$(jq -r '.last.release // ""' <<<"$st")" != "$TAG" ]; then rec upgraded false "the update record didn't end within 75 minutes (record: ${rec_state:-none}): $(jq -c '{flight, error}' <<<"$st")"; exit 1; fi
-  [ "$(jq -r .last.outcome <<<"$st")" = installed ] || {
-    saved_rec=$(cat "$GRAD_DIR/flight-record" 2>/dev/null || true)
-    rec upgraded false "$(upgraded_note "$data" "$TAG" "$(jq -r '.last.why // "?"' <<<"$st")" "${saved_rec:-$rec_id}")"; exit 1
-  }
+  file_now "$data" "$TAG"
+  follow_release "$data" "$TAG" upgrade_filed || { rec upgraded false "$why_out"; exit 1; }
   timing upgrade_install $((SECONDS - t)); t=$SECONDS
-  # Its apply generation settled good on the candidate's kernel (20 minutes).
-  local end2=$((SECONDS + 20 * 60))
-  until good_on "$KERNEL" || [ "$SECONDS" -ge "$end2" ]; do sleep 2; done
-  timing upgrade_generation $((SECONDS - t))
+  await_good "$KERNEL" || true; timing upgrade_generation $((SECONDS - t))
   if good_on "$KERNEL"; then rec upgraded true "$TAG installed by the updater; generation $(last_gen | jq -r .n) good"
   else rec upgraded false "the apply generation isn't good on ${KERNEL:0:12}: $(last_gen)"; exit 1; fi
 }
@@ -467,17 +508,18 @@ run() {
 cmd=${1:-}
 t0=$SECONDS
 case "$cmd" in
-  prepare|install|upgrade|release-check) trap 'timing "${cmd//-/_}" $((SECONDS - t0))' EXIT ;;
+  prepare|install|begin|upgrade|release-check) trap 'timing "${cmd//-/_}" $((SECONDS - t0))' EXIT ;;
 esac
 case "$cmd" in
   prepare) prepare ;;
   prepull-start) prepull_start ;;
   prepull) prepull ;;
   install) install_baseline ;;
+  begin) begin ;;
   upgrade) upgrade ;;
   release-check) release_check ;;
   result) result ;;
   logs) logs "${2:?logs <dir>}" ;;
   run) run ;;
-  *) echo "usage: graduate-instance.sh prepare | prepull-start | install | upgrade | release-check | result | logs <dir> | run" >&2; exit 2 ;;
+  *) echo "usage: graduate-instance.sh prepare | prepull-start | install | begin | upgrade | release-check | result | logs <dir> | run" >&2; exit 2 ;;
 esac

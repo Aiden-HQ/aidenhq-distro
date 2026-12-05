@@ -163,56 +163,44 @@ reviewer judges the update.
 
 Every cut is published as a GitHub pre-release. Installs' updaters skip pre-releases (they take only published releases
 that are not pre-releases, read from the Releases API) and get.aidenhq.ai serves GitHub's latest, which a pre-release never
-is. A cut becomes a full release, and latest, only when it graduates: a fresh AidenHQ on a free GitHub-hosted runner moves
-to it the way an owner's install would, and still works.
+is. A cut becomes a full release, and latest, only when it graduates: the standing test instance, an AidenHQ that runs the
+current latest, moves to it the way an owner's install would, and still works. A nightly fresh install
+([`graduate-fresh.yml`](.github/workflows/graduate-fresh.yml), below) tests the install from scratch and never blocks a release.
 
 [`graduate.yml`](.github/workflows/graduate.yml) is dispatched by `release.yml` once it publishes a cut (a `workflow_run` trigger never fires for a
 release the nightly started with `GITHUB_TOKEN`), and runs every 6 hours to catch up and by hand. One run at a time, from main only:
 
 1. **Select** ([`.github/release/graduate.mjs`](.github/release/graduate.mjs) `select`). The baseline is the current
    latest. The candidate is the oldest pre-release newer than it without the rejected mark, so cuts graduate in order and
-   each is tested from the release before it. No candidate: the run ends. A candidate whose kernel moves the checkpoint (the product's `kernel/checkpoint.json`, the oldest
-   release it upgrades from) is tested from latest's checkpoint instead (with none, the oldest graduated release whose kernel
-   has the file): its updater hops through latest by itself, each hop installed in turn, then takes the candidate. Any named
-   checkpoint must be an older graduated, non-manual release whose kernel matches, and a candidate that moves it is not a
-   manual upgrade; a manual run's named baseline is kept as given. A hop that doesn't install stops the run before the candidate: an issue, never a rejection.
-2. **Test** (ubuntu-24.04, no token, [`graduate-instance.sh`](.github/release/graduate-instance.sh),
-   [`graduate-scenario.mjs`](.github/release/graduate-scenario.mjs) and
-   [`graduate-checks.mjs`](.github/release/graduate-checks.mjs)), about 15-20 minutes:
-   1. The service user (uid 1000) and the disk: the runner's free space is measured and printed; preinstalled
-      toolchains are removed, and Docker's data and the service user's home move to `/mnt`, only when the installer's
-      60 GB minimum isn't met otherwise. The installer's own check is never lowered.
-   2. The baseline's own published `install.sh` (its digest checked), non-interactive, `--no-tailscale`, the model key
-      from the secret `GRADUATE_OPENROUTER_KEY` in its environment (it goes to setup's root-only config file). Beside it,
-      in the background, the candidate's images (its release file, digest checked) of every repository the baseline has
-      pulled, so the upgrade's apply mostly restarts. That pull starts only once the installer has pulled a repository
-      (never before its disk check), never records a check, and anything it misses the apply pulls itself.
-   3. A new owner, over HTTP on the runner's loopback: the account, the authenticator, the model key and the welcome
-      with every flow skipped. It only gives the upgraded instance an owner to sign in as; it is not a check.
-   4. The upgrade, by the baseline's own installed updater:
-      `AIDENHQ_UPDATE_CANDIDATE=<tag> node kernel/src/updates.ts check <tag> graduate`. The kernel files it as a
-      `kernel.apply`, which the AI reviewer decides (auto-updates are on for a new install); the run waits for the
-      record to end through the AI reviewer or panel (75 minutes) and the apply generation to be good. A record that ends
-      up waiting on the owner (Tier 2 on its merits under the baseline's rules, e.g. new module authority) needs a tap this
-      test doesn't make: the run stops there with the verdict `harness`, which opens an issue and neither rejects the
-      candidate nor counts toward its incomplete runs. The owner decides that release (graduate it by hand).
-   5. Smoke checks, side by side, each within its own bound: the instance pins the candidate, the checkout is its kernel
-      and every AidenHQ image running is one of its digests; the last generation is good; a new chat with Aiden gets a
-      reply (two attempts of 10 minutes). A check that says no fails the candidate; one cut off at its bound stays
-      missing (incomplete, below).
+   each is tested from the release before it. No candidate: the run ends. Any checkpoint the candidate's kernel names (the
+   product's `kernel/checkpoint.json`) must be an older graduated, non-manual release whose kernel matches.
+2. **Test** on the standing instance ([`graduate-remote.sh`](.github/release/graduate-remote.sh), which runs
+   [`graduate-instance.sh`](.github/release/graduate-instance.sh), [`graduate-scenario.mjs`](.github/release/graduate-scenario.mjs)
+   and [`graduate-checks.mjs`](.github/release/graduate-checks.mjs) inside it). The instance is a VM on the graduation host
+   (below), asleep between runs, with a disk snapshot of itself on latest, its owner already signed up:
+   1. **Wake**: the VM boots from its snapshot. Every run starts from that same state.
+   2. **Begin**: a clean run directory; the instance pins the baseline and its generation is good (`baseline_installed`). If
+      latest moved past the snapshot (a release graduated by hand), the instance's own updater moves it there first.
+   3. **Upgrade**, by the baseline's own installed updater: beside the candidate's images being pulled (its release file,
+      digest checked), `AIDENHQ_UPDATE_CANDIDATE=<tag> node kernel/src/updates.ts check <tag> graduate` prepares it, the
+      owner's Update now on the kernel's Updates page files it at once (a kernel that files at once needs no press), the AI
+      reviewer decides it (auto-updates are on), and the run follows the record to its end (20 minutes) and the generation to
+      good on the candidate's kernel (`upgraded`). The check runs from the host's own address, so GitHub's unauthenticated
+      limit isn't shared. A record that ends up waiting on the owner (Tier 2 on its merits under the baseline's rules) needs a
+      tap this test doesn't make: the verdict is `harness`, which opens an issue and neither rejects the candidate nor counts
+      toward its incomplete runs. The owner decides that release (graduate it by hand).
+   4. **Smoke checks**, side by side, each within its own bound: the instance pins the candidate, the checkout is its kernel
+      and every AidenHQ image running is one of its digests (`running_release`); the last generation is good
+      (`generation_good`); a new chat with Aiden gets a reply (`chat_reply`, two attempts of 10 minutes). A check that says
+      no fails the candidate; one cut off at its bound stays missing (incomplete, below).
 
    The gate is exactly five checks: `baseline_installed`, `upgraded`, `running_release`, `generation_good` and
    `chat_reply`. Graduation answers one question: does an install of the current latest upgrade to the candidate with its
-   own updater and still work. Agent names and rosters, example apps and the security script
-   (`scripts/verify-security.sh`) are not part of it; run that script by hand when you want it.
-
-   It hands promote a small `result.json` (the checks, notes and each phase's seconds; the job log prints `timing:
-   <phase> <s>s` lines and the summary a table); on a failure it uploads its logs with the model key and setup token
-   redacted. Expected: install 8-12 minutes, first run 2-4, upgrade 4-8 (0-5 of it the kernel's next updates pass, which
-   files the prepared release), smoke 1-3.
-
-   Aiden building an app end to end (a model-built app through an Engineer) is not part of this per-release gate: it is
-   slow and varies run to run. It belongs in a separate, less frequent check (not built yet).
+   own updater and still work. The checks and each phase's seconds come back to the runner, which writes `result.json` for
+   promote (the job log prints `timing: <phase> <s>s` lines and the summary a table); on a failure the job also fetches the
+   instance's logs with the model key and setup token redacted. Measured in the first run: see the PR that introduced it.
+2a. **Settle** (after promote, off the critical path): when the candidate is now GitHub's latest, the VM becomes the new
+   snapshot; otherwise it sleeps, so the next wake is back on latest and a rejected candidate never becomes a baseline.
 3. **Promote** (`graduate.mjs promote`, `contents: write`, never runs a release's code). The result must name exactly the
    selected release and baseline with every check passed; through the API, this run's test job succeeded and the
    release's tag commit and asset digests are still the ones selected. Then the release is made a full release and
@@ -242,25 +230,30 @@ release the nightly started with `GITHUB_TOKEN`), and runs every 6 hours to catc
 Operating it:
 
 - **See what it would do:** `GITHUB_TOKEN=$(gh auth token) node .github/release/graduate.mjs select` (read-only).
-- **Run it by hand on a VM** (the same scripts, outside GitHub; nothing is promoted or rejected). A fresh Ubuntu 24.04
-  VM (it creates the `aidenhq` user, installs AidenHQ and changes the host: never one you use), 8 GB RAM or more, 70 GB
-  free, a sudoer with passwordless sudo, and `git`, `curl`, `jq` and Node 24 on the PATH (the product setup installs its pinned Bun). On a cloud image whose uid
-  1000 is taken (`ubuntu`), the service user gets another uid and the script warns. Then:
+- **The nightly fresh install** ([`graduate-fresh.yml`](.github/workflows/graduate-fresh.yml), daily, and by hand): a
+  fresh AidenHQ on a free GitHub-hosted runner (no token, the model key `GRADUATE_OPENROUTER_KEY` only) installs a
+  graduated release with its own published installer, goes through a new owner's first run, upgrades with its installed
+  updater and passes the same smoke checks. Its pair (`graduate.mjs fresh`): the pending candidate from its oldest
+  supported baseline (a candidate that moves the checkpoint from latest's checkpoint, the first `v` release from the newest
+  release before the bridge, through it), or with none pending, latest from the graduated release before it. A failure
+  opens one "Nightly fresh-install test failed" issue and a pass closes it; it never promotes, rejects or blocks a release.
+- **Run the fresh test by hand on a VM** (the same scripts, outside GitHub; nothing is promoted or rejected). A fresh
+  Ubuntu 24.04 VM (it creates the `aidenhq` user, installs AidenHQ and changes the host: never one you use), 8 GB RAM or
+  more, 70 GB free, a sudoer with passwordless sudo, and `git`, `curl`, `jq` and Node 24 on the PATH. On a cloud image whose
+  uid 1000 is taken (`ubuntu`), the service user gets another uid and the script warns. Then:
 
   ```sh
   git clone https://github.com/Aiden-HQ/aidenhq-distro && cd aidenhq-distro
-  # TAG, TAG_SHA, KERNEL, BASELINE and the digests select would name: candidate and baseline named, or omitted for
-  # select's own pick (the oldest pending pre-release, from latest). GITHUB_TOKEN is optional (rate limits).
+  # TAG, TAG_SHA, KERNEL, BASELINE and the digests: candidate and baseline named, or omitted for the fresh test's own pick.
   eval "$(node .github/release/graduate.mjs env <candidate> <baseline>)"   # e.g. 2026.11.20 2026.11.19.2
   export OPENROUTER_KEY=sk-or-...        # a spend-capped key, as GRADUATE_OPENROUTER_KEY
   export GRAD_DIR=$HOME/graduate-run     # the default; the run's account, authenticator key and results (0700)
   bash .github/release/graduate-instance.sh run
   ```
 
-  `run` does what the test job does, in order (prepare, prepull-start, install, `graduate-scenario.mjs baseline`,
+  `run` does what the fresh test job does, in order (prepare, prepull-start, install, `graduate-scenario.mjs baseline`,
   upgrade, `graduate-scenario.mjs smoke`), then `result`: `$GRAD_DIR/result.json` and the verdict, exit 0 only when it
-  passed. Each phase also runs alone with the same env (`bash .github/release/graduate-instance.sh <phase>`, `node
-  .github/release/graduate-scenario.mjs baseline|smoke`), e.g. to rerun the smoke checks after a fix.
+  passed.
 - **Retry a rejected release** (e.g. a runner failure): delete the `graduation: failed` line from its notes
   (`gh release edit <tag> -R Aiden-HQ/aidenhq-distro --notes-file <file>`), then
   `gh workflow run graduate.yml -R Aiden-HQ/aidenhq-distro`.
@@ -269,8 +262,11 @@ Operating it:
   only proof that installs from before the bridge reach it): check it yourself, then
   `gh release edit <tag> -R Aiden-HQ/aidenhq-distro --prerelease=false --latest`. Never graduate a release older than
   the current latest.
-- **The secret:** `GRADUATE_OPENROUTER_KEY`, an OpenRouter key with a low spend limit. The test runs the candidate's
-  code with it, so it must be a key whose leak costs at most its limit. `release.yml`'s `review` job (its only user there, on a fresh runner that runs no code of the release) uses it too: there
+- **The secrets:** the `releases` environment (deployment branches: main only) holds `GRADUATE_SSH_KEY`, `GRADUATE_KNOWN_HOSTS`
+  and `GRADUATE_HOST`, the graduation host's `graduate` key, its host keys and its address. `GRADUATE_OPENROUTER_KEY`, an
+  OpenRouter key with a low spend limit, is the fresh test's model key; the standing instance keeps its own model key in
+  its vault (a spend-capped key, set when the VM was set up). Each runs a candidate's code with its key, so it must be a
+  key whose leak costs at most its limit. `release.yml`'s `review` job (its only user there, on a fresh runner that runs no code of the release) uses it too: there
   the last graduated release's own kernel files the update and its AI reviewer judges it, as on an install.
 - **The bootstrap:** a baseline whose updater predates graduation (no `AIDENHQ_UPDATE_CANDIDATE` in its
   `kernel/src/updates.ts`) can't be upgraded this way, and select fails with "baseline ... predates graduation;
@@ -278,6 +274,46 @@ Operating it:
   Releases published before graduation as full releases but newer than latest (select warns about them) count as
   graduated for updaters that have the filter: make them pre-releases (`gh release edit <tag> --prerelease`) to have
   them tested, or leave them.
+
+#### The graduation host
+
+The standing instance is a KVM VM on a Linux server of ours that may run other things (ours runs the live AidenHQ), driven
+only through one root-owned script, [`graduation-host.sh`](.github/release/graduation-host.sh), installed as
+`/usr/local/bin/aidenhq-graduation`:
+
+- The VM is the unit `aidenhq-graduation-vm.service`, run as the unprivileged user `graduate` (group `kvm`): plain QEMU,
+  6 vCPU and 8 GB (MemoryMax 10 GB) at a low CPU and IO weight, an Ubuntu 24.04 cloud image (qcow2, 66 GB virtual, thin). Its network is
+  QEMU's user mode (no bridge, no host firewall or Docker change) and can't reach the host's own addresses, loopback or
+  private networks (IPAddressDeny); its SSH is a Unix socket on the host. The installer inside owns the VM's Docker. A VM
+  awake for 45 minutes is stopped.
+- The workflow's key logs in as `graduate`, and its `authorized_keys` line forces the entry point:
+  `restrict,command="/usr/local/bin/aidenhq-graduation ssh" <key>`. The key can only `wake`, `vm` (a script to run as root
+  inside the VM), `save` or `sleep` the VM, or read its `status`; `graduate` may start and stop only that unit (sudoers).
+- One disk snapshot (`qemu-img snapshot`, taken offline after a clean shutdown, named by date): the file `current` names it,
+  and the old one is deleted only once the new one is on the disk. `save` first prunes the VM's unused images and build
+  cache and trims its disk; `wake` and `sleep` both put the disk back on the snapshot, so a run's writes never stay. A
+  cold boot to a ready instance took about 50 s and beat loading a RAM snapshot (74 s, and 8 GB more on disk). Measured
+  on ours: 29-33 GB on the host for the VM, at rest.
+
+Set it up once, as root on the host:
+
+```sh
+sudo install -m 0755 .github/release/graduation-host.sh /usr/local/bin/aidenhq-graduation
+sudo aidenhq-graduation setup                     # packages, user, unit, the VM's disk and cloud-init seed
+sudo -u graduate aidenhq-graduation wake          # boots the new disk (no snapshot yet)
+# Install the current latest in it, with the scripts of this repo (GRAD_DIR=/root/graduate keeps the owner's session):
+#   graduate-instance.sh prepare and install, then graduate-scenario.mjs baseline, the model key on stdin only. Then, for a
+#   faster boot and shutdown: touch /etc/cloud/cloud-init.disabled; disable snapd, unattended-upgrades and the apt timers;
+#   DefaultTimeoutStopSec=15s for the system and user managers.
+sudo -u graduate aidenhq-graduation save          # the first snapshot
+```
+
+Then put the `graduate` key (`restrict,command=...` above) in `~graduate/.ssh/authorized_keys`, and its private key, the
+host's `ssh-keyscan` lines and its address in the `releases` environment's secrets. A broken VM is rebuilt the same way after
+`sudo -u graduate aidenhq-graduation sleep` and removing `/var/lib/aidenhq-graduation/vm`. When latest moved in a way the
+instance's own updater can't follow unattended (a release graduated by hand with `upgrade_from_previous: manual`, or one its
+reviewer leaves to the owner), `begin` fails on every run: `wake`, move the VM to latest by hand (its installer run again,
+or the owner's tap on its board), then `save`.
 
 An install whose updater predates the graduated filter ignores the pre-release flag and takes a cut as soon as its
 release run passes. The gate holds for an install once it runs a release with the filter.
