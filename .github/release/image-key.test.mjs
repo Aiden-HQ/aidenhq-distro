@@ -74,7 +74,8 @@ test("a base in an earlier chain gives its key to the chains that name it, and a
   assert.equal(t.base_key, s.key);
   assert.notEqual(withKeys(shared, kernel, NOW)[1][0].key, withKeys([[{ name: "s", context: "c", shared: true }], shared[1]], kernel, NOW)[1][0].key);
   assert.throws(() => withKeys([shared[1], shared[0]], kernel, NOW));
-  assert.throws(() => withKeys([[{ name: "s", context: "a" }], shared[1]], kernel, NOW), /isn't shared/);
+  assert.throws(() => withKeys([[{ name: "s", context: "a" }], shared[1]], kernel, NOW), /only a chain after the shared ones/);
+  assert.throws(() => withKeys([[{ name: "s", context: "a", shared: true }], [{ name: "u", context: "b", base: "s", shared: true }]], kernel, NOW), /only a chain after the shared ones/);
 });
 
 test("a base that is not earlier in the chain is an error", () => {

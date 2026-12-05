@@ -58,13 +58,14 @@ const wantsSha = (kernelDir, img) => /^[ \t]*[Aa][Rr][Gg][ \t]+AIDENHQ_PRODUCT_S
 
 export function withKeys(chains, kernelDir, now = new Date(), productSha = "") {
   const week = isoWeek(now);
-  const shared = new Set(chains.flat().filter((i) => i.shared).map((i) => i.name));
+  // The workflow's phases: a chain whose first image is flagged `shared` builds in the bases job (its chains concurrently), every other chain after them.
+  const shared = new Set(chains.filter((c) => c[0]?.shared === true).flatMap((c) => c.map((i) => i.name)));
   const keys = {}; // by image name, across chains: a shared base's chain comes first and the chains that name it as `base` read its key
   return chains.map((chain) => {
     return chain.map((img) => {
       const parent = img.base ? keys[img.base] : null;
       // A parent in another chain must be a shared one (built first, on its own): no other order between chains is guaranteed.
-      if (img.base && !chain.some((c) => c.name === img.base) && !shared.has(img.base)) throw new Error(`${img.name} builds FROM ${img.base}, which is in another chain that isn't shared`);
+      if (img.base && !chain.some((c) => c.name === img.base) && (!shared.has(img.base) || shared.has(img.name))) throw new Error(`${img.name} builds FROM ${img.base}, in another chain: only a chain after the shared ones may name a shared chain's image`);
       if (img.base && !parent) throw new Error(`${img.name} builds FROM ${img.base}, which isn't earlier in its chain or an earlier chain`);
       const args = productSha && wantsSha(kernelDir, img) ? { AIDENHQ_PRODUCT_SHA: productSha } : null;
       const key = createHash("sha256")

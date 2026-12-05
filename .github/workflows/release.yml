@@ -443,8 +443,8 @@ jobs:
           # The same for a shared base (a package the first release that carries it creates private).
           for name in $(jq -r '.[][] | select(.shared == true) | .name' <<<"$CHAINS"); do
             sdigest=$(digest_of "ghcr.io/$owner/$name:$REL")
-            tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$name:pull" | jq -er .token)
-            curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/$name/manifests/$sdigest" \
+            { tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/$name:pull" | jq -er .token) \
+                && curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/$name/manifests/$sdigest"; } \
               || { echo "::error::ghcr.io/$owner/$name isn't publicly readable: make the package public (Package settings > Change visibility), then re-run"; exit 1; }
           done
           out=$(jq -sc 'add' parts.jsonl)
