@@ -1,7 +1,11 @@
 // Release graduation (.github/workflows/graduate.yml; README "Release graduation"): which cut to test, whether a test's result
 // is the one asked for, and moving the release to graduated (or marking it rejected). GitHub's REST API with GITHUB_TOKEN.
-//   node .github/release/graduate.mjs select        the candidate and its baseline (a dry run without $GITHUB_OUTPUT)
-//   node .github/release/graduate.mjs env [candidate] [baseline]   the test job's env as shell exports (a manual VM run)
+//   node .github/release/graduate.mjs select        the candidate, its baseline always latest: the standing instance's run
+//                                                   (a dry run without $GITHUB_OUTPUT)
+//   node .github/release/graduate.mjs fresh         graduate-fresh.yml's pair: the pending candidate from its oldest supported
+//                                                   baseline (bridge, checkpoint), else latest from the graduated release before it
+//   node .github/release/graduate.mjs fresh-report  (RESULT, RUN_URL, FAILURES) its one issue: opened on a failure, closed on a pass
+//   node .github/release/graduate.mjs env [candidate] [baseline]   the fresh test's env as shell exports (a manual VM run)
 //   node .github/release/graduate.mjs promote <result.json>   (IDENTITY, RUN_ID) graduate it: not a pre-release, latest
 //   node .github/release/graduate.mjs mirror       (IDENTITY, PRODUCT_TOKEN) after promote: the product repo's release for it
 //   node .github/release/graduate.mjs mirror-failed (IDENTITY, RUN_URL) open the one issue when mirror failed
@@ -248,7 +252,9 @@ const summary = (s) => { console.log(s); if (process.env.GITHUB_STEP_SUMMARY) ap
 
 /**
  * The candidate and its baseline, as the test job's env (select's outputs), or null when there is nothing to graduate. By
- * default the oldest pending pre-release above latest, from latest; `want` names them instead (a manual run: `env`).
+ * default the oldest pending pre-release above latest; `want` names them instead (a manual run: `env`). `standing`: the
+ * baseline is latest, as the standing instance runs it; otherwise a candidate that moves the checkpoint, or the first `v`
+ * one, is tested from the oldest release still supported (the fresh install's test).
  */
 async function selection(want = {}) {
   const tagged = (t) => api(`repos/${DISTRO}/releases/tags/${encodeURIComponent(t)}`);
@@ -266,7 +272,7 @@ async function selection(want = {}) {
   // A candidate that moves the checkpoint is tested from the oldest release still supported (latest's checkpoint, or the first
   // release that knows checkpoints), so the run hops through latest to it with the updater's own hop logic.
   // A named baseline (a manual run) is kept as asked.
-  let from = latest, fromFile = baseFile;
+  let from = latest, fromFile = baseFile, bridge = "";
   const [floor, baseFloor] = await Promise.all([floorOf(file.kernel), floorOf(baseFile.kernel)]);
   if (floor?.release) {
     const named = await tagged(floor.release), namedFile = await releaseFile(named);
@@ -278,8 +284,9 @@ async function selection(want = {}) {
   if (moves && file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} moves the checkpoint, so it can't be a manual upgrade`);
   // The first `v` candidate: latest is the bridge (the newest plain release, whose kernel reads `v`). It is tested from the newest
   // graduated release whose kernel doesn't, which the updater can only move to the bridge, then to the candidate.
-  const all = releases.length ? releases : await allReleases();
-  if (c.tag_name.startsWith("v") && !base.startsWith("v") && !want.baseline) {
+  const all = want.standing ? [] : releases.length ? releases : await allReleases();
+  if (want.standing) { /* latest, as the standing instance runs it */ }
+  else if (c.tag_name.startsWith("v") && !base.startsWith("v") && !want.baseline) {
     if (moves || file.upgrade_from_previous === "manual") throw new Error(`${c.tag_name} is the first v release: it can't move the checkpoint or be a manual upgrade`);
     from = await lastBeforeBridge(all, latest);
     fromFile = await releaseFile(from);
@@ -289,10 +296,10 @@ async function selection(want = {}) {
   }
   // A baseline whose updater can't list a `v` candidate goes through the bridge (the newest graduated plain release) first. A
   // checkpoint move starts at the bridge instead (one hop fewer: the first `v` release already proved the way to it).
-  let bridge = c.tag_name.startsWith("v") && !(await kernelAccepts(api, fromFile.kernel, `v${from.tag_name.replace(/^v/, "")}`))
+  if (!want.standing) bridge = c.tag_name.startsWith("v") && !(await kernelAccepts(api, fromFile.kernel, `v${from.tag_name.replace(/^v/, "")}`))
     ? all.filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name) && !r.tag_name.startsWith("v")).sort((a, b) => compare(b.tag_name, a.tag_name))[0]?.tag_name ?? ""
     : "";
-  if (bridge && moves && !want.baseline) { from = await tagged(bridge); fromFile = await releaseFile(from); bridge = ""; }
+  if (bridge && moves && !want.baseline && !want.standing) { from = await tagged(bridge); fromFile = await releaseFile(from); bridge = ""; }
   // The bootstrap: the baseline's own updater must be able to prepare a named pre-release (and hop, when the checkpoint moves).
   const u = await api(`repos/${KERNEL}/contents/kernel/src/updates.ts?ref=${fromFile.kernel}`, { allow404: true });
   const updater = u ? Buffer.from(u.content, "base64").toString("utf8") : "";
@@ -328,12 +335,39 @@ async function reportStall(s) {
 }
 
 async function select() {
-  const s = await selection();
+  const s = await selection({ standing: true });
   if (!s) { summary("**Nothing to graduate**: no pending pre-release newer than latest."); output({ found: "false" }); return; }
   summary(`**Graduating ${s.tag}** (distro ${s.tag_sha.slice(0, 12)}, kernel ${s.kernel.slice(0, 12)}) from ${s.baseline}.`);
   output({ found: "true", ...s });
   // Reporting writes an issue: only in the workflow (the dry run stays read-only), and never stops the graduation itself.
   if (process.env.GITHUB_OUTPUT) await reportStall(s).catch((e) => console.log(`::warning::stall report failed: ${e.message}`));
+}
+
+/** graduate-fresh.yml's pair: the pending candidate (select's oldest supported baseline), else latest from the graduated release before it. */
+async function fresh() {
+  let s = await selection();
+  if (!s) {
+    const graduated = (await allReleases()).filter((r) => !r.draft && !r.prerelease && NAME.test(r.tag_name)).sort((a, b) => compare(b.tag_name, a.tag_name));
+    if (graduated.length < 2) throw new Error("fewer than two graduated releases: nothing to test a fresh install from");
+    s = await selection({ candidate: graduated[0].tag_name, baseline: graduated[1].tag_name });
+  }
+  summary(`**Fresh install test**: ${s.baseline} installed from scratch, then upgraded to ${s.tag}${s.bridge ? ` through ${s.bridge}` : ""}.`);
+  output({ found: "true", ...s });
+}
+export const FRESH_ISSUE = "Nightly fresh-install test failed";
+/** The fresh test's one issue: opened (once) when it failed, closed when it passes again. */
+async function freshReport() {
+  const run = String(process.env.RUN_URL ?? "");
+  if (process.env.RESULT === "success") {
+    const open = await api(`repos/${DISTRO}/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100`);
+    for (const i of open.filter((x) => !x.pull_request && x.title === FRESH_ISSUE)) {
+      await api(`repos/${DISTRO}/issues/${i.number}/comments`, { method: "POST", body: { body: `Passed again: ${run}` } });
+      await api(`repos/${DISTRO}/issues/${i.number}`, { method: "PATCH", body: { state: "closed", state_reason: "completed" } });
+    }
+    return;
+  }
+  const f = process.env.FAILURES?.trim();
+  await openIssue(FRESH_ISSUE, `A fresh install of a graduated release, upgraded with its own updater, failed on a GitHub-hosted runner. This never blocks a release (graduation runs on the standing instance); it is the only test of a from-scratch install and of the bridge and checkpoint hops.${f ? `\n\nFailing checks:\n\`\`\`\n${f.replace(/`/g, "'")}\n\`\`\`` : ""}\n\nRun: ${run}`);
 }
 
 /** A manual run's env (README "Release graduation"): `eval "$(node graduate.mjs env [candidate] [baseline])"`. */
@@ -439,12 +473,14 @@ if (import.meta.main) {
   try {
     if (cmd === "select") await select();
     else if (cmd === "env") await env(arg, process.argv[4]);
+    else if (cmd === "fresh") await fresh();
+    else if (cmd === "fresh-report") await freshReport();
     else if (cmd === "promote" && arg) await promote(arg);
     else if (cmd === "reject") await reject();
     else if (cmd === "mirror") await mirror();
     else if (cmd === "mirror-failed") await mirrorFailed();
     else if (cmd === "rejected") console.log((await allReleases()).filter((r) => r.prerelease && NAME.test(r.tag_name) && rejected(r.body)).map((r) => r.tag_name).join(" "));
-    else { console.error("usage: graduate.mjs select | env [candidate] [baseline] | promote <result.json> | mirror | mirror-failed | reject | rejected"); process.exitCode = 2; }
+    else { console.error("usage: graduate.mjs select | fresh | fresh-report | env [candidate] [baseline] | promote <result.json> | mirror | mirror-failed | reject | rejected"); process.exitCode = 2; }
   } catch (e) {
     (cmd === "env" ? console.error : console.log)(`::error::${e.message}`); // env's stdout is eval'd
     process.exitCode = 1;

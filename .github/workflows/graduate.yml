@@ -1,18 +1,20 @@
 # Release graduation (README "Release graduation"). release.yml publishes every cut as a pre-release: installs' updaters
-# skip it and get.aidenhq.ai keeps serving GitHub's "latest". This workflow graduates one: a fresh test instance on a free
-# GitHub-hosted runner installs the current latest (the baseline) with its own published installer, goes through a new owner's
-# first run, upgrades to the candidate with its own installed updater (kernel/src/updates.ts, AIDENHQ_UPDATE_CANDIDATE) and
-# passes smoke checks. Only then is the candidate made a full release and latest, which installs update to and the site serves.
+# skip it and get.aidenhq.ai keeps serving GitHub's "latest". This workflow graduates one on the standing test instance: a VM
+# on the graduation host that always runs the current latest (the baseline), woken from its snapshot, upgraded to the candidate
+# with its own installed updater (kernel/src/updates.ts, AIDENHQ_UPDATE_CANDIDATE), then checked: a good generation on the
+# candidate and a chat that gets a reply. Only then is the candidate made a full release and latest, which installs update to
+# and the site serves. A fresh install from scratch is graduate-fresh.yml's nightly test, which never blocks a release.
 #   select   (contents: read) the candidate: the OLDEST pre-release newer than latest without the rejected mark
 #            (`graduation: failed <run>` in its notes); exact tag, tag commit, kernel, release id and asset digests. Nothing to
 #            do: the run ends there. Over 24 hours after the candidate was published it also opens one "Graduation stalled" issue
 #            (issues: write; actions: read for the recent runs' failing stage). A baseline whose updater can't prepare a named pre-release fails here (the bootstrap).
-#   test     (no token, no permissions) steps a-e on ubuntu-24.04: disk, baseline install (the candidate's images pre-pulled
-#            beside it), baseline first run (an owner to sign in as), upgrade, smoke checks side by side.
-#            The only job that runs a release's code; it hands promote one small result.json, with each phase's seconds.
+#   test     (no token; the `releases` environment's host key) wake the VM, then in it: the baseline good, the upgrade, smoke
+#            checks side by side (graduate-remote.sh). Main's scripts run in the VM, the candidate's code in the VM only; the
+#            job hands promote one small result.json, with each phase's seconds.
 #   promote  (contents: write) never runs a release's code or reads the instance: checks the result against select's identity,
 #            the test job's success and the release (tag commit, asset digests) through the API, then graduates it; refuses
 #            to move latest back; a re-run of a graduated release does nothing. It closes the open "didn't finish" issues, older rejected cuts' issues and the stall issue.
+#   settle   (the host key) after promote: the VM becomes the new snapshot when the candidate is now latest, else it sleeps.
 #   mirror   (own job, after promote) the product repo's release for it, with the notes: a GitHub App token for that repo
 #            (contents: write), only when its secrets are set; a failure opens one issue and leaves the graduation alone.
 #   reject   (contents: write, issues: write) when test or promote failed: the rejected mark and one issue. A rejected
@@ -20,9 +22,10 @@
 # Triggers: release.yml dispatches it when its publish succeeds (its `graduate` job; not workflow_run, which never fires for
 # a release the nightly started with GITHUB_TOKEN), every 6 hours (catches up on anything missed), and by hand. Only from
 # main; one run at a time and none cancelled (select picks the work, so a dropped queued run loses nothing). No
-# pull_request_target: a fork's code never meets the secret. The secret GRADUATE_OPENROUTER_KEY (a spend-capped OpenRouter
-# key) is the model key of the test instance, the only secret here; the test job runs the candidate's code with it.
-# release.yml's review job uses it too (only that job), for the last release's AI reviewer.
+# pull_request_target: a fork's code never meets a secret. Secrets: the `releases` environment (deployment branches: main
+# only) holds GRADUATE_SSH_KEY (the host's `graduate` key, limited to its entry point's verbs), GRADUATE_KNOWN_HOSTS and
+# GRADUATE_HOST, beside the releases App's. The VM keeps its own model key (GRADUATE_OPENROUTER_KEY's value, set when the
+# VM was set up). release.yml's review job and graduate-fresh.yml use GRADUATE_OPENROUTER_KEY itself.
 name: graduate
 on:
   schedule:
@@ -47,8 +50,6 @@ jobs:
       tag_sha: ${{ steps.pick.outputs.tag_sha }}
       kernel: ${{ steps.pick.outputs.kernel }}
       baseline: ${{ steps.pick.outputs.baseline }}
-      baseline_install_digest: ${{ steps.pick.outputs.baseline_install_digest }}
-      bridge: ${{ steps.pick.outputs.bridge }}
       candidate_file_digest: ${{ steps.pick.outputs.candidate_file_digest }}
       identity: ${{ steps.pick.outputs.identity }}
     steps:
@@ -63,16 +64,21 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node .github/release/graduate.mjs select
 
+  # The standing test instance (README "Release graduation"): a VM on the graduation host that runs latest, woken from its
+  # snapshot, upgraded to the candidate by its own updater, then checked. The job reaches the host only through its entry
+  # point (graduation-host.sh, the user `graduate`, one verb per SSH call) with the key in the `releases` environment, which
+  # only main can use: a fork's PR, or any branch but main, never reaches it. This checkout (main) runs inside the VM; the
+  # runner and the host run nothing of a release. It hands promote one small result.json, with each phase's seconds.
   test:
     needs: select
     if: needs.select.outputs.found == 'true'
-    runs-on: ubuntu-24.04
-    # Every step has its own bound (a step timeout is a failure; the scripts' own waits are shorter still), within the job's.
-    timeout-minutes: 360
+    environment: releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions: {}
     outputs:
       # "candidate" once the instance's updater prepared the candidate (its move began): a failure before that is the
-      # baseline's, the runner's or a rate limit's, never the candidate's.
+      # baseline's, the host's or a rate limit's, never the candidate's.
       reached: ${{ steps.result.outputs.reached }}
       # passed, failed (a check ran and said no), harness (the test hit its own limit) or incomplete; empty when the job was
       # cut short before its result.
@@ -84,10 +90,9 @@ jobs:
       TAG_SHA: ${{ needs.select.outputs.tag_sha }}
       KERNEL: ${{ needs.select.outputs.kernel }}
       BASELINE: ${{ needs.select.outputs.baseline }}
-      BASELINE_INSTALL_DIGEST: ${{ needs.select.outputs.baseline_install_digest }}
-      BRIDGE: ${{ needs.select.outputs.bridge }}
       CANDIDATE_FILE_DIGEST: ${{ needs.select.outputs.candidate_file_digest }}
       IDENTITY: ${{ needs.select.outputs.identity }}
+      GRADUATE_HOST: ${{ secrets.GRADUATE_HOST }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,42 +100,28 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.x
-      - name: Scratch for the run (account, authenticator key, cookies; never uploaded)
+      - name: The host's key and address (never printed)
+        env:
+          SSH_KEY: ${{ secrets.GRADUATE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.GRADUATE_KNOWN_HOSTS }}
         run: |
-          mkdir -m 0700 "$RUNNER_TEMP/grad"
-          echo "GRAD_DIR=$RUNNER_TEMP/grad" >> "$GITHUB_ENV"
-          echo "Graduating $TAG (kernel ${KERNEL:0:12}) from $BASELINE" >> "$GITHUB_STEP_SUMMARY"
-      - name: a. Service user and disk
-        timeout-minutes: 10
-        run: bash .github/release/graduate-instance.sh prepare
-      # In the background until the install has ended and its images are pulled (prepull.log); never a check.
-      - name: a. Pre-pull the candidate's images the baseline runs
+          mkdir -m 0700 "$RUNNER_TEMP/grad" "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$SSH_KEY" >"$RUNNER_TEMP/ssh/key" && chmod 0600 "$RUNNER_TEMP/ssh/key"
+          printf '%s\n' "$KNOWN_HOSTS" >"$RUNNER_TEMP/ssh/known_hosts"
+          { echo "GRAD_DIR=$RUNNER_TEMP/grad"; echo "GRADUATE_SSH_KEY_FILE=$RUNNER_TEMP/ssh/key"; echo "GRADUATE_KNOWN_HOSTS_FILE=$RUNNER_TEMP/ssh/known_hosts"; } >>"$GITHUB_ENV"
+          echo "Graduating $TAG (kernel ${KERNEL:0:12}) from $BASELINE on the standing instance" >> "$GITHUB_STEP_SUMMARY"
+      - name: a. Wake the standing instance
         timeout-minutes: 5
-        run: bash .github/release/graduate-instance.sh prepull-start
-      - name: b. Install the baseline with its own installer
-        timeout-minutes: 45
-        env:
-          OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
-        run: bash .github/release/graduate-instance.sh install
-      - name: c. Baseline first run
-        timeout-minutes: 15
-        env:
-          GRADUATE_OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
-        run: node .github/release/graduate-scenario.mjs baseline
-      - name: d. Upgrade to the candidate with the installed updater
-        id: upgrade
-        # One checkpoint hop (up to 100 minutes) before the candidate's own 125.
-        timeout-minutes: 245
-        run: bash .github/release/graduate-instance.sh upgrade
-      # Only after an upgrade that finished (a check after a cut-short upgrade would "fail" what was never tested): the release
-      # and generation and a fresh reply from Aiden, side by side, each within its bound.
-      - name: e. Smoke checks
+        run: bash .github/release/graduate-remote.sh wake
+      # Inside the VM: begin (the baseline, good), the candidate's images pulled beside the check, the upgrade by the installed
+      # updater, then the smoke checks side by side (the release and generation, a fresh reply from Aiden).
+      - name: d. Upgrade to the candidate and smoke checks
         timeout-minutes: 30
-        run: node .github/release/graduate-scenario.mjs smoke
+        run: bash .github/release/graduate-remote.sh run
       - name: Result
         id: result
         if: ${{ !cancelled() }}
-        run: bash .github/release/graduate-instance.sh result
+        run: node .github/release/graduate-checks.mjs result
       - name: Passed
         if: ${{ !cancelled() }}
         env:
@@ -143,10 +134,8 @@ jobs:
           retention-days: 30
       - name: Logs (secrets redacted)
         if: failure()
-        timeout-minutes: 10
-        env:
-          GRADUATE_OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
-        run: bash .github/release/graduate-instance.sh logs "$RUNNER_TEMP/grad-logs"
+        timeout-minutes: 5
+        run: bash .github/release/graduate-remote.sh logs "$RUNNER_TEMP/grad-logs"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -181,6 +170,36 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/release/graduate.mjs promote "$RUNNER_TEMP/result/result.json"
+
+  # The standing instance after the run, off the critical path: when the candidate is now GitHub's latest it becomes the
+  # instance's new snapshot; otherwise (rejected, not judged, promotion failed) the VM sleeps and the next wake is back on
+  # latest. A run cut short before this leaves the VM awake: the next wake starts it from the snapshot again, and the host
+  # stops a VM awake for 45 minutes.
+  settle:
+    needs: [select, test, promote]
+    if: ${{ always() && needs.select.outputs.found == 'true' && needs.test.result != 'skipped' }}
+    environment: releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.select.outputs.tag }}
+      GRADUATE_HOST: ${{ secrets.GRADUATE_HOST }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          SSH_KEY: ${{ secrets.GRADUATE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.GRADUATE_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -m 0700 "$RUNNER_TEMP/grad" "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$SSH_KEY" >"$RUNNER_TEMP/ssh/key" && chmod 0600 "$RUNNER_TEMP/ssh/key"
+          printf '%s\n' "$KNOWN_HOSTS" >"$RUNNER_TEMP/ssh/known_hosts"
+          GRAD_DIR="$RUNNER_TEMP/grad" GRADUATE_SSH_KEY_FILE="$RUNNER_TEMP/ssh/key" GRADUATE_KNOWN_HOSTS_FILE="$RUNNER_TEMP/ssh/known_hosts" \
+            bash .github/release/graduate-remote.sh settle
 
   # The graduated release on the product repo, so its releases page shows what changed. A job of its own (a failure opens one
   # issue and never touches the graduation; re-run the job to retry). It runs only when PRODUCT_RELEASE_APP_ID and

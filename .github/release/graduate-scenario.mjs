@@ -4,6 +4,9 @@
 //                                         instance has an owner to sign in as; not a check
 //   node graduate-scenario.mjs smoke      after the upgrade, side by side and each within its bound: the release and its
 //                                         generation, and a fresh reply from Aiden (graduate-checks.mjs runParallel)
+//   node graduate-scenario.mjs file-now <release>   the owner's Update now on the kernel's Updates page, for the release
+//                                         the updater's check just prepared: the kernel files it at once instead of at
+//                                         its next updates pass (up to 5 minutes); not a check
 // State lives in $GRAD_DIR (root of the run's scratch, 0700): the account, the authenticator key and the cookies, never printed.
 // The model key comes from GRADUATE_OPENROUTER_KEY, for the first run's model step when it asks. Model-dependent steps
 // retry within fixed bounds; nothing waits unbounded.
@@ -189,6 +192,24 @@ async function chatReply(label) {
   return { ok: false, note: `no reply: ${last}` };
 }
 
+// ------------------------------------------------------------------------------------------------ Update now
+/** The kernel's Updates page as the signed-in owner (a fresh sign-in when the session is gone, e.g. after a snapshot's wake). */
+async function updatesPage() {
+  const K = session.kernel;
+  want(K, "no account to sign in with (the baseline's first run didn't finish)");
+  let r = await req("GET", `${K}/updates`);
+  if (r.status !== 200) { await signInOnce(); r = await req("GET", `${K}/updates`); }
+  want(r.status === 200 && csrfOf(r.text), `the Updates page: ${r.status}`);
+  return r;
+}
+async function fileNow(release) {
+  want(/^v?\d{4}\.\d{1,2}(\.\d+){0,2}$/.test(release ?? ""), "file-now <release>"); // nightly.mjs NAME
+  const t0 = Date.now(), page = await updatesPage();
+  const r = await req("POST", `${session.kernel}/updates`, { form: { csrf: csrfOf(page.text), release } });
+  want(r.status === 200, `Update now for ${release}: ${r.status} ${r.text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200)}`);
+  log(`Update now pressed for ${release} (${Date.now() - t0} ms)`);
+}
+
 // ------------------------------------------------------------------------------------------------ the two phases
 async function baseline() {
   const t0 = Date.now();
@@ -211,7 +232,8 @@ const cmd = process.argv[2];
 try {
   if (cmd === "baseline") await baseline();
   else if (cmd === "smoke") await smoke();
-  else { console.error("usage: graduate-scenario.mjs baseline | smoke"); process.exitCode = 2; }
+  else if (cmd === "file-now") await fileNow(process.argv[3]);
+  else { console.error("usage: graduate-scenario.mjs baseline | smoke | file-now <release>"); process.exitCode = 2; }
 } catch (e) {
   console.log(`::error::${e.message}`);
   process.exitCode = 1;
