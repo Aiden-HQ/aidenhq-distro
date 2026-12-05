@@ -278,17 +278,17 @@ jobs:
         env:
           CHAINS: ${{ steps.list.outputs.chains }}
         run: |
+          # pipefail: a lookup pipeline that breaks (xargs can't start a worker) stops the plan, never reads as "every image present".
+          set -o pipefail
           owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
-          todo='[]'
-          while read -r chain; do
-            missing=0
-            for row in $(jq -r '.[] | "\(.name):\(.key)"' <<<"$chain"); do
-              for arch in amd64 arm64; do
-                docker buildx imagetools inspect "ghcr.io/$owner/${row%%:*}:k-${row##*:}-$arch" >/dev/null 2>&1 || missing=1
-              done
-            done
-            [ "$missing" = 0 ] || todo=$(jq -c --argjson c "$chain" '. + [$c]' <<<"$todo")
-          done < <(jq -c '.[]' <<<"$CHAINS")
+          export owner
+          # Every platform tag the chains name, looked up twenty-four at a time (one at a time took 39 s): those the registry lacks.
+          # shellcheck disable=SC2016  # $0 expands in the inner bash
+          missing=$(jq -r '.[][] | "\(.name):k-\(.key)-amd64", "\(.name):k-\(.key)-arm64"' <<<"$CHAINS" \
+            | xargs -P 24 -n 1 bash -c 'docker buildx imagetools inspect "ghcr.io/$owner/$0" >/dev/null 2>&1 || echo "$0"' \
+            | jq -Rsc 'split("\n") | map(select(length > 0))')
+          # A chain with any image missing for either platform builds (in the plan's order); the other chains are reused.
+          todo=$(jq -c --argjson m "$missing" 'map(select(any(.[]; . as $i | $m | any(.[]; startswith("\($i.name):k-\($i.key)-")))))' <<<"$CHAINS")
           # Longest chains first: a free-plan org runs 20 jobs at once, so the matrix queues, and the longest chain (the computer
           # images, built one after another) is the critical path: it must start in the first wave, not the last. (Stable sort.)
           todo=$(jq -c 'sort_by(-length)' <<<"$todo")
@@ -333,8 +333,10 @@ jobs:
       CHAIN: ${{ toJSON(matrix.chain) }}
       ARCH: ${{ matrix.arch }}
     steps:
-      # The paperclip chain unpacks upstream's 16.5 GB image before it copies /app out: free the toolchains this job never uses.
-      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h / | tail -1
+      # The paperclip chain unpacks upstream's 16.5 GB image before it copies /app out: free the toolchains this job never uses. Only
+      # there: the delete itself took 12-156 s a leg, longer than most legs' build.
+      - if: matrix.chain[0].name == 'paperclip'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h / | tail -1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: kernel-set
