@@ -1,5 +1,6 @@
 // Run inside an OLD release's kernel checkout (copied to its kernel/src by upgrade.sh): the pin that release's own updater
-// commits to move an instance to a newer release, minus the network checks. Writes the pinned instance.yaml.
+// commits to move an instance to a newer release, minus the network checks. Writes the pinned instance.yaml. upgrade.sh exports
+// pinText from that checkout's updates.ts when the release keeps it private (product #2734 dropped the export).
 //   node kernel/src/pin-as-installed.ts <instance.yaml> <new release file> <release> <distro sha>
 import { readFileSync, writeFileSync } from "node:fs";
 import YAML from "yaml";

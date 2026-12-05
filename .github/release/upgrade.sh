@@ -121,10 +121,11 @@ if [ "$ok" = 1 ]; then
       && git -C "$here" show "$relsha:releases/$rel.json" >"$u/new-release.json"; }; then
     tail -20 "$u/compile.log" 2>/dev/null || true; echo "::error::upgrade from $R: couldn't set up $R's product (${RK:0:12}) in $old"; ok=0
   elif ! out=$(git -C "$u/instance" checkout -q -b "release/$rel" && cp "$here/.github/release/pin-as-installed.ts" "$old/kernel/src/pin-as-installed.ts" \
+      && { grep -qE '^export (function pinText|\{[^}]*\bpinText\b)' "$old/kernel/src/updates.ts" || printf '\nexport { pinText };\n' >>"$old/kernel/src/updates.ts"; } \
       && cd "$old" && node kernel/src/pin-as-installed.ts "$u/instance/instance.yaml" "$u/new-release.json" "$rel" "$relsha" 2>&1); then
     echo "$out"; echo "::error::upgrade from $R: $R's updater refused to pin $rel"; ok=0
   else
-    echo "$out"; rm -f "$old/kernel/src/pin-as-installed.ts"
+    echo "$out"; rm -f "$old/kernel/src/pin-as-installed.ts"; git -C "$old" checkout -q -- kernel/src/updates.ts
     # The pin commit on release/<name>, as the updater's prepare commits it, then filed as the kernel.apply $R's kernel files
     # and reviewed by $R's own AI reviewer (review-as-installed.ts): a release an install would reject never ships.
     git -C "$u/instance" -c user.name=updater -c user.email=updater@aidenhq.invalid commit -q -am "update: AidenHQ $rel (the updater, from $R)" \
