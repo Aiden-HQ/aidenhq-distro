@@ -484,6 +484,9 @@ jobs:
             pin=${PAPERCLIP##*@}
             [ "$(jq -r '.images.paperclip // empty | split("@")[1]' "$f")" = "$pin" ] \
               || { echo "::error::$f images.paperclip isn't the product's Paperclip pin $pin"; exit 1; }
+          else
+            # Built like the others, but the hosted chart renders no Paperclip without its digest.
+            jq -e '.images.paperclip' "$f" >/dev/null || { echo "::error::$f has no images.paperclip, which this release builds"; exit 1; }
           fi
           for ref in $(jq -r '.images[]' "$f"); do
             archs=$(docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest") | .platform.architecture] | sort | join(",")')
