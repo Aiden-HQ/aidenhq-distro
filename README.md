@@ -329,7 +329,7 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   tag filter reject them by construction, and the manifests live in `core/releases/` so nothing that reads `releases/` sees them.
 - `release-core.yml` is dispatched by hand on main (`kernel` = a product main sha with `ci-required` green). Nothing schedules
   it until phase 9. Stage 1 builds the `aidenhq` image and each official service image (`ghcr.io/aiden-hq/aidenhq-<name>-adapter` from the product's
-  `core/modules/<name>/adapter/Dockerfile`, and `ghcr.io/aiden-hq/aidenhq-gate` from `core/modules/apps-platform/gate/Dockerfile`; amd64 and arm64), their digests joining the manifest's `images`, and the updater binaries, writes
+  `core/modules/<name>/adapter/Dockerfile`, `ghcr.io/aiden-hq/aidenhq-gate` from `core/modules/apps-platform/gate/Dockerfile`, and the agent computer `ghcr.io/aiden-hq/aidenhq-computer` from `core/image/Dockerfile`; amd64 and arm64), their digests joining the manifest's `images`, and the updater binaries, writes
   `core/releases/core-<name>.json` through the releases App, tags it and dispatches stage 2 on the tag. Stage 2 verifies the
   tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`, then re-reads
   GitHub's latest and fails if it is not a legacy name.

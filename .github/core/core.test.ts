@@ -56,19 +56,22 @@ test("release-core.yml: manual dispatch and core tags only, nothing scheduled, n
   expect(text).toContain('[ "$HANDED_OFF" != true ]');
 });
 
-test("release-core.yml builds each official service image (the adapters and the apps gate) for both platforms and merges the same set into the manifest", () => {
+test("release-core.yml builds each official service image (the adapters, the apps gate and the agent computer) for both platforms and merges the same set into the manifest", () => {
   const text = readFileSync(join(import.meta.dir, "../workflows/release-core.yml"), "utf8");
   const wf = Bun.YAML.parse(text) as { jobs: Record<string, any> };
   const built: string[] = wf.jobs.service.strategy.matrix.image;
   expect(wf.jobs.service.strategy.matrix.arch).toEqual(["amd64", "arm64"]);
-  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate"]);
+  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer"]);
   expect(wf.jobs.merge.needs).toContain("service");
   // The merge step loops over the same images, so no built image is left out of the manifest and none is named that was not built.
   const looped = /for image in ([a-z0-9 -]+); do/.exec(text)?.[1]?.split(" ");
   expect(looped).toEqual(built);
   // The gate's own Dockerfile; each adapter's from its module.
-  expect(text).toContain("gate) file=core/modules/apps-platform/gate/Dockerfile ;;");
-  expect(text).toContain('*-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ;;');
+  // The gate and each adapter from core/ (they depend on core's workspace); the computer from the product root, as `bun run image` builds it.
+  expect(text).toContain("gate) file=core/modules/apps-platform/gate/Dockerfile ctx=core ;;");
+  expect(text).toContain("computer) file=core/image/Dockerfile ctx=. ;;");
+  expect(text).toContain('*-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ctx=core ;;');
+  expect(text).toContain('--push "$ctx"');
   // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.
   expect(text).toContain('ghcr.io/aiden-hq/aidenhq-$image');
   expect(text).toContain('{($k): $ref}');

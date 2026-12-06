@@ -2,7 +2,7 @@
 # releases/, which legacy tools read), and a core release is never GitHub's "latest": get.aidenhq.ai and every legacy updater read
 # latest and would be handed a release they cannot install. Phase 9 switches the line; until then this is manual only.
 #   Stage 1 (Run workflow on main, kernel = a product main sha): check the kernel, build the aidenhq image and each official service
-#   image (the foreign-runtime adapters and the apps gate, built from the kernel's core/ directory) for amd64 and arm64, and
+#   image (the foreign-runtime adapters, the apps gate and the agent computer) for amd64 and arm64, and
 #   the updater binaries, write core/releases/core-<name>.json, put it on main through the releases App, tag it, and dispatch
 #   stage 2 on the tag (a tag pushed with GITHUB_TOKEN starts no workflow; a dispatch does). The updater binaries wait as assets of
 #   a DRAFT release until stage 2.
@@ -115,22 +115,23 @@ jobs:
             --cache-to "type=registry,ref=ghcr.io/aiden-hq/aidenhq:buildcache-$ARCH,mode=max" \
             --tag "ghcr.io/aiden-hq/aidenhq:$NAME-$ARCH" --push .
 
-  # The official service images, each its own repository (ghcr.io/aiden-hq/aidenhq-<image>), built from the product's core/ directory:
-  # the foreign-runtime adapters (a module that holds a vendor session no worker can: TDLib, whatsmeow; core/modules/<name>/adapter,
-  # which depends on core/sdk) and the apps gate (core/modules/apps-platform/gate). Their digests join the manifest's images beside
+  # The official service images, each its own repository (ghcr.io/aiden-hq/aidenhq-<image>): the foreign-runtime adapters (a module
+  # that holds a vendor session no worker can: TDLib, whatsmeow; core/modules/<name>/adapter, which depends on core/sdk) and the apps
+  # gate (core/modules/apps-platform/gate), each built from the product's core/ directory, and the agent computer every sandbox runs
+  # (core/image/Dockerfile, built from the product root, as `bun run image` does). Their digests join the manifest's images beside
   # aidenhq, keyed by image; `foreign` (core/release-pins.json) names which image a module runs.
   service:
     needs: decide
     name: service ${{ matrix.image }} (${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    timeout-minutes: 90 # the computer image is the large one
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: true
       matrix:
-        image: [telegram-adapter, whatsapp-adapter, gate]
+        image: [telegram-adapter, whatsapp-adapter, gate, computer]
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
@@ -156,15 +157,16 @@ jobs:
       - name: Build and push this platform's image
         run: |
           case "$IMAGE" in
-            gate) file=core/modules/apps-platform/gate/Dockerfile ;;
-            *-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ;;
+            gate) file=core/modules/apps-platform/gate/Dockerfile ctx=core ;;
+            computer) file=core/image/Dockerfile ctx=. ;;
+            *-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ctx=core ;;
             *) echo "::error::no Dockerfile for $IMAGE"; exit 1 ;;
           esac
           docker buildx build --platform "linux/$ARCH" --file "$file" --provenance=false --sbom=false \
             --build-arg "REVISION=$KERNEL" \
             --cache-from "type=registry,ref=ghcr.io/aiden-hq/aidenhq-$IMAGE:buildcache-$ARCH" \
             --cache-to "type=registry,ref=ghcr.io/aiden-hq/aidenhq-$IMAGE:buildcache-$ARCH,mode=max" \
-            --tag "ghcr.io/aiden-hq/aidenhq-$IMAGE:$NAME-$ARCH" --push core
+            --tag "ghcr.io/aiden-hq/aidenhq-$IMAGE:$NAME-$ARCH" --push "$ctx"
 
   # One multi-arch image by digest, its packaged schema, the service images' digests, and the product's pinned upstream and foreign-runtime images.
   merge:
@@ -208,7 +210,7 @@ jobs:
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
           # Each service image built above: its two platforms into one multi-arch image, by digest, keyed by image.
           services='{}'
-          for image in telegram-adapter whatsapp-adapter gate; do
+          for image in telegram-adapter whatsapp-adapter gate computer; do
             arepo="ghcr.io/aiden-hq/aidenhq-$image"
             docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
             adigest=$(docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
