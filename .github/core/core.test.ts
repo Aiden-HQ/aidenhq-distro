@@ -56,6 +56,21 @@ test("release-core.yml: manual dispatch and core tags only, nothing scheduled, n
   expect(text).toContain('[ "$HANDED_OFF" != true ]');
 });
 
+test("release-core.yml builds each foreign adapter image for both platforms and merges the same set into the manifest", () => {
+  const text = readFileSync(join(import.meta.dir, "../workflows/release-core.yml"), "utf8");
+  const wf = Bun.YAML.parse(text) as { jobs: Record<string, any> };
+  const built: string[] = wf.jobs.adapter.strategy.matrix.adapter;
+  expect(wf.jobs.adapter.strategy.matrix.arch).toEqual(["amd64", "arm64"]);
+  expect(built.length).toBeGreaterThan(0);
+  expect(wf.jobs.merge.needs).toContain("adapter");
+  // The merge step loops over the same adapters, so no built image is left out of the manifest and none is named that was not built.
+  const looped = /for adapter in ([a-z0-9 -]+); do/.exec(text)?.[1]?.split(" ");
+  expect(looped).toEqual(built);
+  // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.
+  expect(text).toContain('ghcr.io/aiden-hq/aidenhq-$adapter-adapter');
+  expect(text).toContain('{($k): $ref}');
+});
+
 test("nameFor: the day's first cut, then .1, .2, asking about each candidate (sync or async)", async () => {
   const day = new Date("2026-12-20T18:00:00Z");
   expect(await nameFor(day, () => false)).toBe("core-2026.12.20");
