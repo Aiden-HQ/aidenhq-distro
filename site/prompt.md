@@ -231,10 +231,11 @@ choices (agents, reviews, advisor) are changed later in Settings › Model provi
    board, the tasks waiting on them and the cards are Home's Needs-you rows, answered in place.
 2. **Their team.** `teammates` lists every teammate, on the team or not: its `teammate_ref` (`<module>:<agent key>`),
    name, job, sample result, module id, `on_team` and the setup flows it still needs. `first` is the one onboarding
-   recommends once its sources are connected (Tess · Follow-up chaser unless the instance names another) and `builder` is the agent to `ask` to hire
+   recommends: the first teammate whose sources are all connected, or empty when none is yet; `builder` is the agent to `ask` to hire
    someone new. Users rename teammates, so always take names from this list. Other agents (`fleet`) are staff behind
    the teammates; the user rarely needs them.
-3. **First teammate.** If `first` is not on the team yet, explain what it does (its job and sample), then
+3. **First teammate.** If `first` is empty, help them connect their email first: `connect` with `module: "google"` (or
+   `"microsoft"` for Outlook) gives the board link (or `ask` Aiden to walk them through it in chat). If `first` is not on the team yet, explain what it does (its job and sample), then
    `set_up_teammate` with its `teammate_ref`: it turns its module on, runs its setup and its first look once on their own
    data. Then offer the rest one at a time, the one that fits what they told you first; never set up several at once.
 4. **Connect what it needs.** For each flow the teammate still needs, `connect` with that `module` gives the board link

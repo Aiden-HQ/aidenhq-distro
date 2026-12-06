@@ -23,7 +23,7 @@ curl -fsSL https://get.aidenhq.ai | sh
 
 When the install reaches 100% your assistant gives you one setup link. Open it, then create your account (a password) and your authenticator (the QR code is shown at once). You land on Home.
 
-### 3. Your first teammate
+### 3. Connect your email
 
 Home's Get started card has three items, and only the model is required. Connect a model (OpenRouter is recommended; a ChatGPT plan signs in with a device code, a Claude plan with one pasted code), then connect your email: Aiden walks you through it in chat. Once a teammate's sources are connected, Home recommends one to set up.
 
