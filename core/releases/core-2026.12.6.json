@@ -1,0 +1,20 @@
+{
+  "foreign": {},
+  "format": 1,
+  "images": {
+    "aidenhq": "ghcr.io/aiden-hq/aidenhq@sha256:51715e53ca24dd44e5992830e72e847adde1496fcf795fb5c5bfa2e94c029681",
+    "caddy": "docker.io/library/caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b",
+    "cloudflared": "docker.io/cloudflare/cloudflared@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba",
+    "postgres": "docker.io/pgvector/pgvector@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa"
+  },
+  "kernel": "298dac55ff3d443f106214d6d13c64697b62a9d6",
+  "min_from": null,
+  "notes": [],
+  "release": "core-2026.12.6",
+  "schema": 26,
+  "updater": {
+    "linux-amd64": "sha256:28aaf9a5c606a0b24db77509628a3c0956e2b9a6a8f1d784a0ef9cf37a15b4c4",
+    "linux-arm64": "sha256:4e785445fc9ac2f1a83eca9781fb77164955b61dda6022d47cbcfcfc0248d3f0"
+  },
+  "upgrade": "auto"
+}
