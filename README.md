@@ -54,6 +54,7 @@ This repo is the distribution of AidenHQ: how you get a tested set of the kernel
 | `install.sh` | The installer `curl -fsSL https://get.aidenhq.ai \| sh` runs. See [INSTALL.md](INSTALL.md). |
 | `installer/` | `test.sh`, an offline test of the installer's release checks (`sh installer/test.sh`, needs only POSIX sh and git). `RESEARCH.md` has the design notes. |
 | `releases/` | One manifest per release, for example `releases/2026.11.json`. |
+| `core/` | The new-core line: `core/install.sh` (placeholder) and, once cut, `core/releases/core-*.json` (README "New-core releases"). |
 | `site/` | The aidenhq.ai website (static files, `llms.txt`, `prompt.md`). |
 | `web/`, `wrangler.jsonc` | The Cloudflare Worker that serves `install.sh` at get.aidenhq.ai and the site. |
 
@@ -319,6 +320,25 @@ or the owner's tap on its board), then `save`.
 
 An install whose updater predates the graduated filter ignores the pre-release flag and takes a cut as soon as its
 release run passes. The gate holds for an install once it runs a release with the filter.
+
+### New-core releases
+
+The rebuilt core ships as a separate release line, cut from the same product `main` and never visible to legacy tooling:
+
+- Tags are `core-<YYYY.M.D[.N]>` (`core-2026.12.20`, `core-2026.12.20.1`). The legacy `NAME` (`^v?\d{4}…`) and `release.yml`'s
+  tag filter reject them by construction, and the manifests live in `core/releases/` so nothing that reads `releases/` sees them.
+- `release-core.yml` is dispatched by hand on main (`kernel` = a product main sha with `ci-required` green). Nothing schedules
+  it until phase 9. Stage 1 builds the `aidenhq` image (amd64 and arm64) and the updater binaries, writes
+  `core/releases/core-<name>.json` through the releases App, tags it and dispatches stage 2 on the tag. Stage 2 verifies the
+  tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`, then re-reads
+  GitHub's latest and fails if it is not a legacy name.
+- Promotion (`.github/core/promote.ts`, used by graduate-core, phase 7 Task 9) clears the pre-release flag, again with
+  `make_latest: "false"`, and if latest still moved to a `core-*` it puts it back on the newest graduated legacy release,
+  opens an issue and fails. A graduated core release is installable by its explicit URL only.
+- Not built yet (phases 3b and 5, then phase 7 Tasks 6 and 9): the product's `core/Dockerfile`, `core/bin/updater.ts` and
+  `core/release-pins.json` at the kernel sha (pinned postgres, caddy and cloudflared digests, foreign-runtime and sandbox
+  images), the real `core/install.sh` (today a placeholder that refuses to install), and `graduate-core.yml`. Until they
+  exist, `release-core` stops in its first job.
 
 ### get.aidenhq.ai
 
