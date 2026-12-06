@@ -332,7 +332,7 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   `core/releases/core-<name>.json` through the releases App, tags it and dispatches stage 2 on the tag. Stage 2 verifies the
   tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`, then re-reads
   GitHub's latest and fails if it is not a legacy name.
-- Promotion (`.github/core/promote.ts`, used by graduate-core, phase 7 Task 9) clears the pre-release flag, again with
+- Promotion (`.github/core/promote.ts`, used by graduate-core, phase 7 Task 9; it needs a result naming the tag with `passed: true`) clears the pre-release flag, again with
   `make_latest: "false"`, and if latest still moved to a `core-*` it puts it back on the newest graduated legacy release,
   opens an issue and fails. A graduated core release is installable by its explicit URL only.
 - Not built yet (phases 3b and 5, then phase 7 Tasks 6 and 9): the product's `core/Dockerfile`, `core/bin/updater.ts` and

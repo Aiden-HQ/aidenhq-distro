@@ -13,17 +13,19 @@ export interface Api {
   release(tag: string): Promise<Rel>;
   patch(id: number, body: Record<string, unknown>): Promise<void>;
   latest(): Promise<Rel | null>;
-  releases(): Promise<Rel[]>;
+  /** One page (1-based) of the repository's releases, newest first; empty past the end. */
+  releases(page: number): Promise<Rel[]>;
   issue(title: string, body: string): Promise<void>;
 }
-/** What a graduation run reports: it names the release it tested. */
-export type Result = { release: string };
+/** What a graduation run reports: the release it tested and an explicit verdict. graduate-core (phase 7 Task 9) writes it. */
+export type Result = { release: string; passed: true };
 
 export const legacyLatest = (r: Rel | null): boolean => !!r && LEGACY_NAME.test(r.tag_name);
 
 export async function promote(tag: string, result: Result, api: Api): Promise<void> {
   if (!CORE_NAME.test(tag)) throw new Error(`${tag} is not a core release`);
   if (result?.release !== tag) throw new Error(`the result names ${String(result?.release)}, not ${tag}: refused`);
+  if (result.passed !== true) throw new Error(`the result for ${tag} is not a passing graduation verdict: refused`);
   const rel = await api.release(tag);
   if (rel.draft || rel.tag_name !== tag) throw new Error(`${tag} is not a published release`);
   await api.patch(rel.id, { prerelease: false, make_latest: "false" });
@@ -34,7 +36,12 @@ export async function promote(tag: string, result: Result, api: Api): Promise<vo
   const was = now?.tag_name ?? "(none)";
   let fixed: string | null = null, why = "";
   try {
-    const legacy = (await api.releases()).filter((r) => !r.draft && !r.prerelease && LEGACY_NAME.test(r.tag_name)).sort((a, b) => compare(b.tag_name, a.tag_name))[0];
+    let legacy: Rel | undefined;
+    for (let page = 1; ; page++) {
+      const rows = await api.releases(page);
+      for (const r of rows) if (!r.draft && !r.prerelease && LEGACY_NAME.test(r.tag_name) && (!legacy || compare(r.tag_name, legacy.tag_name) > 0)) legacy = r;
+      if (rows.length < 100) break;
+    }
     if (!legacy) why = "no graduated legacy release was found";
     else {
       await api.patch(legacy.id, { make_latest: "true" });
@@ -65,7 +72,7 @@ function ghApi(repo: string, token: string): Api {
     release: (tag) => call(`releases/tags/${encodeURIComponent(tag)}`),
     patch: async (id, body) => { await call(`releases/${id}`, { method: "PATCH", body: JSON.stringify(body) }); },
     latest: () => call("releases/latest", {}, true),
-    releases: async () => (await call("releases?per_page=100")) as Rel[],
+    releases: async (page) => (await call(`releases?per_page=100&page=${page}`)) as Rel[],
     issue: async (title, body) => { await call("issues", { method: "POST", body: JSON.stringify({ title, body }) }); },
   };
 }

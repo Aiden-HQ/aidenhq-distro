@@ -96,6 +96,8 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
+          # The BuildKit daemon, by digest (moby/buildkit v0.35.1, 2026-11-19): the setup action's own pin does not fix it.
+          driver-opts: image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -132,6 +134,9 @@ jobs:
           sparse-checkout: core/release-pins.json
           sparse-checkout-cone-mode: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # The BuildKit daemon, by digest (moby/buildkit v0.35.1, 2026-11-19): the setup action's own pin does not fix it.
+          driver-opts: image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -143,8 +148,8 @@ jobs:
           docker buildx imagetools create --tag "$repo:$NAME" "$repo:$NAME-amd64" "$repo:$NAME-arm64"
           digest=$(docker buildx imagetools inspect "$repo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
           ref="$repo@$digest"
-          archs=$(docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[].platform.architecture] | sort | join(",")')
-          [ "$archs" = "amd64,arm64" ] || { echo "::error::$ref has platforms '$archs'"; exit 1; }
+          archs=$(docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
+          [ "$archs" = "amd64,arm64" ] || { echo "::error::$ref has linux platforms '$archs'"; exit 1; }
           schema=$(docker run --rm "$ref" schema --packaged)
           printf '%s' "$schema" | grep -Eqx '[0-9]+' || { echo "::error::schema --packaged printed '$schema'"; exit 1; }
           mkdir -p out
@@ -283,8 +288,8 @@ jobs:
         run: |
           f="core/releases/$TAG.json"
           for ref in $(jq -r '.images[]' "$f"); do
-            archs=$(docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest") | .platform.architecture] | unique | map(select(. == "amd64" or . == "arm64")) | join(",")')
-            [ "$archs" = "amd64,arm64" ] || { echo "::error::$ref lacks amd64 or arm64 (has '$archs'; is the package public?)"; exit 1; }
+            docker buildx imagetools inspect --raw "$ref" > "$RUNNER_TEMP/index.json"
+            bun .github/core/tag.ts platforms "$RUNNER_TEMP/index.json" || { echo "::error::$ref is not pullable on linux/amd64 and linux/arm64 (is the package public?)"; exit 1; }
             echo "ok $ref"
           done
 
@@ -362,7 +367,7 @@ jobs:
   # after publishing leaves the pre-release and says that.
   alert:
     needs: [decide, image, merge, updater, cut, verify, publish, latest]
-    if: failure()
+    if: failure() || cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -377,13 +382,17 @@ jobs:
           R="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
           published=false
           if [ -n "$REL" ]; then
-            rows=$(api "$R/releases?per_page=100" | jq -c --arg t "$REL" '[.[] | select(.tag_name == $t)]')
-            if [ "$(jq 'map(select(.draft | not)) | length' <<<"$rows")" = 0 ]; then
-              for id in $(jq -r '.[].id' <<<"$rows"); do api -X DELETE "$R/releases/$id" >/dev/null; done
-              [ "$GITHUB_REF_TYPE" != tag ] || api -X DELETE "$R/git/refs/tags/$REL" >/dev/null || true
-            else
-              published=true
-            fi
+            # The exact tag decides: the releases-by-tag endpoint answers only for a published release (404 for a draft or none).
+            code=$(printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" | curl -sS -o /dev/null -w '%{http_code}' -H @- "$R/releases/tags/$REL")
+            case "$code" in
+              200) published=true ;;
+              404)
+                for page in 1 2 3 4 5; do
+                  for id in $(api "$R/releases?per_page=100&page=$page" | jq -r --arg t "$REL" '.[] | select(.tag_name == $t and .draft) | .id'); do api -X DELETE "$R/releases/$id" >/dev/null; done
+                done
+                [ "$GITHUB_REF_TYPE" != tag ] || api -X DELETE "$R/git/refs/tags/$REL" >/dev/null || true ;;
+              *) echo "::error::could not tell whether $REL is published (HTTP $code): leaving its draft and tag alone" ;;
+            esac
           fi
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           if [ "$published" = true ]; then

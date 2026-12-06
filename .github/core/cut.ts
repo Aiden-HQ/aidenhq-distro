@@ -5,16 +5,15 @@
 //   bun .github/core/cut.ts manifest <inputs.json> <out> write the manifest (only under core/releases/)
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { ARCHES, CORE_MANIFEST_DIR, CORE_NAME, DIGEST, SHA40, manifestPath, nameFor } from "./names.ts";
+import { type CoreManifest, validateManifest } from "./manifest.ts";
+import { CORE_MANIFEST_DIR, manifestPath, nameFor } from "./names.ts";
 
 export const PRODUCT = "Aiden-HQ/AidenHQ", DISTRO = "Aiden-HQ/aidenhq-distro", CHECK = "ci-required";
-const IMAGE_REPO = "ghcr.io/aiden-hq/aidenhq";
-const REF = /^[a-z0-9.-]+(:\d+)?(\/[a-z0-9._-]+)+@sha256:[0-9a-f]{64}$/;
 
 export type CutInputs = {
   release: string; kernel: string; upgrade?: "auto" | "manual"; min_from?: string | null; notes?: string[];
-  /** The aidenhq image by digest, the pinned upstream images (postgres, caddy, cloudflared) and the foreign-runtime and
-   * sandbox base images; read from the product at `kernel` (see README "New-core releases": what phases 3b and 5 fill in). */
+  /** The aidenhq image by digest plus the pinned upstream (postgres, caddy, cloudflared), foreign-runtime and sandbox base images;
+   * read from the product at `kernel` (see README "New-core releases": what phases 3b and 5 fill in). */
   images: Record<string, string>; foreign?: Record<string, unknown>;
   updater: Record<string, string>;
   /** What the images job read from the image. cut re-reads it and refuses a mismatch. */
@@ -26,31 +25,20 @@ export type CutDeps = {
   /** `docker run --rm <image> schema --packaged`. */
   packagedSchema(image: string): Promise<number>;
 };
-export type CoreManifest = Required<Pick<CutInputs, "release" | "kernel" | "upgrade" | "min_from" | "notes" | "images" | "foreign" | "updater" | "schema">> & { format: 1 };
+export type { CoreManifest };
 
 /** The manifest for `inputs`, or a throw. It never has `tested`: the tag run stamps the published copy. */
 export async function cut(inputs: CutInputs, deps: CutDeps): Promise<CoreManifest> {
-  if (!CORE_NAME.test(inputs.release)) throw new Error(`release ${JSON.stringify(inputs.release)} is not core-<YYYY.M.D[.N]>`);
-  if (!SHA40.test(inputs.kernel)) throw new Error("kernel is not a full 40-hex product sha");
-  await deps.kernelOk(inputs.kernel);
-  const refs = Object.entries(inputs.images ?? {});
-  for (const [k, v] of refs) if (!REF.test(v)) throw new Error(`images.${k} is not a name@sha256:<digest> reference`);
-  const main = inputs.images?.aidenhq;
-  if (!main?.startsWith(`${IMAGE_REPO}@`)) throw new Error(`images.aidenhq must be ${IMAGE_REPO}@sha256:<digest>`);
-  for (const [k, v] of refs) if (k !== "aidenhq" && v.startsWith(`${IMAGE_REPO}@`)) throw new Error(`images.${k} reuses the aidenhq image`);
-  for (const a of ARCHES) if (!DIGEST.test(inputs.updater?.[`linux-${a}`] ?? "")) throw new Error(`updater.linux-${a} is missing or not a sha256 digest`);
-  if (Object.keys(inputs.updater).length !== ARCHES.length) throw new Error("updater names an architecture the release does not build");
-  const packaged = await deps.packagedSchema(main);
-  if (!Number.isInteger(packaged) || packaged < 0) throw new Error("the image reported no packaged schema");
-  if (inputs.schema !== packaged) throw new Error(`schema ${inputs.schema} is not the image's packaged value ${packaged}`);
-  const upgrade = inputs.upgrade ?? "auto";
-  if (upgrade !== "auto" && upgrade !== "manual") throw new Error(`upgrade must be auto or manual, not ${upgrade}`);
-  const min_from = inputs.min_from ?? null;
-  if (min_from !== null && !CORE_NAME.test(min_from)) throw new Error("min_from must be a core release name or null");
-  return {
+  // The shape first (the same validator the tag stage runs), then what needs the network.
+  const m = validateManifest({
     release: inputs.release, format: 1, kernel: inputs.kernel, images: inputs.images, foreign: inputs.foreign ?? {},
-    updater: inputs.updater, schema: packaged, min_from, upgrade, notes: inputs.notes ?? [],
-  };
+    updater: inputs.updater, schema: inputs.schema, min_from: inputs.min_from ?? null, upgrade: inputs.upgrade ?? "auto", notes: inputs.notes ?? [],
+  });
+  await deps.kernelOk(m.kernel);
+  const packaged = await deps.packagedSchema(m.images.aidenhq!);
+  if (!Number.isInteger(packaged) || packaged < 0) throw new Error("the image reported no packaged schema");
+  if (m.schema !== packaged) throw new Error(`schema ${m.schema} is not the image's packaged value ${packaged}`);
+  return m;
 }
 
 /** Write `m` to `<root>/core/releases/<release>.json`, refusing an existing file (releases are cut, not edited). */
@@ -93,9 +81,17 @@ if (import.meta.main) {
   const [cmd, a, b] = process.argv.slice(2);
   const out = (k: string, v: string) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
   if (cmd === "name") {
-    const tags = new Set<string>((await ghGet(`repos/${DISTRO}/tags?per_page=100`)).map((t: { name: string }) => t.name));
-    const files = new Set<string>(((await ghGet(`repos/${DISTRO}/contents/${CORE_MANIFEST_DIR}?ref=main`, { allow404: true })) ?? []).map((f: { name: string }) => f.name));
-    const name = nameFor(new Date(), (n) => tags.has(n) || files.has(`${n}.json`));
+    // Each candidate is asked about directly (a directory or tag listing is capped): its tag, its manifest on main, any release
+    // under it (a draft left by a cancelled cut counts), so the used-name invariant never depends on how big the repo is.
+    const drafts = new Set<string>();
+    for (let page = 1; ; page++) {
+      const rows = (await ghGet(`repos/${DISTRO}/releases?per_page=100&page=${page}`)) as { tag_name: string }[];
+      for (const r of rows) drafts.add(r.tag_name);
+      if (rows.length < 100) break;
+    }
+    const name = await nameFor(new Date(), async (n) => drafts.has(n)
+      || !!(await ghGet(`repos/${DISTRO}/git/ref/tags/${n}`, { allow404: true }))
+      || !!(await ghGet(`repos/${DISTRO}/contents/${manifestPath(n)}?ref=main`, { allow404: true })));
     console.log(name);
     out("name", name);
   } else if (cmd === "check-kernel" && a) {
