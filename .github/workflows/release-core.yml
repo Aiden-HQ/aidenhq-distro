@@ -1,7 +1,8 @@
 # The new-core release line (README "New-core releases"). Tags are `core-<YYYY.M.D[.N]>`, manifests live in core/releases/ (never
 # releases/, which legacy tools read), and a core release is never GitHub's "latest": get.aidenhq.ai and every legacy updater read
 # latest and would be handed a release they cannot install. Phase 9 switches the line; until then this is manual only.
-#   Stage 1 (Run workflow on main, kernel = a product main sha): check the kernel, build the aidenhq image for amd64 and arm64 and
+#   Stage 1 (Run workflow on main, kernel = a product main sha): check the kernel, build the aidenhq image and each foreign-runtime
+#   adapter image (core/modules/<name>/adapter/Dockerfile, built from the kernel's core/ directory) for amd64 and arm64, and
 #   the updater binaries, write core/releases/core-<name>.json, put it on main through the releases App, tag it, and dispatch
 #   stage 2 on the tag (a tag pushed with GITHUB_TOKEN starts no workflow; a dispatch does). The updater binaries wait as assets of
 #   a DRAFT release until stage 2.
@@ -114,9 +115,54 @@ jobs:
             --cache-to "type=registry,ref=ghcr.io/aiden-hq/aidenhq:buildcache-$ARCH,mode=max" \
             --tag "ghcr.io/aiden-hq/aidenhq:$NAME-$ARCH" --push .
 
-  # One multi-arch image by digest, its packaged schema, and the product's pinned upstream and foreign-runtime images.
+  # The official foreign-runtime adapters (a module that holds a vendor session no worker can: TDLib, whatsmeow), each its own image in its
+  # own repository (ghcr.io/aiden-hq/aidenhq-<name>-adapter), built from the product's core/ directory (the adapter depends on core/sdk).
+  # Their digests join the manifest's images beside aidenhq; `foreign` (core/release-pins.json) names which image a module runs.
+  adapter:
+    needs: decide
+    name: adapter ${{ matrix.adapter }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        adapter: [telegram]
+        arch: [amd64, arm64]
+    env:
+      KERNEL: ${{ inputs.kernel }}
+      NAME: ${{ needs.decide.outputs.name }}
+      ADAPTER: ${{ matrix.adapter }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Aiden-HQ/AidenHQ
+          ref: ${{ inputs.kernel }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
+          # The BuildKit daemon, by digest (moby/buildkit v0.35.1, 2026-11-19): the setup action's own pin does not fix it.
+          driver-opts: image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and push this platform's image
+        run: |
+          docker buildx build --platform "linux/$ARCH" --file "core/modules/$ADAPTER/adapter/Dockerfile" --provenance=false --sbom=false \
+            --build-arg "REVISION=$KERNEL" \
+            --cache-from "type=registry,ref=ghcr.io/aiden-hq/aidenhq-$ADAPTER-adapter:buildcache-$ARCH" \
+            --cache-to "type=registry,ref=ghcr.io/aiden-hq/aidenhq-$ADAPTER-adapter:buildcache-$ARCH,mode=max" \
+            --tag "ghcr.io/aiden-hq/aidenhq-$ADAPTER-adapter:$NAME-$ARCH" --push core
+
+  # One multi-arch image by digest, its packaged schema, the adapters' digests, and the product's pinned upstream and foreign-runtime images.
   merge:
-    needs: [decide, image]
+    needs: [decide, image, adapter]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -154,7 +200,18 @@ jobs:
           printf '%s' "$schema" | grep -Eqx '[0-9]+' || { echo "::error::schema --packaged printed '$schema'"; exit 1; }
           mkdir -p out
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
-          jq --arg ref "$ref" --argjson schema "$schema" '{images: (.images + {aidenhq: $ref}), foreign: (.foreign // {}), schema: $schema}' core/release-pins.json > out/image-inputs.json
+          # Each adapter built above: its two platforms into one multi-arch image, by digest, as `<name>-adapter`.
+          adapters='{}'
+          for adapter in telegram; do
+            arepo="ghcr.io/aiden-hq/aidenhq-$adapter-adapter"
+            docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
+            adigest=$(docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
+            aarchs=$(docker buildx imagetools inspect --raw "$arepo@$adigest" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
+            [ "$aarchs" = "amd64,arm64" ] || { echo "::error::$arepo@$adigest has linux platforms '$aarchs'"; exit 1; }
+            jq -e --arg k "$adapter-adapter" '.images | has($k) | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.$adapter-adapter: the workflow builds it"; exit 1; }
+            adapters=$(jq -c --arg k "$adapter-adapter" --arg ref "$arepo@$adigest" '. + {($k): $ref}' <<<"$adapters")
+          done
+          jq --arg ref "$ref" --argjson schema "$schema" --argjson adapters "$adapters" '{images: (.images + {aidenhq: $ref} + $adapters), foreign: (.foreign // {}), schema: $schema}' core/release-pins.json > out/image-inputs.json
           cat out/image-inputs.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
