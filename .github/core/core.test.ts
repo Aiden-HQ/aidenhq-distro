@@ -72,6 +72,9 @@ test("release-core.yml builds each official service image (the adapters, the app
   expect(text).toContain("computer) file=core/image/Dockerfile ctx=. ;;");
   expect(text).toContain('*-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ctx=core ;;');
   expect(text).toContain('--push "$ctx"');
+  // A kernel without every Dockerfile fails before anything is built, and every new package must be public before the cut.
+  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile"]) expect(text).toContain(f);
+  expect(text).toContain("https://ghcr.io/v2/aiden-hq/aidenhq-$image/manifests/$adigest");
   // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.
   expect(text).toContain('ghcr.io/aiden-hq/aidenhq-$image');
   expect(text).toContain('{($k): $ref}');

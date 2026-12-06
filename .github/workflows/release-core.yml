@@ -64,7 +64,7 @@ jobs:
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
         run: |
-          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json; do
+          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile; do
             printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
               | curl -fsS -o /dev/null -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$f?ref=$KERNEL" \
               || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no $f yet"; exit 1; }
@@ -217,6 +217,10 @@ jobs:
             aarchs=$(docker buildx imagetools inspect --raw "$arepo@$adigest" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
             [ "$aarchs" = "amd64,arm64" ] || { echo "::error::$arepo@$adigest has linux platforms '$aarchs'"; exit 1; }
             jq -e --arg k "$image" '.images | has($k) | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.$image: the workflow builds it"; exit 1; }
+            # A new package is private until someone makes it public once; stage 2 reads every image anonymously, so check that now.
+            tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:aiden-hq/aidenhq-$image:pull" | jq -er .token)
+            curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/aiden-hq/aidenhq-$image/manifests/$adigest" \
+              || { echo "::error::$arepo isn't publicly readable: make the package public (Package settings > Change visibility), then re-run"; exit 1; }
             services=$(jq -c --arg k "$image" --arg ref "$arepo@$adigest" '. + {($k): $ref}' <<<"$services")
           done
           jq --arg ref "$ref" --argjson schema "$schema" --argjson services "$services" '{images: (.images + {aidenhq: $ref} + $services), foreign: (.foreign // {}), schema: $schema}' core/release-pins.json > out/image-inputs.json
