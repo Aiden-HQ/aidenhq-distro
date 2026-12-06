@@ -15,6 +15,8 @@ gitignored `CLAUDE.local.md`, never in this file.
   distro commit; get.aidenhq.ai serves the latest graduated release's copy, never this one.
 - `installer/`: `test.sh` (offline test of the release checks) and `RESEARCH.md` (design notes).
 - `releases/<name>.json`: one manifest per release. Cut by the nightly or by hand (README "Cut one by hand").
+- `core/`, `.github/core/`, `.github/workflows/release-core.yml`: the new-core release line (README "New-core releases"): tags `core-*`,
+  manifests in `core/releases/` only, never GitHub latest, manual dispatch only. `core.test.ts` proves legacy tools never see it.
 - `.github/workflows/`: `ci` (installer + site), `nightly` (decide, build, cut), `release` (tag run: verify, test,
   publish as pre-release), `graduate` (upgrade the standing test instance, a VM on the graduation host, then promote to latest and
   mirror the release to the product repo), `graduate-fresh` (nightly, non-blocking: a from-scratch install upgraded the same
@@ -32,7 +34,7 @@ Offline, no token or key needed. Node 24 runs the scripts (the library check run
 
 ```sh
 sh installer/test.sh && dash installer/test.sh   # installer release checks (CI also runs shellcheck on every .sh)
-bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs ./.github/library/check.test.mjs
+bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs ./.github/library/check.test.mjs ./.github/core/core.test.ts
 sh web/build.sh && bun test ./web/worker.test.mjs   # site build + web/check-site.mjs (tags, links, twins, sitemap)
 ```
 
@@ -43,6 +45,8 @@ Run them before a PR that touches what they cover; CI (`.github/workflows/ci.yml
 - **Releases are cut, not edited.** Never hand-edit a cut `releases/*.json`; a failed release's name is used up.
 - **The installer stays POSIX sh**: it must pass `shellcheck` and run under `dash`. It fetches only pinned commits and
   verifies them; it never weakens a check (disk, digest, sha) to make a test pass.
+- **Core releases stay off the legacy line.** `core-*` tags, `core/releases/` only, `make_latest: "false"` on every publish and
+  promote, and no schedule on `release-core.yml` until phase 9. Never loosen the legacy `NAME` or put a core manifest in `releases/`.
 - **Graduation is the gate.** Only `graduate.yml` (or a maintainer by hand) makes a release latest; never move latest
   to an older release.
 - **Site changes**: edit `site/`, run `sh web/build.sh`, keep each page's markdown twin and sitemap entry in step. Pages

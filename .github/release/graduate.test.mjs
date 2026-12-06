@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildResult, child, failureLines, readChecks, runParallel, verdictOf, writeCheck } from "./graduate-checks.mjs";
+import { NAME } from "./nightly.mjs";
 import { CHECKS, checkIdentity, closable, decide, identityOf, markRejected, noteIncomplete, onFailure, pick, rateLimitWait, rejected, stageOf, stalledHours, stallBody, validateResult } from "./graduate.mjs";
 
 const d = (c) => `sha256:${c.repeat(64)}`;
@@ -27,6 +28,18 @@ test("select: the oldest pending pre-release above latest; rejected, drafts, gra
   // A `v` name follows every plain one, even the same day's.
   assert.equal(pick([rel("v2026.11.20"), rel("2026.11.21")], "2026.11.20").tag_name, "2026.11.21");
   assert.equal(pick([rel("v2026.11.20"), rel("v2026.11.20.1")], "2026.11.21").tag_name, "v2026.11.20");
+});
+
+test("legacy select never picks a core- pre-release, whatever latest is", () => {
+  const list = [rel("core-2026.12.20", { id: 9 }), rel("core-2026.12.20.1", { id: 10 }), rel("core-2027.1.1", { id: 11 })];
+  assert.equal(pick(list, "2026.11.18"), null);
+  assert.equal(pick([...list, rel("2026.11.19", { id: 3 })], "2026.11.18").tag_name, "2026.11.19");
+  assert.throws(() => pick(list, "core-2026.12.20"), /no graduated release/);
+});
+
+test("the legacy release NAME rejects every core- tag, so nightly, release-body and the updaters' tag lists skip them", () => {
+  for (const t of ["core-2026.12.20", "core-2026.12.20.1", "core-v2026.12.20"]) assert.equal(NAME.test(t), false, t);
+  for (const t of ["2026.12.20", "v2026.12.20", "v2026.12.5.7"]) assert.equal(NAME.test(t), true, t);
 });
 
 test("only the candidate's own failed checks reject it; the baseline, rate limits, timeouts, cancels and promotion only open an issue", () => {
