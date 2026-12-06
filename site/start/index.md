@@ -25,7 +25,7 @@ When the install reaches 100% your assistant gives you one setup link. Open it, 
 
 ### 3. Your first teammate
 
-Home's Get started card has three items, and only the model is required. Connect a model (OpenRouter is recommended; a ChatGPT plan signs in with a device code, a Claude plan with one pasted code), then set up Tess, the recommended first teammate (who chases what people owe you); the board walks you through connecting Slack and Google.
+Home's Get started card has three items, and only the model is required. Connect a model (OpenRouter is recommended; a ChatGPT plan signs in with a device code, a Claude plan with one pasted code), then connect your email: Aiden walks you through it in chat. Once a teammate's sources are connected, Home recommends one to set up.
 
 ### 4. Home
 
