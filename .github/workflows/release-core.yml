@@ -198,6 +198,8 @@ jobs:
 
   cut:
     needs: [decide, merge, updater]
+    outputs:
+      handed_off: ${{ steps.handoff.outputs.handed_off }}
     # The App's secrets live in this environment, which only main can use.
     environment: releases
     runs-on: ubuntu-latest
@@ -243,6 +245,7 @@ jobs:
           permission-contents: write
       # Draft with the updater binaries, the manifest on main, the tag on that commit, then stage 2 on the tag. Tokens go to curl on stdin.
       - name: Draft, land on main, tag, start stage 2
+        id: handoff
         env:
           APP_TOKEN: ${{ steps.app.outputs.token }}
         run: |
@@ -258,6 +261,8 @@ jobs:
           api -X POST "$R/git/refs" -d "$(jq -n --arg r "refs/tags/$REL" --arg s "$sha" '{ref: $r, sha: $s}')" >/dev/null
           api -X POST "$R/actions/workflows/release-core.yml/dispatches" -d "$(jq -n --arg r "$REL" '{ref: $r}')" \
             || { api -X DELETE "$R/git/refs/tags/$REL"; echo "::error::couldn't start stage 2 on $REL: its tag is deleted"; exit 1; }
+          # From here the tag run owns the draft and the tag: stage 1's cleanup must not touch them.
+          echo "handed_off=true" >> "$GITHUB_OUTPUT"
           echo "Tagged $REL on $sha and started stage 2 on it." | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ---- Stage 2: the tag ----
@@ -375,27 +380,37 @@ jobs:
       issues: write
     env:
       REL: ${{ github.ref_type == 'tag' && github.ref_name || needs.decide.outputs.name }}
+      # Stage 1 only: the tag run owns the release once stage 2 was dispatched.
+      HANDED_OFF: ${{ needs.cut.outputs.handed_off }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - run: |
           api() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$@"; }
           R="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
           published=false
-          if [ -n "$REL" ]; then
+          if [ -n "$REL" ] && [ "$HANDED_OFF" != true ]; then
             # The exact tag decides: the releases-by-tag endpoint answers only for a published release (404 for a draft or none).
             code=$(printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" | curl -sS -o /dev/null -w '%{http_code}' -H @- "$R/releases/tags/$REL")
             case "$code" in
               200) published=true ;;
               404)
-                for page in 1 2 3 4 5; do
-                  for id in $(api "$R/releases?per_page=100&page=$page" | jq -r --arg t "$REL" '.[] | select(.tag_name == $t and .draft) | .id'); do api -X DELETE "$R/releases/$id" >/dev/null; done
+                # Every page, each lookup checked (a failed call stops here, before anything is deleted).
+                ids=""
+                for page in $(seq 1 50); do
+                  rows=$(api "$R/releases?per_page=100&page=$page")
+                  ids="$ids $(jq -r --arg t "$REL" '.[] | select(.tag_name == $t and .draft) | .id' <<<"$rows")"
+                  [ "$(jq length <<<"$rows")" = 100 ] || break
                 done
-                [ "$GITHUB_REF_TYPE" != tag ] || api -X DELETE "$R/git/refs/tags/$REL" >/dev/null || true ;;
+                for id in $ids; do api -X DELETE "$R/releases/$id" >/dev/null; done
+                # The tag is ours to remove: stage 1 made it and never handed it off, or the tag run failed unpublished.
+                api -X DELETE "$R/git/refs/tags/$REL" >/dev/null || true ;;
               *) echo "::error::could not tell whether $REL is published (HTTP $code): leaving its draft and tag alone" ;;
             esac
           fi
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if [ "$published" = true ]; then
+          if [ "$HANDED_OFF" = true ]; then
+            what="Stage 1 handed $REL to its tag run, which owns the release now; this failure was in stage 1 afterwards. Check the tag run."
+          elif [ "$published" = true ]; then
             what="$REL is published as a pre-release, but a later check failed (see the run; re-run the failed job). If GitHub's latest is a core release, set it back to the newest graduated legacy release."
           else
             what="release-core stopped before publishing: nothing was released."

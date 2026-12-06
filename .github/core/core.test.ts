@@ -51,6 +51,9 @@ test("release-core.yml: manual dispatch and core tags only, nothing scheduled, n
   expect(text.match(/setup-buildx-action/g)?.length).toBe(text.match(/driver-opts: image=moby\/buildkit@sha256:[0-9a-f]{64}/g)?.length);
   expect(text).toContain('"$R/releases/tags/$REL"');
   expect(text).toContain("if: failure() || cancelled()");
+  // Stage 1's cleanup leaves a release alone once stage 2 was dispatched.
+  expect(text).toContain('echo "handed_off=true" >> "$GITHUB_OUTPUT"');
+  expect(text).toContain('[ "$HANDED_OFF" != true ]');
 });
 
 test("nameFor: the day's first cut, then .1, .2, asking about each candidate (sync or async)", async () => {
