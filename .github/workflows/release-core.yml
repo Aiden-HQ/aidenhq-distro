@@ -129,7 +129,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        adapter: [telegram]
+        adapter: [telegram, whatsapp]
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
@@ -202,7 +202,7 @@ jobs:
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
           # Each adapter built above: its two platforms into one multi-arch image, by digest, as `<name>-adapter`.
           adapters='{}'
-          for adapter in telegram; do
+          for adapter in telegram whatsapp; do
             arepo="ghcr.io/aiden-hq/aidenhq-$adapter-adapter"
             docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
             adigest=$(docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
