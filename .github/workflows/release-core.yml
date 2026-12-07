@@ -30,6 +30,10 @@ on:
         description: "A core release a host must have reached before this one (empty: none)"
         required: false
         default: ""
+      legacy_sha:
+        description: "A cutover candidate only: the legacy product sha (40 hex) its importer reads. Empty: the image refuses every import."
+        required: false
+        default: ""
       notes:
         description: "Release notes, one per line"
         required: false
@@ -50,6 +54,7 @@ jobs:
       name: ${{ steps.name.outputs.name }}
     env:
       KERNEL: ${{ inputs.kernel }}
+      LEGACY_SHA: ${{ inputs.legacy_sha }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,6 +65,7 @@ jobs:
       - name: The kernel is on product main with ci-required green
         run: |
           printf '%s' "$KERNEL" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::kernel must be a full 40-hex sha"; exit 1; }
+          if [ -n "$LEGACY_SHA" ]; then printf '%s' "$LEGACY_SHA" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::legacy_sha must be a full 40-hex sha"; exit 1; }; fi
           bun .github/core/cut.ts check-kernel "$KERNEL"
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
@@ -87,6 +93,7 @@ jobs:
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
+      LEGACY_SHA: ${{ inputs.legacy_sha }}
       NAME: ${{ needs.decide.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,6 +118,7 @@ jobs:
         run: |
           docker buildx build --platform "linux/$ARCH" --file core/Dockerfile --provenance=false --sbom=false \
             --label "org.opencontainers.image.revision=$KERNEL" \
+            --build-arg "LEGACY_SHA=$LEGACY_SHA" \
             --cache-from "type=registry,ref=ghcr.io/aiden-hq/aidenhq:buildcache-$ARCH" \
             --cache-to "type=registry,ref=ghcr.io/aiden-hq/aidenhq:buildcache-$ARCH,mode=max" \
             --tag "ghcr.io/aiden-hq/aidenhq:$NAME-$ARCH" --push .
