@@ -151,14 +151,17 @@ legacy_root() {
     # Legacy's kernel unit is the sign of the install, wherever its checkout is (ops/setup.sh records a custom one in aidenhq-checkout.env).
     [ -f "$h/.config/systemd/user/aidenhq-kernel.service" ] || continue
     dir=$(sed -n 's/^AIDENHQ_DIR=//p' "$h/.config/aidenhq-checkout.env" 2>/dev/null | head -n 1)
-    printf '%s' "${dir:-$h/aidenhq}"; return 0
+    dir="${dir:-$h/aidenhq}"
+    # The unit can outlive the install: the checkout must still be there.
+    [ -d "$dir/ops" ] || continue
+    printf '%s' "$dir"; return 0
   done
 }
 check_checkpoint() {
   MIN_FROM=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$NAME.json" | head -n 1)
   [ -n "$MIN_FROM" ] || return 0
   LROOT=$(legacy_root)
-  [ -z "$LROOT" ] || die "$NAME needs $MIN_FROM installed first, and this server runs a legacy AidenHQ ($LROOT): it moves onto the new core through that checkpoint. Run $MIN_FROM's own updater: aidenhq-updater cutover --legacy-root $LROOT --release $MIN_FROM"
+  [ -z "$LROOT" ] || die "$NAME needs $MIN_FROM installed first, and this server runs a legacy AidenHQ ($LROOT): it moves onto the new core through that checkpoint. Run $MIN_FROM's own updater: aidenhq-updater cutover --legacy-root '$(printf '%s' "$LROOT" | sed "s/'/'\\\\''/g")' --release $MIN_FROM"
 }
 
 get_updater() {
