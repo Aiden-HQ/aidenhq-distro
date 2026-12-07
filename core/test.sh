@@ -15,6 +15,7 @@ stubs="$work/bin"; mkdir -p "$stubs" "$work/mirror" "$work/log"
 cat >"$work/updater" <<EOF
 #!/bin/sh
 echo ran >"$work/log/updater-ran"
+[ "\$1" != install ] || printf '%s' "\$AIDENHQ_OWNER_NAME" >"$work/log/owner-name"
 exit 0
 EOF
 chmod +x "$work/updater"
@@ -113,6 +114,9 @@ chmod +x "$work/mirror/aidenhq-updater-linux-amd64"
 if run --mirror "$work/mirror"; then bad "a tampered updater passed"; elif has "refusing to run it" && [ ! -e "$work/log/tampered-ran" ]; then ok "an updater binary with another sha256 is refused before it runs"; else bad "tampered updater: $(cat "$work/out")"; fi
 cp "$work/updater" "$work/mirror/aidenhq-updater-linux-amd64"
 
+# 3b. The owner's name reaches the updater whole (it holds a space), so the first-run page can prefill it.
+if (AIDENHQ_OWNER_NAME="Ada Lovelace" AIDENHQ_BIN_DIR="$work/bin-install"; export AIDENHQ_OWNER_NAME AIDENHQ_BIN_DIR; run --mirror "$work/mirror") && [ "$(cat "$work/log/owner-name" 2>/dev/null)" = "Ada Lovelace" ]; then ok "AIDENHQ_OWNER_NAME reaches the updater"; else bad "owner name: $(cat "$work/out") / $(cat "$work/log/owner-name" 2>/dev/null)"; fi
+
 # 4. Host refusals, each named: not systemd, not apt, not noble, little RAM, little disk.
 rmdir "$work/systemd"
 if run --dry-run --mirror "$work/mirror"; then bad "a non-systemd host passed"; elif has "does not run systemd"; then ok "a host without systemd is refused"; else bad "systemd: $(cat "$work/out")"; fi
@@ -141,17 +145,44 @@ if (FAKE_OS=Darwin; HOME="$work/home2"; export FAKE_OS HOME; mkdir -p "$HOME"; r
 if [ ! -e "$work/home2/.aidenhq/lima/bin/limactl" ] && grep -q 'github.com/lima-vm/lima/releases/download/v2.3.0/lima-2.3.0-Darwin' "$work/log/curl"; then ok "Lima is fetched from its pinned release and never unpacked unchecked"; else bad "lima url: $(cat "$work/log/curl")"; fi
 rm -f "$work/fake-lima.tgz"; mv "$work/limactl.stub" "$stubs/limactl"
 
-# 7. --restore reads the legacy release from the backup's own instance.yaml (or --legacy-release) and asks for that release.
-mkdir -p "$work/bk/inst"; printf 'release: v2026.12.5.7\n' >"$work/bk/inst/instance.yaml"
-tar -czf "$work/backup.tgz" -C "$work/bk" inst
+# 7. --restore of a real backup: a directory carrying instance.bundle. The pinned product (a short sha) is fetched and checked, and ITS
+#    setup runs with --config, --unattended, --checkout and --restore <the directory>. Git is real; github.com is redirected to a local repo.
+prod="$work/gh/Aiden-HQ/AidenHQ.git"; mkdir -p "$work/src/ops" "$work/gh/Aiden-HQ"
+git init -q "$work/src"
+cat >"$work/src/ops/setup.sh" <<SETUP
+#!/bin/bash
+printf '%s\n' "\$@" >"$work/log/setup-args"
+conf=""; prev=""; for a in "\$@"; do [ "\$prev" = --config ] && conf="\$a"; prev="\$a"; done
+cat "\$conf" >"$work/log/setup-conf"
+SETUP
+git -C "$work/src" add -A; git -C "$work/src" -c user.name=t -c user.email=t@example.com commit -q -m product
+SHORT=$(git -C "$work/src" rev-parse HEAD | cut -c1-12)
+git clone -q --bare "$work/src" "$prod"; git -C "$prod" config uploadpack.allowFilter true
+mkinst() { # yaml-first-line: a backup directory $work/backup with the instance repo bundled
+  rm -rf "$work/inst" "$work/backup"; mkdir -p "$work/inst" "$work/backup"; git init -q "$work/inst"
+  printf '%s\nsettings:\n  owner_email: "owner@example.com"\n' "$1" >"$work/inst/instance.yaml"
+  git -C "$work/inst" add -A; git -C "$work/inst" -c user.name=t -c user.email=t@example.com commit -q -m i
+  git -C "$work/inst" bundle create -q "$work/backup/instance.bundle" --all; printf 'format=3\n' >"$work/backup/MANIFEST"
+}
+# restore: the installer as the current user, github.com redirected to the local product repo, into a fresh directory.
+restore() {
+  rm -rf "$work/aidenhq" "$work/log/setup-args" "$work/log/setup-conf"
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$work/gh/.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/ \
+    AIDENHQ_USER=$(id -un) AIDENHQ_DIR="$work/aidenhq" PAPERCLIP_PASSWORD="${PW-pw}" AIDENHQ_OWNER_NAME="Ada Lovelace" run "$@"
+}
+mkinst "product: $SHORT"
+if restore --restore "$work/backup" --exposure local; then ok "--restore reads the pin (a short sha) from the backup's instance bundle"; else bad "restore: $(cat "$work/out")"; fi
+if grep -qx -- '--unattended' "$work/log/setup-args" && grep -qx -- '--config' "$work/log/setup-args" && grep -qx -- "$work/backup" "$work/log/setup-args" && grep -qx -- '--exposure' "$work/log/setup-args" && grep -qx -- '--checkout' "$work/log/setup-args"; then ok "setup gets --config, --unattended, --checkout and the backup directory"; else bad "setup args: $(cat "$work/log/setup-args" 2>/dev/null)"; fi
+if grep -q "^PAPERCLIP_PASSWORD='pw'" "$work/log/setup-conf" && grep -q "^OWNER_EMAIL='owner@example.com'" "$work/log/setup-conf" && grep -q "^OWNER_NAME='Ada Lovelace'" "$work/log/setup-conf" && [ -d "$work/aidenhq/.git" ]; then ok "the config carries the password, the backed-up owner and the name; the checkout exists"; else bad "setup conf: $(cat "$work/log/setup-conf" 2>/dev/null)"; fi
+mkinst "product: 0000000000000"
+if restore --restore "$work/backup"; then bad "an unknown pin passed"; elif has "has no commit"; then ok "--restore of a pin the product does not have is refused"; else bad "unknown pin: $(cat "$work/out")"; fi
+mkinst "nothing: here"
+if restore --restore "$work/backup"; then bad "a backup that names no product passed"; elif has "pass --legacy-release"; then ok "--restore of a backup that names no product asks for --legacy-release"; else bad "no product: $(cat "$work/out")"; fi
 rm -f "$work/log/curl"
-run --restore "$work/backup.tgz" >/dev/null 2>&1 || true
-if grep -q 'releases/download/v2026.12.5.7/v2026.12.5.7.json' "$work/log/curl" 2>/dev/null; then ok "--restore names the legacy release from the backup's instance.yaml"; else bad "restore: $(cat "$work/log/curl" 2>/dev/null)"; fi
-rm -f "$work/log/curl"
-printf 'nothing\n' >"$work/bk/inst/instance.yaml"; tar -czf "$work/backup2.tgz" -C "$work/bk" inst
-if run --restore "$work/backup2.tgz"; then bad "an unreadable backup passed"; elif has "pass --legacy-release"; then ok "--restore of a backup that names no release asks for --legacy-release"; else bad "restore2: $(cat "$work/out")"; fi
-run --restore "$work/backup2.tgz" --legacy-release v2026.12.4 >/dev/null 2>&1 || true
+restore --restore "$work/backup" --legacy-release v2026.12.4 >/dev/null 2>&1 || true
 if grep -q 'v2026.12.4/v2026.12.4.json' "$work/log/curl" 2>/dev/null; then ok "--legacy-release names the release by hand"; else bad "legacy-release: $(cat "$work/log/curl" 2>/dev/null)"; fi
+if restore --restore "$work/backup.tgz"; then bad "a file passed as a backup"; elif has "is not a backup directory"; then ok "--restore wants a backup directory"; else bad "file: $(cat "$work/out")"; fi
+if PW="" restore --restore "$work/backup"; then bad "no password passed"; elif has "needs PAPERCLIP_PASSWORD"; then ok "--restore without PAPERCLIP_PASSWORD is refused"; else bad "password: $(cat "$work/out")"; fi
 
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

@@ -17,7 +17,8 @@
 #   --reset <email>        end that owner's sessions and lift a lockout; prints a recovery link
 #   --release <name>       a release other than the baked one (its manifest is then checked against the file at its tag only by the updater)
 #   --release-file <file>  the manifest file (offline; AIDENHQ_RELEASE_FILE); --mirror <dir> gives every other byte offline
-#   --restore <backup>     hand over to the legacy release the backup names                --legacy-release <name> when it cannot be read
+#   --restore <backup>     restore a legacy backup directory with the product that made it   (needs PAPERCLIP_PASSWORD; see restore_legacy)
+#   --legacy-release <name> restore with that legacy release instead of the backup's own pin
 # Secrets (OPENROUTER_KEY, TS_AUTHKEY) are passed through a root-only file under /run that is deleted afterwards.
 set -eu
 
@@ -26,7 +27,7 @@ RELEASE_SHA256=""
 RELEASE_COMMIT=""
 
 REPO="${AIDENHQ_DISTRO_REPO:-Aiden-HQ/aidenhq-distro}"
-BIN_DIR=/usr/local/lib/aidenhq
+BIN_DIR="${AIDENHQ_BIN_DIR:-/usr/local/lib/aidenhq}"
 BIN="$BIN_DIR/aidenhq-updater"
 MIN_RAM_KB=$((6 * 1024 * 1024))
 MIN_DISK_KB=$((60 * 1024 * 1024))
@@ -58,7 +59,7 @@ parse_args() {
       --release) RELEASE="${2:?--release needs a name}"; shift ;;
       --release-file) RELEASE_FILE="${2:?--release-file needs a file}"; shift ;;
       --mirror) MIRROR="${2:?--mirror needs a directory}"; shift ;;
-      --restore) ACTION=restore; RESTORE="${2:?--restore needs a backup file}"; shift ;;
+      --restore) ACTION=restore; RESTORE="${2:?--restore needs a backup directory}"; shift ;;
       --legacy-release) LEGACY_RELEASE="${2:?--legacy-release needs a name}"; shift ;;
       -h | --help) sed -n '2,/^set -eu/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
       *) die "unknown option $1 (see --help)" ;;
@@ -163,29 +164,75 @@ write_secrets() {
   fi
 }
 
-# `--restore <backup>`: a backup holds state the upgrade dump lacks. The legacy release it names is fetched as a git commit and checked
-# by its own object identity (the commit sha is its content), then that product's own ops/setup.sh restores it. The new core's files
-# are never touched; the importer of a later phase brings the restored instance across.
-restore_legacy() {
-  [ -f "$RESTORE" ] || die "$RESTORE is not a file"
-  rel="$LEGACY_RELEASE"
-  if [ -z "$rel" ]; then
-    rel=$( { tar -xzOf "$RESTORE" --wildcards '*instance.yaml' 2>/dev/null || tar -xzOf "$RESTORE" '*instance.yaml' 2>/dev/null || :; } | sed -n 's/^release:[[:space:]]*\([A-Za-z0-9._-]*\).*/\1/p' | head -n 1)
+# `--restore <backup>`: <backup> is a legacy backup directory (scripts/backup.sh, format 3). It carries the instance repo as
+# instance.bundle, whose `product:` pin (a sha, short or full) names the legacy product that made it; --legacy-release <name> names a
+# legacy release instead. That product is fetched as a git commit and checked by its own object identity (the commit sha is its
+# content), then ITS ops/setup.sh restores the backup onto this host, as the service user (AIDENHQ_USER, else the sudo user) in
+# $AIDENHQ_DIR (default ~/aidenhq, which must not exist yet). The vault is not in a backup: PAPERCLIP_PASSWORD (the old vault's
+# paperclip_owner_password) is required, and OWNER_EMAIL, OWNER_NAME and OPENROUTER_KEY are read from AIDENHQ_OWNER_EMAIL (else the
+# backed-up instance), AIDENHQ_OWNER_NAME and OPENROUTER_KEY. The new core's files are never touched; the importer of a later
+# phase brings the restored instance across.
+legacy_pin() { # sets LEGACY_REPO and LEGACY_PIN, and OWNER_EMAIL_FROM_BACKUP when the backup names one
+  LEGACY_REPO=Aiden-HQ/AidenHQ LEGACY_PIN="" OWNER_EMAIL_FROM_BACKUP=""
+  if [ -n "$LEGACY_RELEASE" ]; then
+    case "$LEGACY_RELEASE" in v[0-9]*) ;; *) die "'$LEGACY_RELEASE' is not a legacy release name" ;; esac
+    fetch "https://github.com/$REPO/releases/download/$LEGACY_RELEASE/$LEGACY_RELEASE.json" "$WORK/legacy.json"
+    LEGACY_PIN=$(sed -n 's/^[[:space:]]*"kernel": "\([0-9a-f]\{40\}\)".*/\1/p' "$WORK/legacy.json" | head -n 1)
+    LEGACY_REPO=$(sed -n 's/^[[:space:]]*"kernel_repo": "\([A-Za-z0-9._\/-]*\)".*/\1/p' "$WORK/legacy.json" | head -n 1)
+    [ -n "$LEGACY_PIN" ] && [ -n "$LEGACY_REPO" ] || die "$LEGACY_RELEASE names no product commit"
   fi
-  [ -n "$rel" ] || die "$RESTORE does not say which release made it: pass --legacy-release <name>"
-  case "$rel" in v[0-9]*) ;; *) die "'$rel' is not a legacy release name" ;; esac
-  fetch "https://github.com/$REPO/releases/download/$rel/$rel.json" "$WORK/legacy.json"
-  commit=$(sed -n 's/^[[:space:]]*"kernel": "\([0-9a-f]\{40\}\)".*/\1/p' "$WORK/legacy.json" | head -n 1)
-  repo=$(sed -n 's/^[[:space:]]*"kernel_repo": "\([A-Za-z0-9._\/-]*\)".*/\1/p' "$WORK/legacy.json" | head -n 1)
-  [ -n "$commit" ] && [ -n "$repo" ] || die "$rel names no product commit"
+  [ -f "$RESTORE/instance.bundle" ] || return 0
   have git || as_root env DEBIAN_FRONTEND=noninteractive apt-get -y install git
-  git init -q "$WORK/product"
-  git -C "$WORK/product" fetch -q --depth 1 "https://github.com/$repo.git" "$commit" || die "could not fetch $repo at $commit"
-  [ "$(git -C "$WORK/product" rev-parse FETCH_HEAD)" = "$commit" ] || die "the fetched commit is not $commit"
-  git -C "$WORK/product" checkout -q FETCH_HEAD
-  [ -f "$WORK/product/ops/setup.sh" ] || die "$rel's product has no ops/setup.sh"
-  say "restoring $RESTORE with $rel's own setup ($commit)"
-  as_root env AIDENHQ_USER="${SUDO_USER:-$(id -un)}" bash "$WORK/product/ops/setup.sh" --restore "$RESTORE"
+  git clone -q "$RESTORE/instance.bundle" "$WORK/instance" 2>/dev/null || die "$RESTORE/instance.bundle is not a readable git bundle"
+  yaml=$(git -C "$WORK/instance" show HEAD:instance.yaml 2>/dev/null) || die "the instance repo in $RESTORE has no instance.yaml"
+  OWNER_EMAIL_FROM_BACKUP=$(printf '%s\n' "$yaml" | sed -n 's/^[[:space:]]*owner_email:[[:space:]]*"\{0,1\}\([^" #]*\)"\{0,1\}.*/\1/p' | head -n 1)
+  [ -n "$LEGACY_PIN" ] && return 0
+  LEGACY_PIN=$(printf '%s\n' "$yaml" | sed -n 's/^product:[[:space:]]*"\{0,1\}\([0-9a-f]\{7,40\}\)"\{0,1\}.*/\1/p' | head -n 1)
+  r=$(printf '%s\n' "$yaml" | sed -n 's/^[[:space:]]*product_repo:[[:space:]]*"\{0,1\}\([A-Za-z0-9._\/-]*\)"\{0,1\}.*/\1/p' | head -n 1)
+  [ -z "$r" ] || LEGACY_REPO="$r"
+}
+
+restore_legacy() {
+  [ -d "$RESTORE" ] || die "$RESTORE is not a backup directory (scripts/backup.sh writes one)"
+  [ -f "$RESTORE/MANIFEST" ] || die "$RESTORE is not an AidenHQ backup (no MANIFEST)"
+  RESTORE=$(cd "$RESTORE" && pwd)
+  [ -n "${PAPERCLIP_PASSWORD:-}" ] || die "a restore needs PAPERCLIP_PASSWORD: the old vault's paperclip_owner_password (a backup holds no secrets)"
+  svc="${AIDENHQ_USER:-${SUDO_USER:-$(id -un)}}"
+  case "$svc" in root | *[!a-z0-9_-]* | "") die "AidenHQ runs as a normal user: set AIDENHQ_USER" ;; esac
+  id -u "$svc" >/dev/null 2>&1 || die "no user $svc on this host: create it, or set AIDENHQ_USER"
+  dir="${AIDENHQ_DIR:-$(getent passwd "$svc" | cut -d: -f6)/aidenhq}"
+  [ ! -e "$dir" ] || die "$dir already exists: restore onto a clean host, or set AIDENHQ_DIR"
+  legacy_pin
+  [ -n "$LEGACY_PIN" ] || die "$RESTORE does not say which product made it: pass --legacy-release <name>"
+  email="${AIDENHQ_OWNER_EMAIL:-$OWNER_EMAIL_FROM_BACKUP}"
+  [ -n "$email" ] || die "the backup names no owner email: set AIDENHQ_OWNER_EMAIL"
+  for v in "$email" "${AIDENHQ_OWNER_NAME:-}" "${OPENROUTER_KEY:-}" "$PAPERCLIP_PASSWORD"; do
+    case "$v" in *\'* | *'
+'*) die "an owner email, name or secret for the restore holds a quote or a newline" ;; esac
+  done
+  have git || as_root env DEBIAN_FRONTEND=noninteractive apt-get -y install git
+  # A treeless clone (every commit, only the pinned commit's files): a short pin resolves locally, and the commit is its own proof.
+  git clone -q --filter=blob:none --no-checkout "https://github.com/$LEGACY_REPO.git" "$WORK/product" || die "could not fetch $LEGACY_REPO"
+  commit=$(git -C "$WORK/product" rev-parse --verify "$LEGACY_PIN^{commit}" 2>/dev/null) || die "$LEGACY_REPO has no commit $LEGACY_PIN"
+  case "$commit" in "$LEGACY_PIN"*) ;; *) die "$LEGACY_PIN resolved to $commit" ;; esac
+  git -C "$WORK/product" -c advice.detachedHead=false checkout -q --detach "$commit"
+  [ -f "$WORK/product/ops/setup.sh" ] || die "the product at $commit has no ops/setup.sh"
+  # setup reads KEY=value lines; the file is private and deleted with $WORK.
+  conf="$WORK/person.env"
+  (umask 077; {
+    printf "AIDENHQ_USER='%s'\nOWNER_EMAIL='%s'\nPAPERCLIP_PASSWORD='%s'\n" "$svc" "$email" "$PAPERCLIP_PASSWORD"
+    [ -z "${AIDENHQ_OWNER_NAME:-}" ] || printf "OWNER_NAME='%s'\n" "$AIDENHQ_OWNER_NAME"
+    [ -z "${OPENROUTER_KEY:-}" ] || printf "OPENROUTER_KEY='%s'\n" "$OPENROUTER_KEY"
+  } >"$conf")
+  # The checkout setup restores into: the verified product, owned by the service user, its origin the product repo.
+  as_root cp -a "$WORK/product" "$dir"
+  as_root chown -R "$svc" "$dir"
+  set -- --checkout "$dir" --config "$conf" --unattended --restore "$RESTORE"
+  [ "$EXPOSURE" = auto ] || set -- "$@" --exposure "$EXPOSURE"
+  [ -z "$DOMAIN" ] || set -- "$@" --domain "$DOMAIN"
+  say "restoring $RESTORE with the product at ${commit%"${commit#????????????}"} (own setup, into $dir)"
+  # Run from the verified root-owned copy, not the checkout the service user can write.
+  as_root env AIDENHQ_USER="$svc" bash "$WORK/product/ops/setup.sh" "$@"
 }
 
 # macOS: AidenHQ's gates need Linux (bwrap user namespaces, gVisor, the gocryptfs vault, systemd, AppArmor), so a Mac gets an Ubuntu 24.04
@@ -417,7 +464,7 @@ main() {
   [ -z "$RELEASE" ] || set -- "$@" --release "$RELEASE"
   [ "$NAME" != "$DEFAULT_RELEASE" ] || [ -n "$RELEASE" ] || set -- "$@" --release "$NAME"
   # shellcheck disable=SC2154
-  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_VERBOSE="$VERBOSE" ${AIDENHQ_OWNER_EMAIL:+AIDENHQ_OWNER_EMAIL="$AIDENHQ_OWNER_EMAIL"} "$BIN" "$@"
+  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" "$BIN" "$@"
 }
 
 main "$@"
