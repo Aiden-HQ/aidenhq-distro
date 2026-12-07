@@ -71,7 +71,7 @@ parse_args() {
   done
   if [ -n "$MIRROR" ]; then
     [ -d "$MIRROR" ] || die "--mirror $MIRROR is not a directory"
-    MIRROR=$(cd "$MIRROR" && pwd)
+    MIRROR=$(CDPATH="" cd "$MIRROR" && pwd)
   fi
   case "$EXPOSURE" in auto | local | public | tailscale | cloudflare) ;; *) die "--exposure is auto, local, public, tailscale or cloudflare" ;; esac
   if [ "$ONE_CLICK" = 1 ]; then

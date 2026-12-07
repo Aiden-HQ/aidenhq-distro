@@ -11,6 +11,9 @@ NAME=$1 DIR=$2
 case "$NAME" in core-[0-9]*) ;; *) die "'$NAME' is not a core release" ;; esac
 command -v docker >/dev/null 2>&1 || die "docker is needed to pull and save the images"
 command -v curl >/dev/null 2>&1 || die "curl is needed"
+# Digest references survive docker save and load only on the containerd image store (the default of a new Docker 29 install).
+docker info -f '{{.DriverStatus}}' 2>/dev/null | grep -q containerd.snapshotter || die "this Docker does not use the containerd image store, so its archives would lose the pinned digests"
+rm -rf "$DIR/images"   # a rebuild never keeps the archives of an earlier one
 mkdir -p "$DIR/images"
 base="https://github.com/$REPO/releases/download/$NAME"
 for f in "$NAME.json" install.sh aidenhq-updater-linux-amd64 aidenhq-updater-linux-arm64; do

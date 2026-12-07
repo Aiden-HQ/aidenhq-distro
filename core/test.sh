@@ -192,7 +192,7 @@ MMEOF
 cat >"$mm/bin/docker" <<MMEOF
 #!/bin/sh
 echo "\$*" >>"$mm/docker.log"
-case "\$1" in save) : >"\$3" ;; esac
+case "\$1" in save) : >"\$3" ;; info) echo "[[driver-type io.containerd.snapshotter.v1]]" ;; esac
 MMEOF
 chmod +x "$mm/bin"/*
 a64=$(printf 'a%.0s' $(seq 64)); b64=$(printf 'b%.0s' $(seq 64))
