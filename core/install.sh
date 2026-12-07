@@ -188,27 +188,206 @@ restore_legacy() {
   as_root env AIDENHQ_USER="${SUDO_USER:-$(id -un)}" bash "$WORK/product/ops/setup.sh" --restore "$RESTORE"
 }
 
-# macOS: an Ubuntu 24.04 VM under Lima with only 3121 (the board) and 3130 (the apps) forwarded, and this same installer inside it.
-mac() {
-  have limactl || die "this Mac needs Lima (brew install lima); the installer then makes the Ubuntu VM and runs itself inside it"
-  vm=aidenhq
-  if limactl list --format '{{.Status}}' "$vm" 2>/dev/null | grep -q .; then
-    say "the VM $vm exists"
-  else
-    [ "$DRY" = 1 ] && { say "dry run: would create the Lima VM $vm (Ubuntu 24.04, ports 3121 and 3130 forwarded)"; return 0; }
-    limactl create --name "$vm" --tty=false template://ubuntu-24.04 \
-      --set '.portForwards=[{"guestPort":3121,"hostPort":3121},{"guestPort":3130,"hostPort":3130}]' >/dev/null
+# macOS: AidenHQ's gates need Linux (bwrap user namespaces, gVisor, the gocryptfs vault, systemd, AppArmor), so a Mac gets an Ubuntu 24.04
+# VM under Lima (Apple's Virtualization framework) and this same installer runs inside it. Only the browser ports are forwarded, to this
+# Mac's localhost: the board (3121) and the apps' gate (3130). Never uses sudo.
+LIMA_VERSION=2.3.0 LIMA_MIN=2.0.0   # v2.3.0 published 2026-11-06; an existing limactl at LIMA_MIN or newer is used
+LIMA_SHA256_arm64=b7af444bd8f91d3c307477e562f2cf3bd7595d62b9429185e4fa841563578cfc
+LIMA_SHA256_x86_64=d58bc7d6b8158d638720d8c8fdb17eb58527dfead6a29a5b60f48a35ee4a65a6
+UBUNTU_IMG=https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg   # 2026-10-17
+UBUNTU_SHA256_arm64=50e24e1fb79e89116e939d90aa7738f7af48c442fa1bc2510131e0b39c50348e
+UBUNTU_SHA256_amd64=04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94
+VM=aidenhq VM_AGENT=ai.aidenhq.vm
+
+ver_ge() { awk -v a="$1" -v b="$2" 'BEGIN { n = split(a, x, "."); m = split(b, y, "."); if (m > n) n = m
+  for (i = 1; i <= n; i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 } exit 0 }'; }
+vm_state() { [ -x "${LIMACTL:-}" ] && "$LIMACTL" list --format '{{.Status}}' "$VM" 2>/dev/null || :; }   # '' = no VM
+vm_sh() { "$LIMACTL" shell --workdir / "$VM" "$@"; }
+
+mac_template() {
+  cat <<EOF
+# AidenHQ's VM, made by install.sh. Resize (stopped): limactl edit $VM --cpus N --memory GB --disk GB (the disk only grows).
+minimumLimaVersion: $LIMA_MIN
+vmType: vz
+images:
+- location: $IMG
+  arch: $IMG_ARCH
+  digest: sha256:$IMG_SHA256
+cpus: $VM_CPUS
+memory: ${VM_MEM}GiB
+disk: ${VM_DISK}GiB
+# Nothing of the Mac is shared: agent computers run in here.
+mounts: []
+user:
+  uid: 1000
+containerd:
+  system: false
+  user: false
+# The browser listeners only (the board and the apps' gate), to this Mac's localhost; every other guest port stays in the VM.
+portForwards:
+- guestPort: 3121
+  hostIP: 127.0.0.1
+- guestPort: 3130
+  hostIP: 127.0.0.1
+- guestIP: 127.0.0.1
+  guestPortRange: [1, 65535]
+  proto: any
+  ignore: true
+- guestIP: 0.0.0.0
+  guestPortRange: [1, 65535]
+  proto: any
+  ignore: true
+EOF
+}
+
+mac_detect() {
+  macos=$(sw_vers -productVersion 2>/dev/null) || die "can't read the macOS version (sw_vers)"
+  [ "${macos%%.*}" -ge 13 ] 2>/dev/null || die "macOS $macos is too old: AidenHQ's VM (Lima on Apple's Virtualization framework) needs macOS 13 or later"
+  case "$(uname -m)" in
+    arm64) MARCH=arm64 IMG_ARCH=aarch64 IMG=$UBUNTU_IMG-arm64.img IMG_SHA256=$UBUNTU_SHA256_arm64 LIMA_SHA256=$LIMA_SHA256_arm64 ;;
+    x86_64) MARCH=x86_64 IMG_ARCH=x86_64 IMG=$UBUNTU_IMG-amd64.img IMG_SHA256=$UBUNTU_SHA256_amd64 LIMA_SHA256=$LIMA_SHA256_x86_64 ;;
+    *) die "CPU architecture $(uname -m) isn't supported (Apple silicon and Intel Macs are)." ;;
+  esac
+  LIMA_HOME="${LIMA_HOME:-$HOME/.lima}"; export LIMA_HOME
+  LIMACTL=""
+  for c in "$HOME/.aidenhq/lima/bin/limactl" "$(command -v limactl 2>/dev/null || :)"; do   # ours first, then PATH (Homebrew)
+    [ -n "$c" ] && [ -x "$c" ] || continue
+    have_v=$("$c" --version 2>/dev/null | awk '{ print $NF }')
+    if ver_ge "${have_v:-0}" "$LIMA_MIN"; then LIMACTL=$c; break; fi
+  done
+}
+
+# Half the cores (4..8) and half the memory (8..16 GB, leaving macOS at least 4), a 100 GB disk; AIDENHQ_VM_CPUS / _MEMORY / _DISK override.
+mac_size() {
+  for x in "${AIDENHQ_VM_CPUS:-}" "${AIDENHQ_VM_MEMORY:-}" "${AIDENHQ_VM_DISK:-}"; do
+    case "$x" in *[!0-9]*) die "AIDENHQ_VM_CPUS, AIDENHQ_VM_MEMORY and AIDENHQ_VM_DISK are whole numbers, not '$x'" ;; esac
+  done
+  cores=$(sysctl -n hw.ncpu) ram_gb=$(($(sysctl -n hw.memsize) / 1073741824))
+  c=$((cores / 2)); [ "$c" -lt 4 ] && c=4; [ "$c" -gt 8 ] && c=8; [ "$c" -gt "$cores" ] && c=$cores
+  m=$((ram_gb / 2)); [ "$m" -lt 8 ] && m=8; [ "$m" -gt 16 ] && m=16; [ "$m" -gt $((ram_gb - 4)) ] && m=$((ram_gb - 4))
+  VM_CPUS=${AIDENHQ_VM_CPUS:-$c} VM_MEM=${AIDENHQ_VM_MEMORY:-$m} VM_DISK=${AIDENHQ_VM_DISK:-100}
+  [ "$VM_CPUS" -ge 4 ] || die "the VM would get $VM_CPUS CPU(s); AidenHQ needs at least 4"
+  [ "$VM_MEM" -ge 6 ] || die "this Mac ($ram_gb GB) can give the VM only $VM_MEM GB of memory; AidenHQ needs 6 GB (8 recommended)"
+  [ "$VM_DISK" -ge 60 ] || die "a $VM_DISK GB VM disk is too small; AidenHQ needs 60 GB"
+  if [ -z "$(vm_state)" ]; then
+    for p in 3121 3130; do
+      if nc -z 127.0.0.1 "$p" >/dev/null 2>&1; then die "port $p on this Mac is taken (lsof -nP -iTCP:$p): AidenHQ's VM forwards it there"; fi
+    done
   fi
-  [ "$DRY" = 1 ] && { say "dry run: would start the VM and run the installer inside it"; return 0; }
-  limactl start "$vm" >/dev/null 2>&1 || true
-  limactl shell --workdir / "$vm" -- sh -c "curl -fsSL https://github.com/$REPO/releases/download/$DEFAULT_RELEASE/install.sh -o /tmp/aidenhq-install.sh && sh /tmp/aidenhq-install.sh $*" || die "the install inside the VM failed"
+}
+
+# Lima itself, pinned: downloaded over https and its sha256 checked before it is unpacked or run.
+mac_lima() {
+  say "Lima (the VM manager)"
+  if [ -n "$LIMACTL" ]; then say "Lima $have_v: $LIMACTL"; return 0; fi
+  url="https://github.com/lima-vm/lima/releases/download/v$LIMA_VERSION/lima-$LIMA_VERSION-Darwin-$MARCH.tar.gz"
+  LIMACTL="$HOME/.aidenhq/lima/bin/limactl"
+  if [ "$DRY" = 1 ]; then say "would install Lima $LIMA_VERSION into ~/.aidenhq/lima from $url (sha256 checked)"; return 0; fi
+  fetch "$url" "$WORK/lima.tgz"
+  got=$(sha256_of "$WORK/lima.tgz")
+  [ "$got" = "$LIMA_SHA256" ] || die "the Lima download's digest $got isn't the pinned $LIMA_SHA256"
+  rm -rf "$HOME/.aidenhq/lima"; mkdir -p "$HOME/.aidenhq/lima"
+  tar -xzf "$WORK/lima.tgz" -C "$HOME/.aidenhq/lima" || die "can't unpack Lima into ~/.aidenhq/lima"
+  say "installed Lima $LIMA_VERSION into ~/.aidenhq/lima (digest checked)"
+}
+
+# The LaunchAgent starts the VM at login (launchd owns it), under `caffeinate -s` when AIDENHQ_KEEP_AWAKE=1 (or kept from the last run).
+mac_agent_plist() {
+  awake=""; [ "$AWAKE" = 1 ] && awake='<string>/usr/bin/caffeinate</string><string>-s</string>'
+  case "$LIMACTL$LIMA_HOME$HOME" in *[\&\<\>]*) die "a path with &, < or > can't go in a launchd plist: $LIMACTL" ;; esac
+  cat <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$VM_AGENT</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>LIMA_HOME</key><string>$LIMA_HOME</string><key>PATH</key><string>$(dirname "$LIMACTL"):/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>ProgramArguments</key>
+  <array>$awake<string>$LIMACTL</string><string>start</string><string>$VM</string><string>--foreground</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>StandardOutPath</key><string>$HOME/.aidenhq/vm.log</string>
+  <key>StandardErrorPath</key><string>$HOME/.aidenhq/vm.log</string>
+  <key>ProcessType</key><string>Background</string>
+</dict>
+</plist>
+EOF
+}
+
+mac_vm() {
+  say "Linux VM '$VM' (Ubuntu 24.04 on Apple's Virtualization framework)"
+  plist="$HOME/Library/LaunchAgents/$VM_AGENT.plist"
+  case "${AIDENHQ_KEEP_AWAKE:-}" in
+    1 | true | yes) AWAKE=1 ;;
+    0 | false | no) AWAKE=0 ;;
+    *) if [ -f "$plist" ] && grep -q caffeinate "$plist"; then AWAKE=1; else AWAKE=0; fi ;;
+  esac
+  if [ -z "$(vm_state)" ]; then
+    say "making it: $VM_CPUS CPUs, $VM_MEM GB memory, a $VM_DISK GB disk (a sparse file in $LIMA_HOME/$VM)"
+    mac_template >"$WORK/$VM.yaml"
+    [ "$DRY" = 1 ] && { say "would make the VM from $WORK/$VM.yaml (the first start downloads Ubuntu 24.04, digest checked)"; return 0; }
+    "$LIMACTL" --tty=false start --name "$VM" "$WORK/$VM.yaml" || die "Lima couldn't make the VM"
+  else
+    say "exists ($(vm_state)); its size stays as made (resize: limactl stop $VM; limactl edit $VM --cpus N --memory GB --disk GB)"
+  fi
+  [ "$DRY" = 1 ] && { say "would write $plist (start at login) and load it"; return 0; }
+  mac_agent_plist >"$WORK/plist"
+  dom="gui/$(id -u)" changed=1
+  [ -f "$plist" ] && cmp -s "$WORK/plist" "$plist" && changed=0
+  if [ "$changed" = 1 ]; then
+    if launchctl bootout "$dom/$VM_AGENT" >/dev/null 2>&1; then
+      n=0; while launchctl print "$dom/$VM_AGENT" >/dev/null 2>&1 && [ "$n" -lt 60 ]; do sleep 1; n=$((n + 1)); done
+    fi
+    mkdir -p "$(dirname "$plist")" "$HOME/.aidenhq"; cp "$WORK/plist" "$plist"
+  fi
+  if ! launchctl print "$dom/$VM_AGENT" >/dev/null 2>&1; then
+    [ "$(vm_state)" != Running ] || "$LIMACTL" --tty=false stop "$VM"
+    launchctl bootstrap "$dom" "$plist" || die "launchctl couldn't load $plist"
+  elif [ "$(vm_state)" != Running ]; then launchctl kickstart "$dom/$VM_AGENT"; fi
+  n=0
+  until [ "$(vm_state)" = Running ] && vm_sh true >/dev/null 2>&1 </dev/null; do
+    n=$((n + 1)); [ "$n" -le 120 ] || die "the VM didn't come up in 10 minutes: see ~/.aidenhq/vm.log and $LIMA_HOME/$VM/ha.stderr.log"
+    sleep 5
+  done
+  say "running; starts at login ($plist)"
+}
+
+# shellcheck disable=SC2016  # the single-quoted programs run in the VM
+# This installer runs inside the VM: this very file when it is the baked copy, else the release's own asset. Secrets go over the VM's
+# stdin into a 0600 file it sources and shreds, never argv.
+mac_inner() {
+  src="$0"
+  if ! grep -q '^RELEASE_SHA256="[0-9a-f]\{64\}"' "$src" 2>/dev/null; then
+    fetch "https://github.com/$REPO/releases/download/$DEFAULT_RELEASE/install.sh" "$WORK/install.sh"; src="$WORK/install.sh"
+  fi
+  (umask 077; : >"$WORK/secrets")
+  for k in OPENROUTER_KEY TS_AUTHKEY; do
+    eval "v=\${$k:-}"
+    [ -z "$v" ] || { case "$v" in *[!A-Za-z0-9._:@/+=-]*) die "$k holds a character the installer will not pass to the VM" ;; esac; printf '%s="%s"\n' "$k" "$v" >>"$WORK/secrets"; }
+  done
+  vm_sh sh -c 'cat >"$HOME/.aidenhq-install.sh"' <"$src" || die "can't copy the installer into the VM"
+  vm_sh sh -c 'umask 077; cat >"$HOME/.aidenhq-install.env"' <"$WORK/secrets" || die "can't copy the secrets into the VM"
+  rm -f "$WORK/secrets"
+  w='f=$HOME/.aidenhq-install.env; set -a; . "$f"; set +a; shred -u "$f" 2>/dev/null || rm -f "$f"; exec sh "$HOME/.aidenhq-install.sh" "$@"'
+  vm_sh sh -c "$w" aidenhq-install "$@" || die "the install in the VM stopped. The VM stays; fix the cause and run the same command again."
+}
+
+mac() {
+  mac_detect
+  mac_size
+  mac_lima
+  mac_vm
+  [ "$DRY" = 1 ] && { say "dry run: the Linux installer would now run inside the VM"; return 0; }
+  mac_inner "$@"
+  say "The VM: $LIMACTL shell $VM (a shell in it), $LIMACTL stop $VM. It starts when you log in (launchd agent $VM_AGENT)."
 }
 
 main() {
   parse_args "$@"
-  if [ "$(uname -s)" = Darwin ]; then mac "$@"; return; fi
   WORK=$(mktemp -d)
   trap 'rm -rf "$WORK"; [ -z "${SECRETS:-}" ] || as_root rm -f "$SECRETS"' EXIT INT TERM
+  if [ "$(uname -s)" = Darwin ]; then mac "$@"; return; fi
   case "$ACTION" in
     restore) check_host; restore_legacy; return ;;
     uninstall | link | reset)

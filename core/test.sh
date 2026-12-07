@@ -54,21 +54,43 @@ EOF
 cat >"$stubs/limactl" <<EOF
 #!/bin/sh
 echo "\$*" >>"$work/log/limactl"
-case "\$1" in list) : ;; esac
+case "\$1" in
+  --version) echo "limactl version 2.3.0" ;;
+  list) [ ! -e "$work/log/vm-up" ] || echo Running ;;
+  --tty=false) case "\$2" in start) cp "\$5" "$work/log/template.yaml"; : >"$work/log/vm-up" ;; esac ;;
+  shell) cat >/dev/null 2>&1 || : ;;
+esac
 exit 0
 EOF
 cat >"$stubs/curl" <<EOF
 #!/bin/sh
-# Records every URL; downloads nothing.
-for a in "\$@"; do case "\$a" in https://*) echo "\$a" >>"$work/log/curl" ;; esac; done
+# Records every URL; downloads nothing, except a Lima tarball the test planted.
+out=""
+while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2"; shift ;; https://*) echo "\$1" >>"$work/log/curl"; url="\$1" ;; esac; shift; done
+case "\${url:-}" in *lima-vm/lima*) [ -f "$work/fake-lima.tgz" ] && { cp "$work/fake-lima.tgz" "\$out"; exit 0; } ;; esac
 exit 1
+EOF
+for c in sw_vers sysctl nc launchctl; do printf '#!/bin/sh\nexit 0\n' >"$stubs/$c"; done
+cat >"$stubs/sw_vers" <<EOF
+#!/bin/sh
+echo 14.2
+EOF
+cat >"$stubs/sysctl" <<EOF
+#!/bin/sh
+case "\$2" in hw.ncpu) echo 8 ;; hw.memsize) echo 34359738368 ;; esac
+EOF
+printf '#!/bin/sh\nexit 1\n' >"$stubs/nc"
+cat >"$stubs/launchctl" <<'EOF'
+#!/bin/sh
+case "$1" in print) exit 1 ;; esac
+exit 0
 EOF
 chmod +x "$stubs"/*
 printf 'MemTotal:       16000000 kB\n' >"$work/meminfo"
 printf 'UBUNTU_CODENAME=noble\n' >"$work/os-release"
 mkdir -p "$work/systemd"
 run() { # args...: the baked installer with the stubs, fixture host files, a mirror; output to $work/out
-  PATH="$stubs:$PATH" SYSTEMD_DIR="$work/systemd" MEMINFO="$work/meminfo" OS_RELEASE="$work/os-release" sh "$work/install.sh" "$@" >"$work/out" 2>&1
+  PATH="$stubs:/usr/bin:/bin:/usr/sbin:/sbin" SYSTEMD_DIR="$work/systemd" MEMINFO="$work/meminfo" OS_RELEASE="$work/os-release" sh "$work/install.sh" "$@" >"$work/out" 2>&1
 }
 has() { grep -q -- "$1" "$work/out"; }
 
@@ -109,9 +131,17 @@ printf '#!/bin/sh\nexit 0\n' >"$stubs/apt-get"; chmod +x "$stubs/apt-get"
 # 5. --one-click needs the setup token's hash.
 if run --one-click --dry-run --mirror "$work/mirror"; then bad "--one-click without a hash passed"; elif has "needs --setup-token-hash"; then ok "--one-click without the token hash is refused"; else bad "one-click: $(cat "$work/out")"; fi
 
-# 6. The Mac path creates the Lima VM with only 3121 and 3130 forwarded.
-(FAKE_OS=Darwin; export FAKE_OS; run --mirror "$work/mirror" >/dev/null 2>&1) || true
-if grep -q '"hostPort":3121' "$work/log/limactl" 2>/dev/null && grep -q '"hostPort":3130' "$work/log/limactl" && ! grep -q '3120\|8200\|5432' "$work/log/limactl"; then ok "the Mac path forwards only 3121 and 3130 into the VM"; else bad "mac: $(cat "$work/log/limactl" 2>/dev/null)"; fi
+# 6. The Mac path makes the Lima VM with only 3121 and 3130 forwarded (an existing limactl is used), and starts it at login.
+mkdir -p "$work/home"
+(FAKE_OS=Darwin; HOME="$work/home"; export FAKE_OS HOME; run --mirror "$work/mirror") || true
+if grep -q 'guestPort: 3121' "$work/log/template.yaml" 2>/dev/null && grep -q 'guestPort: 3130' "$work/log/template.yaml" && ! grep -q 'guestPort: 3120\|guestPort: 8200\|guestPort: 5432' "$work/log/template.yaml" && grep -q 'vmType: vz' "$work/log/template.yaml" && [ -f "$work/home/Library/LaunchAgents/ai.aidenhq.vm.plist" ]; then ok "the Mac path forwards only 3121 and 3130 into the VM and starts it at login"; else bad "mac: $(cat "$work/log/template.yaml" 2>/dev/null | head -5)"; fi
+
+# 6b. Without limactl, Lima is downloaded, and a download whose sha256 is not the pinned one is refused before it is unpacked.
+mv "$stubs/limactl" "$work/limactl.stub"
+printf 'not lima\n' >"$work/fake-lima.tgz"
+if (FAKE_OS=Darwin; HOME="$work/home2"; export FAKE_OS HOME; mkdir -p "$HOME"; run --mirror "$work/mirror"); then bad "a tampered Lima passed"; elif has "isn't the pinned"; then ok "a Lima download with another sha256 is refused"; else bad "lima: $(cat "$work/out")"; fi
+if [ ! -e "$work/home2/.aidenhq/lima/bin/limactl" ] && grep -q 'github.com/lima-vm/lima/releases/download/v2.3.0/lima-2.3.0-Darwin' "$work/log/curl"; then ok "Lima is fetched from its pinned release and never unpacked unchecked"; else bad "lima url: $(cat "$work/log/curl")"; fi
+rm -f "$work/fake-lima.tgz"; mv "$work/limactl.stub" "$stubs/limactl"
 
 # 7. --restore reads the legacy release from the backup's own instance.yaml (or --legacy-release) and asks for that release.
 mkdir -p "$work/bk/inst"; printf 'release: v2026.12.5.7\n' >"$work/bk/inst/instance.yaml"
