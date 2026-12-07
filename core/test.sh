@@ -71,11 +71,25 @@ case "\${url:-}" in *lima-vm/lima*) [ -f "$work/fake-lima.tgz" ] && { cp "$work/
 exit 1
 EOF
 # The privileged steps never run here: install and mv do nothing, and env records the updater's call (and runs anything else).
-printf '#!/bin/sh\nexit 0\n' >"$stubs/install"; printf '#!/bin/sh\nexit 0\n' >"$stubs/mv"
+printf '#!/bin/sh\ncase "$*" in *aidenhq-install-secrets) printf "%%s\\n" "$@" >"%s/log/secrets-install" ;; esac\nexit 0\n' "$work" >"$stubs/install"
+printf '#!/bin/sh\nexit 0\n' >"$stubs/mv"
 cat >"$stubs/env" <<EOF
 #!/bin/sh
 case "\$1" in AIDENHQ_SECRETS_FILE=*) for a in "\$@"; do printf '%s\n' "\$a"; done >"$work/log/updater-env"; exit 0 ;; esac
 exec /usr/bin/env "\$@"
+EOF
+# tee never touches /run here: it records the bytes on stdin and the arguments.
+cat >"$stubs/tee" <<EOF
+#!/bin/sh
+cat >"$work/log/tee-bytes"
+for a in "\$@"; do printf '%s\n' "\$a"; done >"$work/log/tee-args"
+exit 0
+EOF
+# The exit trap's rm of the secrets path is a no-op too; every other rm is the real one.
+cat >"$stubs/rm" <<'EOF'
+#!/bin/sh
+case "$*" in *aidenhq-install-secrets*) exit 0 ;; esac
+exec /usr/bin/rm "$@"
 EOF
 for c in sw_vers sysctl nc launchctl; do printf '#!/bin/sh\nexit 0\n' >"$stubs/$c"; done
 cat >"$stubs/sw_vers" <<EOF
@@ -122,6 +136,21 @@ cp "$work/updater" "$work/mirror/aidenhq-updater-linux-amd64"
 
 # 3b. The owner's name reaches the updater whole (it holds a space), so the first-run page can prefill it.
 if (AIDENHQ_OWNER_NAME="Ada Lovelace"; export AIDENHQ_OWNER_NAME; run --mirror "$work/mirror") && grep -qx 'AIDENHQ_OWNER_NAME=Ada Lovelace' "$work/log/updater-env"; then ok "AIDENHQ_OWNER_NAME reaches the updater whole"; else bad "owner name: $(cat "$work/out") / $(cat "$work/log/updater-env" 2>/dev/null)"; fi
+
+# 3c. The key is written byte-for-byte by tee, never parsed by a shell or shown in argv: a quote and a $(...) survive as text.
+secret="sk-or-v1-O'Brien-\$(touch $work/pwned)"
+printf '%s' "$secret" >"$work/secret.expected"
+rm -f "$work/log/tee-bytes" "$work/log/tee-args" "$work/log/updater-env" "$work/log/secrets-install" "$work/pwned"
+if (OPENROUTER_KEY="$secret"; export OPENROUTER_KEY; run --mirror "$work/mirror") && [ ! -e "$work/pwned" ] \
+  && cmp -s "$work/secret.expected" "$work/log/tee-bytes" \
+  && ! grep -q 'sk-or\|touch' "$work/log/tee-args" \
+  && grep -qx -- '-m' "$work/log/secrets-install" && grep -qx -- '0600' "$work/log/secrets-install" \
+  && grep -qx -- '/run/aidenhq-install-secrets' "$work/log/secrets-install" \
+  && grep -qx 'AIDENHQ_SECRETS_FILE=/run/aidenhq-install-secrets' "$work/log/updater-env"; then
+  ok "a key with a quote and a \$(...) reaches tee byte-for-byte, the file is made 0600, and the updater gets AIDENHQ_SECRETS_FILE"
+else
+  bad "secret write: $(cat "$work/out") / tee: $(cat "$work/log/tee-bytes" 2>/dev/null) / args: $(cat "$work/log/tee-args" 2>/dev/null) / install: $(cat "$work/log/secrets-install" 2>/dev/null) / env: $(cat "$work/log/updater-env" 2>/dev/null)"
+fi
 
 # 4. Host refusals, each named: not systemd, not apt, not noble, little RAM, little disk.
 rmdir "$work/systemd"

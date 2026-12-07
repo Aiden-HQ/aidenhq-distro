@@ -182,7 +182,10 @@ write_secrets() {
   SECRETS=""
   if [ -n "${OPENROUTER_KEY:-}" ] || [ -n "${TS_AUTHKEY:-}" ]; then
     SECRETS=/run/aidenhq-install-secrets
-    as_root sh -c "umask 077; : >'$SECRETS'; printf '%s' '${OPENROUTER_KEY:-}' >'$SECRETS'"
+    # The key goes over stdin to a root tee: never through sh -c's text or any argv, where ps and /proc would show it. The file
+    # is made root-only by install first, so its mode never depends on the umask sudo or PAM hands the root command.
+    as_root install -m 0600 /dev/null "$SECRETS"
+    printf '%s' "${OPENROUTER_KEY:-}" | as_root tee "$SECRETS" >/dev/null
   fi
 }
 
