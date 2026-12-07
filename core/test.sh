@@ -77,7 +77,7 @@ case "\${url:-}" in *lima-vm/lima*) [ -f "$work/fake-lima.tgz" ] && { cp "$work/
 exit 1
 EOF
 # The privileged steps never run here: install and mv do nothing, and env records the updater's call (and runs anything else).
-printf '#!/bin/sh\ncase "$*" in *aidenhq-install-secrets) printf "%%s\\n" "$@" >"%s/log/secrets-install" ;; esac\nexit 0\n' "$work" >"$stubs/install"
+printf '#!/bin/sh\ncase "$*" in *aidenhq-install-*) printf "%%s\\n" "$@" >"%s/log/secrets-install" ;; esac\nexit 0\n' "$work" >"$stubs/install"
 printf '#!/bin/sh\nexit 0\n' >"$stubs/mv"
 cat >"$stubs/env" <<EOF
 #!/bin/sh
@@ -94,8 +94,8 @@ EOF
 # The exit trap's rm of the secrets path is a no-op too; every other rm is the real one.
 cat >"$stubs/rm" <<'EOF'
 #!/bin/sh
-case "$*" in *aidenhq-install-secrets*) exit 0 ;; esac
-exec /usr/bin/rm "$@"
+case "$*" in *aidenhq-install-*) exit 0 ;; esac
+exec /bin/rm "$@"
 EOF
 for c in sw_vers sysctl nc launchctl; do printf '#!/bin/sh\nexit 0\n' >"$stubs/$c"; done
 cat >"$stubs/sw_vers" <<EOF
@@ -158,6 +158,56 @@ else
   bad "secret write: $(cat "$work/out") / tee: $(cat "$work/log/tee-bytes" 2>/dev/null) / args: $(cat "$work/log/tee-args" 2>/dev/null) / install: $(cat "$work/log/secrets-install" 2>/dev/null) / env: $(cat "$work/log/updater-env" 2>/dev/null)"
 fi
 
+# 3d. TS_AUTHKEY goes to its own 0600 file by tee (never argv), and the updater is told where; --no-tailscale drops it.
+rm -f "$work/log/tee-bytes" "$work/log/tee-args" "$work/log/updater-env" "$work/log/secrets-install"
+if (TS_AUTHKEY="tskey-auth-xyz"; export TS_AUTHKEY; run --mirror "$work/mirror") \
+  && [ "$(cat "$work/log/tee-bytes")" = "tskey-auth-xyz" ] && ! grep -q tskey-auth "$work/log/tee-args" \
+  && grep -qx -- '/run/aidenhq-install-tskey' "$work/log/secrets-install" \
+  && grep -qx 'AIDENHQ_TS_AUTHKEY_FILE=/run/aidenhq-install-tskey' "$work/log/updater-env" && grep -qx 'AIDENHQ_SECRETS_FILE=' "$work/log/updater-env"; then
+  ok "TS_AUTHKEY reaches its own root-only file and the updater, never argv, and the OpenRouter file is not made for it"
+else bad "tskey: $(cat "$work/out") / $(cat "$work/log/updater-env" 2>/dev/null)"; fi
+rm -f "$work/log/tee-bytes" "$work/log/updater-env"
+if (TS_AUTHKEY="tskey-auth-xyz"; export TS_AUTHKEY; run --no-tailscale --mirror "$work/mirror") && [ ! -e "$work/log/tee-bytes" ] && grep -qx 'AIDENHQ_TS_AUTHKEY_FILE=' "$work/log/updater-env"; then ok "--no-tailscale writes no Tailscale key"; else bad "no-tailscale key: $(cat "$work/out")"; fi
+
+# 3e. --mirror: the updater gets the directory, the baked release name and manifest sha256; a missing directory or file is named, never a
+#     quiet network fallback, and only the baked release can be installed from a mirror.
+run --mirror "$work/mirror" || true
+if grep -qx -- "--mirror" "$work/log/updater-env" && grep -qx -- "--release" "$work/log/updater-env" && grep -qx "$REL" "$work/log/updater-env" && grep -qx "AIDENHQ_MANIFEST_SHA256=$MSHA" "$work/log/updater-env"; then ok "--mirror reaches the updater with the baked release and manifest sha256"; else bad "mirror args: $(cat "$work/log/updater-env" 2>/dev/null)"; fi
+if run --dry-run --mirror "$work/no-such-dir"; then bad "a missing mirror directory passed"; elif has "is not a directory"; then ok "a mirror that is not a directory is refused"; else bad "mirror dir: $(cat "$work/out")"; fi
+mkdir -p "$work/empty-mirror"
+if run --dry-run --mirror "$work/empty-mirror"; then bad "an empty mirror passed"; elif has "has no $REL.json"; then ok "a mirror without the manifest is refused, not fetched"; else bad "empty mirror: $(cat "$work/out")"; fi
+cp "$work/$REL.json" "$work/mirror/core-2026.12.19.json"
+if run --dry-run --mirror "$work/mirror" --release core-2026.12.19; then bad "a mirror with another release passed"; elif has "built for"; then ok "--mirror with another release is refused (the baked sha256 is the only check offline)"; else bad "mirror release: $(cat "$work/out")"; fi
+rm -f "$work/mirror/core-2026.12.19.json"
+if (FAKE_OS=Darwin; export FAKE_OS; run --mirror "$work/mirror"); then bad "a Mac mirror install passed"; elif has "cannot see a Mac folder"; then ok "--mirror on a Mac is refused"; else bad "mac mirror: $(cat "$work/out")"; fi
+
+# 3f. make-mirror.sh: the manifest's images are pulled by digest, tagged <repository>:mirror and saved; the other files are downloaded.
+mm="$work/mm"; mkdir -p "$mm/bin"
+cat >"$mm/bin/curl" <<MMEOF
+#!/bin/sh
+out=""; url=""
+while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2"; shift ;; https://*) url="\$1" ;; esac; shift; done
+cp "$work/mirror/\${url##*/}" "\$out" 2>/dev/null || { [ "\${url##*/}" = install.sh ] && cp "$work/install.sh" "\$out"; } || exit 1
+MMEOF
+cat >"$mm/bin/docker" <<MMEOF
+#!/bin/sh
+echo "\$*" >>"$mm/docker.log"
+case "\$1" in save) : >"\$3" ;; esac
+MMEOF
+chmod +x "$mm/bin"/*
+a64=$(printf 'a%.0s' $(seq 64)); b64=$(printf 'b%.0s' $(seq 64))
+cat >"$work/mirror/$REL.json" <<MMEOF
+{
+  "images": {
+    "aidenhq": "ghcr.io/aiden-hq/aidenhq@sha256:$a64",
+    "caddy": "docker.io/library/caddy@sha256:$b64"
+  },
+  "release": "$REL"
+}
+MMEOF
+if PATH="$mm/bin:$PATH" sh "$here/make-mirror.sh" "$REL" "$mm/out" >"$mm/log" 2>&1 && [ -f "$mm/out/install.sh" ] && [ -f "$mm/out/images/002.tar" ] && grep -q "^tag ghcr.io/aiden-hq/aidenhq@sha256:a* ghcr.io/aiden-hq/aidenhq:mirror" "$mm/docker.log" && grep -q "^save -o $mm/out/images/002.tar docker.io/library/caddy:mirror" "$mm/docker.log" && grep -q "install.sh sha256" "$mm/log"; then ok "make-mirror pulls, tags and saves each image the manifest names, and prints the installer's sha256"; else bad "make-mirror: $(cat "$mm/log" "$mm/docker.log" 2>&1)"; fi
+cp "$work/$REL.json" "$work/mirror/$REL.json"
+
 # 4. Host refusals, each named: not systemd, not apt, not noble, little RAM, little disk.
 rmdir "$work/systemd"
 if run --dry-run --mirror "$work/mirror"; then bad "a non-systemd host passed"; elif has "does not run systemd"; then ok "a host without systemd is refused"; else bad "systemd: $(cat "$work/out")"; fi
@@ -187,27 +237,27 @@ sed "s/\"release\": \"$REL\"/\"release\": \"$PAST\",\n  \"min_from\": \"$REL\"/"
 mkdir -p "$work/legacy-home/.config/systemd/user" "$work/legacy-home/aidenhq/ops"; : >"$work/legacy-home/.config/systemd/user/aidenhq-kernel.service"
 legacy() { (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/no-core-state.json"; export LEGACY_HOMES CORE_STATE; run "$@"); }
 rm -f "$work/log/updater-ran"
-if legacy --release "$PAST" --mirror "$work/mirror"; then bad "a legacy install jumped past the checkpoint"
+if legacy --release "$PAST" --release-file "$work/mirror/$PAST.json"; then bad "a legacy install jumped past the checkpoint"
 elif has "$PAST needs $REL installed first" && has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $REL" && [ ! -e "$work/log/updater-ran" ]; then ok "a legacy install is refused a release past the checkpoint and told the cutover to run"; else bad "legacy past checkpoint: $(cat "$work/out")"; fi
-if legacy --dry-run --release "$PAST" --mirror "$work/mirror"; then bad "the dry run let a legacy install past the checkpoint"; elif has "needs $REL installed first"; then ok "the dry run refuses it too"; else bad "legacy dry run: $(cat "$work/out")"; fi
-if (CORE_STATE="$work/no-core-state.json"; LEGACY_HOMES="$work/none"; export CORE_STATE LEGACY_HOMES; run --dry-run --release "$PAST" --mirror "$work/mirror"); then ok "a host with no legacy install installs a release past the checkpoint"; else bad "fresh past checkpoint: $(cat "$work/out")"; fi
+if legacy --dry-run --release "$PAST" --release-file "$work/mirror/$PAST.json"; then bad "the dry run let a legacy install past the checkpoint"; elif has "needs $REL installed first"; then ok "the dry run refuses it too"; else bad "legacy dry run: $(cat "$work/out")"; fi
+if (CORE_STATE="$work/no-core-state.json"; LEGACY_HOMES="$work/none"; export CORE_STATE LEGACY_HOMES; run --dry-run --release "$PAST" --release-file "$work/mirror/$PAST.json"); then ok "a host with no legacy install installs a release past the checkpoint"; else bad "fresh past checkpoint: $(cat "$work/out")"; fi
 : >"$work/core-state.json"
-if (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/core-state.json"; export LEGACY_HOMES CORE_STATE; run --dry-run --release "$PAST" --mirror "$work/mirror"); then ok "a core host with a legacy leftover is left to the updater's own rule"; else bad "core host: $(cat "$work/out")"; fi
+if (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/core-state.json"; export LEGACY_HOMES CORE_STATE; run --dry-run --release "$PAST" --release-file "$work/mirror/$PAST.json"); then ok "a core host with a legacy leftover is left to the updater's own rule"; else bad "core host: $(cat "$work/out")"; fi
 mkdir -p "$work/my aiden/ops"; printf 'AIDENHQ_DIR=%s\n' "$work/my aiden" >"$work/legacy-home/.config/aidenhq-checkout.env"
-if legacy --release "$PAST" --mirror "$work/mirror"; then bad "a legacy install with a custom checkout jumped"; elif has "aidenhq-updater cutover --legacy-root '$work/my aiden' --release $REL"; then ok "a legacy install with a custom checkout is found by its unit and told that checkout"; else bad "custom checkout: $(cat "$work/out")"; fi
+if legacy --release "$PAST" --release-file "$work/mirror/$PAST.json"; then bad "a legacy install with a custom checkout jumped"; elif has "aidenhq-updater cutover --legacy-root '$work/my aiden' --release $REL"; then ok "a legacy install with a custom checkout is found by its unit and told that checkout"; else bad "custom checkout: $(cat "$work/out")"; fi
 printf 'AIDENHQ_DIR=%s\n' "$work/gone" >"$work/legacy-home/.config/aidenhq-checkout.env"
-if legacy --dry-run --release "$PAST" --mirror "$work/mirror"; then ok "a leftover legacy unit with no checkout does not block an install"; else bad "leftover unit: $(cat "$work/out")"; fi
+if legacy --dry-run --release "$PAST" --release-file "$work/mirror/$PAST.json"; then ok "a leftover legacy unit with no checkout does not block an install"; else bad "leftover unit: $(cat "$work/out")"; fi
 if legacy --dry-run --mirror "$work/mirror"; then ok "the checkpoint itself (no min_from) is installable on a legacy host"; else bad "checkpoint release: $(cat "$work/out")"; fi
 
 # 6. The Mac path makes the Lima VM with only 3121 and 3130 forwarded (an existing limactl is used), and starts it at login.
 mkdir -p "$work/home"
-(FAKE_OS=Darwin; HOME="$work/home"; export FAKE_OS HOME; run --mirror "$work/mirror") || true
+(FAKE_OS=Darwin; HOME="$work/home"; export FAKE_OS HOME; run) || true
 if grep -q 'guestPort: 3121' "$work/log/template.yaml" 2>/dev/null && grep -q 'guestPort: 3130' "$work/log/template.yaml" && ! grep -q 'guestPort: 3120\|guestPort: 8200\|guestPort: 5432' "$work/log/template.yaml" && grep -q 'vmType: vz' "$work/log/template.yaml" && [ -f "$work/home/Library/LaunchAgents/ai.aidenhq.vm.plist" ]; then ok "the Mac path forwards only 3121 and 3130 into the VM and starts it at login"; else bad "mac: $(cat "$work/log/template.yaml" 2>/dev/null | head -5)"; fi
 
 # 6b. Without limactl, Lima is downloaded, and a download whose sha256 is not the pinned one is refused before it is unpacked.
 mv "$stubs/limactl" "$work/limactl.stub"
 printf 'not lima\n' >"$work/fake-lima.tgz"
-if (FAKE_OS=Darwin; HOME="$work/home2"; export FAKE_OS HOME; mkdir -p "$HOME"; run --mirror "$work/mirror"); then bad "a tampered Lima passed"; elif has "isn't the pinned"; then ok "a Lima download with another sha256 is refused"; else bad "lima: $(cat "$work/out")"; fi
+if (FAKE_OS=Darwin; HOME="$work/home2"; export FAKE_OS HOME; mkdir -p "$HOME"; run); then bad "a tampered Lima passed"; elif has "isn't the pinned"; then ok "a Lima download with another sha256 is refused"; else bad "lima: $(cat "$work/out")"; fi
 if [ ! -e "$work/home2/.aidenhq/lima/bin/limactl" ] && grep -q 'github.com/lima-vm/lima/releases/download/v2.3.0/lima-2.3.0-Darwin' "$work/log/curl"; then ok "Lima is fetched from its pinned release and never unpacked unchecked"; else bad "lima url: $(cat "$work/log/curl")"; fi
 rm -f "$work/fake-lima.tgz"; mv "$work/limactl.stub" "$stubs/limactl"
 
