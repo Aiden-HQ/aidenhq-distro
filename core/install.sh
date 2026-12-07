@@ -18,7 +18,7 @@
 #   --release <name>       a release other than the baked one (its manifest is then checked against the file at its tag only by the updater)
 #   --release-file <file>  the manifest file (offline; AIDENHQ_RELEASE_FILE); --mirror <dir> gives every other byte offline
 #   --restore <backup>     restore a legacy backup directory with the product that made it   (needs PAPERCLIP_PASSWORD; see restore_legacy)
-#   --legacy-release <name> restore with that legacy release instead of the backup's own pin
+#   --legacy-release <name> run the restore with that legacy release's product instead of the backup's own pin (the restored instance keeps its pin)
 # Secrets (OPENROUTER_KEY, TS_AUTHKEY) are passed through a root-only file under /run that is deleted afterwards.
 set -eu
 
@@ -27,7 +27,7 @@ RELEASE_SHA256=""
 RELEASE_COMMIT=""
 
 REPO="${AIDENHQ_DISTRO_REPO:-Aiden-HQ/aidenhq-distro}"
-BIN_DIR="${AIDENHQ_BIN_DIR:-/usr/local/lib/aidenhq}"
+BIN_DIR=/usr/local/lib/aidenhq
 BIN="$BIN_DIR/aidenhq-updater"
 MIN_RAM_KB=$((6 * 1024 * 1024))
 MIN_DISK_KB=$((60 * 1024 * 1024))
@@ -168,7 +168,7 @@ write_secrets() {
 # instance.bundle, whose `product:` pin (a sha, short or full) names the legacy product that made it; --legacy-release <name> names a
 # legacy release instead. That product is fetched as a git commit and checked by its own object identity (the commit sha is its
 # content), then ITS ops/setup.sh restores the backup onto this host, as the service user (AIDENHQ_USER, else the sudo user) in
-# $AIDENHQ_DIR (default ~/aidenhq, which must not exist yet). The vault is not in a backup: PAPERCLIP_PASSWORD (the old vault's
+# $AIDENHQ_DIR (default ~/aidenhq; one already there must be a clean checkout of that commit, as a failed run leaves). The vault is not in a backup: PAPERCLIP_PASSWORD (the old vault's
 # paperclip_owner_password) is required, and OWNER_EMAIL, OWNER_NAME and OPENROUTER_KEY are read from AIDENHQ_OWNER_EMAIL (else the
 # backed-up instance), AIDENHQ_OWNER_NAME and OPENROUTER_KEY. The new core's files are never touched; the importer of a later
 # phase brings the restored instance across.
@@ -201,7 +201,6 @@ restore_legacy() {
   case "$svc" in root | *[!a-z0-9_-]* | "") die "AidenHQ runs as a normal user: set AIDENHQ_USER" ;; esac
   id -u "$svc" >/dev/null 2>&1 || die "no user $svc on this host: create it, or set AIDENHQ_USER"
   dir="${AIDENHQ_DIR:-$(getent passwd "$svc" | cut -d: -f6)/aidenhq}"
-  [ ! -e "$dir" ] || die "$dir already exists: restore onto a clean host, or set AIDENHQ_DIR"
   legacy_pin
   [ -n "$LEGACY_PIN" ] || die "$RESTORE does not say which product made it: pass --legacy-release <name>"
   email="${AIDENHQ_OWNER_EMAIL:-$OWNER_EMAIL_FROM_BACKUP}"
@@ -224,9 +223,16 @@ restore_legacy() {
     [ -z "${AIDENHQ_OWNER_NAME:-}" ] || printf "OWNER_NAME='%s'\n" "$AIDENHQ_OWNER_NAME"
     [ -z "${OPENROUTER_KEY:-}" ] || printf "OPENROUTER_KEY='%s'\n" "$OPENROUTER_KEY"
   } >"$conf")
-  # The checkout setup restores into: the verified product, owned by the service user, its origin the product repo.
-  as_root cp -a "$WORK/product" "$dir"
-  as_root chown -R "$svc" "$dir"
+  # The checkout setup restores into: the verified product, owned by the service user, its origin the product repo. One a failed
+  # run left (setup may stop on an input it names, such as --exposure) is reused when it is exactly that commit, so the retry works.
+  if [ -e "$dir" ]; then
+    if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$commit" ] || ! git -C "$dir" diff --quiet HEAD -- 2>/dev/null; then
+      die "$dir exists and is not a clean checkout of $commit: restore onto a clean host, or set AIDENHQ_DIR"
+    fi
+  else
+    as_root cp -a "$WORK/product" "$dir"
+    as_root chown -R "$svc" "$dir"
+  fi
   set -- --checkout "$dir" --config "$conf" --unattended --restore "$RESTORE"
   [ "$EXPOSURE" = auto ] || set -- "$@" --exposure "$EXPOSURE"
   [ -z "$DOMAIN" ] || set -- "$@" --domain "$DOMAIN"
@@ -434,7 +440,10 @@ main() {
   parse_args "$@"
   WORK=$(mktemp -d)
   trap 'rm -rf "$WORK"; [ -z "${SECRETS:-}" ] || as_root rm -f "$SECRETS"' EXIT INT TERM
-  if [ "$(uname -s)" = Darwin ]; then mac "$@"; return; fi
+  if [ "$(uname -s)" = Darwin ]; then
+    [ "$ACTION" != restore ] || die "restore from inside the Linux host: the Mac's VM has no access to the backup (copy it to the VM, then run this installer there)"
+    mac "$@"; return
+  fi
   case "$ACTION" in
     restore) check_host; restore_legacy; return ;;
     uninstall | link | reset)

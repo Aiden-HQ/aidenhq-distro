@@ -15,7 +15,6 @@ stubs="$work/bin"; mkdir -p "$stubs" "$work/mirror" "$work/log"
 cat >"$work/updater" <<EOF
 #!/bin/sh
 echo ran >"$work/log/updater-ran"
-[ "\$1" != install ] || printf '%s' "\$AIDENHQ_OWNER_NAME" >"$work/log/owner-name"
 exit 0
 EOF
 chmod +x "$work/updater"
@@ -71,6 +70,13 @@ while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2"; shift ;; https://*) echo "\
 case "\${url:-}" in *lima-vm/lima*) [ -f "$work/fake-lima.tgz" ] && { cp "$work/fake-lima.tgz" "\$out"; exit 0; } ;; esac
 exit 1
 EOF
+# The privileged steps never run here: install and mv do nothing, and env records the updater's call (and runs anything else).
+printf '#!/bin/sh\nexit 0\n' >"$stubs/install"; printf '#!/bin/sh\nexit 0\n' >"$stubs/mv"
+cat >"$stubs/env" <<EOF
+#!/bin/sh
+case "\$1" in AIDENHQ_SECRETS_FILE=*) for a in "\$@"; do printf '%s\n' "\$a"; done >"$work/log/updater-env"; exit 0 ;; esac
+exec /usr/bin/env "\$@"
+EOF
 for c in sw_vers sysctl nc launchctl; do printf '#!/bin/sh\nexit 0\n' >"$stubs/$c"; done
 cat >"$stubs/sw_vers" <<EOF
 #!/bin/sh
@@ -115,7 +121,7 @@ if run --mirror "$work/mirror"; then bad "a tampered updater passed"; elif has "
 cp "$work/updater" "$work/mirror/aidenhq-updater-linux-amd64"
 
 # 3b. The owner's name reaches the updater whole (it holds a space), so the first-run page can prefill it.
-if (AIDENHQ_OWNER_NAME="Ada Lovelace" AIDENHQ_BIN_DIR="$work/bin-install"; export AIDENHQ_OWNER_NAME AIDENHQ_BIN_DIR; run --mirror "$work/mirror") && [ "$(cat "$work/log/owner-name" 2>/dev/null)" = "Ada Lovelace" ]; then ok "AIDENHQ_OWNER_NAME reaches the updater"; else bad "owner name: $(cat "$work/out") / $(cat "$work/log/owner-name" 2>/dev/null)"; fi
+if (AIDENHQ_OWNER_NAME="Ada Lovelace"; export AIDENHQ_OWNER_NAME; run --mirror "$work/mirror") && grep -qx 'AIDENHQ_OWNER_NAME=Ada Lovelace' "$work/log/updater-env"; then ok "AIDENHQ_OWNER_NAME reaches the updater whole"; else bad "owner name: $(cat "$work/out") / $(cat "$work/log/updater-env" 2>/dev/null)"; fi
 
 # 4. Host refusals, each named: not systemd, not apt, not noble, little RAM, little disk.
 rmdir "$work/systemd"
@@ -155,13 +161,13 @@ printf '%s\n' "\$@" >"$work/log/setup-args"
 conf=""; prev=""; for a in "\$@"; do [ "\$prev" = --config ] && conf="\$a"; prev="\$a"; done
 cat "\$conf" >"$work/log/setup-conf"
 SETUP
-git -C "$work/src" add -A; git -C "$work/src" -c user.name=t -c user.email=t@example.com commit -q -m product
+git -C "$work/src" add -A; git -C "$work/src" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m product
 SHORT=$(git -C "$work/src" rev-parse HEAD | cut -c1-12)
 git clone -q --bare "$work/src" "$prod"; git -C "$prod" config uploadpack.allowFilter true
 mkinst() { # yaml-first-line: a backup directory $work/backup with the instance repo bundled
   rm -rf "$work/inst" "$work/backup"; mkdir -p "$work/inst" "$work/backup"; git init -q "$work/inst"
   printf '%s\nsettings:\n  owner_email: "owner@example.com"\n' "$1" >"$work/inst/instance.yaml"
-  git -C "$work/inst" add -A; git -C "$work/inst" -c user.name=t -c user.email=t@example.com commit -q -m i
+  git -C "$work/inst" add -A; git -C "$work/inst" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m i
   git -C "$work/inst" bundle create -q "$work/backup/instance.bundle" --all; printf 'format=3\n' >"$work/backup/MANIFEST"
 }
 # restore: the installer as the current user, github.com redirected to the local product repo, into a fresh directory.
@@ -174,6 +180,13 @@ mkinst "product: $SHORT"
 if restore --restore "$work/backup" --exposure local; then ok "--restore reads the pin (a short sha) from the backup's instance bundle"; else bad "restore: $(cat "$work/out")"; fi
 if grep -qx -- '--unattended' "$work/log/setup-args" && grep -qx -- '--config' "$work/log/setup-args" && grep -qx -- "$work/backup" "$work/log/setup-args" && grep -qx -- '--exposure' "$work/log/setup-args" && grep -qx -- '--checkout' "$work/log/setup-args"; then ok "setup gets --config, --unattended, --checkout and the backup directory"; else bad "setup args: $(cat "$work/log/setup-args" 2>/dev/null)"; fi
 if grep -q "^PAPERCLIP_PASSWORD='pw'" "$work/log/setup-conf" && grep -q "^OWNER_EMAIL='owner@example.com'" "$work/log/setup-conf" && grep -q "^OWNER_NAME='Ada Lovelace'" "$work/log/setup-conf" && [ -d "$work/aidenhq/.git" ]; then ok "the config carries the password, the backed-up owner and the name; the checkout exists"; else bad "setup conf: $(cat "$work/log/setup-conf" 2>/dev/null)"; fi
+# A retry after setup stopped on an input it named: the checkout the first run made is reused (it is that commit, clean).
+rm -f "$work/log/setup-args"
+again() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$work/gh/.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/ AIDENHQ_USER=$(id -un) AIDENHQ_DIR="$work/aidenhq" PAPERCLIP_PASSWORD=pw run "$@"; }
+if again --restore "$work/backup" --exposure local && [ -s "$work/log/setup-args" ]; then ok "--restore reuses the clean checkout a first run left"; else bad "retry: $(cat "$work/out")"; fi
+echo dirty >>"$work/aidenhq/ops/setup.sh"
+if again --restore "$work/backup" --exposure local; then bad "a changed checkout passed"; elif has "not a clean checkout"; then ok "--restore refuses a checkout that is not that commit, clean"; else bad "dirty: $(cat "$work/out")"; fi
+if (FAKE_OS=Darwin; export FAKE_OS; run --restore "$work/backup"); then bad "a Mac restore passed"; elif has "restore from inside the Linux host"; then ok "a restore on a Mac is refused before the VM starts"; else bad "mac restore: $(cat "$work/out")"; fi
 mkinst "product: 0000000000000"
 if restore --restore "$work/backup"; then bad "an unknown pin passed"; elif has "has no commit"; then ok "--restore of a pin the product does not have is refused"; else bad "unknown pin: $(cat "$work/out")"; fi
 mkinst "nothing: here"
