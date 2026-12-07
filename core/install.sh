@@ -16,7 +16,7 @@
 #   --link                 print a new one-time setup link
 #   --reset <email>        end that owner's sessions and lift a lockout; prints a recovery link
 #   --release <name>       a release other than the baked one (its manifest is then checked against the file at its tag only by the updater)
-#   --release-file <file>  the manifest file (offline; AIDENHQ_RELEASE_FILE); --mirror <dir> gives every other byte offline
+#   --release-file <file>  the manifest file (AIDENHQ_RELEASE_FILE); --mirror <dir> copies it and the updater (the rest fetches from GitHub)
 #   --restore <backup>     restore a legacy backup directory with the product that made it   (needs PAPERCLIP_PASSWORD; see restore_legacy)
 #   --legacy-release <name> run the restore with that legacy release's product instead of the backup's own pin (the restored instance keeps its pin)
 # Secrets (OPENROUTER_KEY, TS_AUTHKEY) are passed through a root-only file under /run that is deleted afterwards.
