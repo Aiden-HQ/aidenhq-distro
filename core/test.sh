@@ -1,0 +1,129 @@
+#!/bin/sh
+# Offline test of core/install.sh (the bootstrap): the release checks, the host refusals, --dry-run, the Mac path and --restore, with
+# stubbed uname, df, curl, limactl and sudo and fixture manifests. Nothing is installed and nothing is downloaded.
+#   sh core/test.sh            (any POSIX sh; also run under dash)
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+pass=0 fail=0
+ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
+bad() { fail=$((fail + 1)); printf 'FAIL %s\n' "$1"; }
+sum() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
+stubs="$work/bin"; mkdir -p "$stubs" "$work/mirror" "$work/log"
+# A fake updater: it records that it ran (a marker file) and answers selftest.
+cat >"$work/updater" <<EOF
+#!/bin/sh
+echo ran >"$work/log/updater-ran"
+exit 0
+EOF
+chmod +x "$work/updater"
+UP=$(sum "$work/updater")
+REL=core-2026.12.20
+mkmanifest() { # updater-sha
+  cat >"$work/$REL.json" <<EOF
+{
+  "format": 1,
+  "release": "$REL",
+  "updater": {
+    "linux-amd64": "sha256:$1",
+    "linux-arm64": "sha256:$1"
+  }
+}
+EOF
+}
+mkmanifest "$UP"
+MSHA=$(sum "$work/$REL.json")
+for a in amd64 arm64; do cp "$work/updater" "$work/mirror/aidenhq-updater-linux-$a"; done
+cp "$work/$REL.json" "$work/mirror/$REL.json"
+
+# A baked copy of the installer for this fixture release, and the stubs it needs.
+sed -e "s/^DEFAULT_RELEASE=.*/DEFAULT_RELEASE=$REL/" -e "s/^RELEASE_SHA256=\"\"/RELEASE_SHA256=\"$MSHA\"/" -e 's/^RELEASE_COMMIT=""/RELEASE_COMMIT="0123456789012345678901234567890123456789"/' "$here/install.sh" >"$work/install.sh"
+cat >"$stubs/uname" <<EOF
+#!/bin/sh
+case "\$1" in -s) echo "\${FAKE_OS:-Linux}" ;; -m) echo x86_64 ;; *) echo x ;; esac
+EOF
+cat >"$stubs/df" <<EOF
+#!/bin/sh
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/x 1 1 %s 1%% /\n' "\${FAKE_DISK_KB:-200000000}"
+EOF
+cat >"$stubs/sudo" <<EOF
+#!/bin/sh
+exec "\$@"
+EOF
+cat >"$stubs/limactl" <<EOF
+#!/bin/sh
+echo "\$*" >>"$work/log/limactl"
+case "\$1" in list) : ;; esac
+exit 0
+EOF
+cat >"$stubs/curl" <<EOF
+#!/bin/sh
+# Records every URL; downloads nothing.
+for a in "\$@"; do case "\$a" in https://*) echo "\$a" >>"$work/log/curl" ;; esac; done
+exit 1
+EOF
+chmod +x "$stubs"/*
+printf 'MemTotal:       16000000 kB\n' >"$work/meminfo"
+printf 'UBUNTU_CODENAME=noble\n' >"$work/os-release"
+mkdir -p "$work/systemd"
+run() { # args...: the baked installer with the stubs, fixture host files, a mirror; output to $work/out
+  PATH="$stubs:$PATH" SYSTEMD_DIR="$work/systemd" MEMINFO="$work/meminfo" OS_RELEASE="$work/os-release" sh "$work/install.sh" "$@" >"$work/out" 2>&1
+}
+has() { grep -q -- "$1" "$work/out"; }
+
+# apt-get must exist for the "apt-based" check; a stub is enough.
+printf '#!/bin/sh\nexit 0\n' >"$stubs/apt-get"; chmod +x "$stubs/apt-get"
+
+# 1. A host that fits and a release that checks out: --dry-run passes and changes nothing.
+rm -f "$work/log/updater-ran"
+if run --dry-run --mirror "$work/mirror" && has "checks out" && [ ! -e "$work/log/updater-ran" ]; then ok "dry run: the release checks out, nothing is installed or run"; else bad "dry run: $(cat "$work/out")"; fi
+
+# 2. A manifest whose sha256 differs from the baked one is refused.
+cp "$work/$REL.json" "$work/mirror/$REL.json.good"
+printf '{ "release": "%s", "updater": {} }\n' "$REL" >"$work/mirror/$REL.json"
+if run --dry-run --mirror "$work/mirror"; then bad "a tampered manifest passed"; elif has "this installer was built with"; then ok "a manifest with another sha256 is refused"; else bad "tampered manifest: $(cat "$work/out")"; fi
+cp "$work/mirror/$REL.json.good" "$work/mirror/$REL.json"
+
+# 3. An updater binary whose sha256 differs from the manifest is refused, and never run.
+printf '#!/bin/sh\necho ran >"%s/log/tampered-ran"\n' "$work" >"$work/mirror/aidenhq-updater-linux-amd64"
+chmod +x "$work/mirror/aidenhq-updater-linux-amd64"
+if run --mirror "$work/mirror"; then bad "a tampered updater passed"; elif has "refusing to run it" && [ ! -e "$work/log/tampered-ran" ]; then ok "an updater binary with another sha256 is refused before it runs"; else bad "tampered updater: $(cat "$work/out")"; fi
+cp "$work/updater" "$work/mirror/aidenhq-updater-linux-amd64"
+
+# 4. Host refusals, each named: not systemd, not apt, not noble, little RAM, little disk.
+rmdir "$work/systemd"
+if run --dry-run --mirror "$work/mirror"; then bad "a non-systemd host passed"; elif has "does not run systemd"; then ok "a host without systemd is refused"; else bad "systemd: $(cat "$work/out")"; fi
+mkdir -p "$work/systemd"
+printf 'UBUNTU_CODENAME=jammy\n' >"$work/os-release"
+if run --dry-run --mirror "$work/mirror"; then bad "jammy passed"; elif has "not supported: use Ubuntu 24.04"; then ok "an unsupported release is refused"; else bad "os: $(cat "$work/out")"; fi
+printf 'UBUNTU_CODENAME=noble\n' >"$work/os-release"
+printf 'MemTotal:       2000000 kB\n' >"$work/meminfo"
+if run --dry-run --mirror "$work/mirror"; then bad "2 GB passed"; elif has "less than 6 GB of RAM"; then ok "less than 6 GB of RAM is refused"; else bad "ram: $(cat "$work/out")"; fi
+printf 'MemTotal:       16000000 kB\n' >"$work/meminfo"
+if (FAKE_DISK_KB=1000000; export FAKE_DISK_KB; run --dry-run --mirror "$work/mirror"); then bad "1 GB disk passed"; elif has "less than 60 GB free"; then ok "less than 60 GB of free disk is refused"; else bad "disk: $(cat "$work/out")"; fi
+rm "$stubs/apt-get"
+if run --dry-run --mirror "$work/mirror"; then bad "a non-apt host passed"; elif has "not an apt-based system"; then ok "a host without apt is refused"; else bad "apt: $(cat "$work/out")"; fi
+printf '#!/bin/sh\nexit 0\n' >"$stubs/apt-get"; chmod +x "$stubs/apt-get"
+
+# 5. --one-click needs the setup token's hash.
+if run --one-click --dry-run --mirror "$work/mirror"; then bad "--one-click without a hash passed"; elif has "needs --setup-token-hash"; then ok "--one-click without the token hash is refused"; else bad "one-click: $(cat "$work/out")"; fi
+
+# 6. The Mac path creates the Lima VM with only 3121 and 3130 forwarded.
+(FAKE_OS=Darwin; export FAKE_OS; run --mirror "$work/mirror" >/dev/null 2>&1) || true
+if grep -q '"hostPort":3121' "$work/log/limactl" 2>/dev/null && grep -q '"hostPort":3130' "$work/log/limactl" && ! grep -q '3120\|8200\|5432' "$work/log/limactl"; then ok "the Mac path forwards only 3121 and 3130 into the VM"; else bad "mac: $(cat "$work/log/limactl" 2>/dev/null)"; fi
+
+# 7. --restore reads the legacy release from the backup's own instance.yaml (or --legacy-release) and asks for that release.
+mkdir -p "$work/bk/inst"; printf 'release: v2026.12.5.7\n' >"$work/bk/inst/instance.yaml"
+tar -czf "$work/backup.tgz" -C "$work/bk" inst
+rm -f "$work/log/curl"
+run --restore "$work/backup.tgz" >/dev/null 2>&1 || true
+if grep -q 'releases/download/v2026.12.5.7/v2026.12.5.7.json' "$work/log/curl" 2>/dev/null; then ok "--restore names the legacy release from the backup's instance.yaml"; else bad "restore: $(cat "$work/log/curl" 2>/dev/null)"; fi
+rm -f "$work/log/curl"
+printf 'nothing\n' >"$work/bk/inst/instance.yaml"; tar -czf "$work/backup2.tgz" -C "$work/bk" inst
+if run --restore "$work/backup2.tgz"; then bad "an unreadable backup passed"; elif has "pass --legacy-release"; then ok "--restore of a backup that names no release asks for --legacy-release"; else bad "restore2: $(cat "$work/out")"; fi
+run --restore "$work/backup2.tgz" --legacy-release v2026.12.4 >/dev/null 2>&1 || true
+if grep -q 'v2026.12.4/v2026.12.4.json' "$work/log/curl" 2>/dev/null; then ok "--legacy-release names the release by hand"; else bad "legacy-release: $(cat "$work/log/curl" 2>/dev/null)"; fi
+
+printf '\n%s passed, %s failed\n' "$pass" "$fail"
+[ "$fail" = 0 ]
