@@ -51,6 +51,12 @@ cat >"$stubs/sudo" <<EOF
 #!/bin/sh
 exec "\$@"
 EOF
+# Docker's own usage for an installed host: images, containers, volumes and build cache, ~19 GB.
+cat >"$stubs/docker" <<EOF
+#!/bin/sh
+case "\$1 \$2" in "system df") [ -z "\${FAKE_DOCKER_COLD:-}" ] || exit 1; printf '12.4GB\n2.1GB\n3.6GB\n330.2MB\n0B\n' ;; esac
+exit 0
+EOF
 cat >"$stubs/limactl" <<EOF
 #!/bin/sh
 echo "\$*" >>"$work/log/limactl"
@@ -163,6 +169,12 @@ printf 'MemTotal:       2000000 kB\n' >"$work/meminfo"
 if run --dry-run --mirror "$work/mirror"; then bad "2 GB passed"; elif has "less than 6 GB of RAM"; then ok "less than 6 GB of RAM is refused"; else bad "ram: $(cat "$work/out")"; fi
 printf 'MemTotal:       16000000 kB\n' >"$work/meminfo"
 if (FAKE_DISK_KB=1000000; export FAKE_DISK_KB; run --dry-run --mirror "$work/mirror"); then bad "1 GB disk passed"; elif has "less than 60 GB free"; then ok "less than 60 GB of free disk is refused"; else bad "disk: $(cat "$work/out")"; fi
+# A rerun on an installed host counts what it already holds in Docker toward the minimum: 52 GB free plus ~19 GB installed
+# passes, while a fresh host (no updater at $BIN) at 52 GB free is still refused. A cold Docker falls back to the raw figure.
+mkdir -p "$work/installed"; : >"$work/installed/aidenhq-updater"
+if (BIN="$work/installed/aidenhq-updater"; export BIN; FAKE_DISK_KB=54525952; export FAKE_DISK_KB; run --dry-run --mirror "$work/mirror") && ! has "less than 60 GB free"; then ok "a rerun at 52 GB free with 19 GB already installed passes the 60 GB minimum"; else bad "installed rerun: $(cat "$work/out")"; fi
+if (BIN="$work/installed/aidenhq-updater"; export BIN; FAKE_DISK_KB=54525952; FAKE_DOCKER_COLD=1; export FAKE_DISK_KB FAKE_DOCKER_COLD; run --dry-run --mirror "$work/mirror"); then bad "a cold Docker let a 52 GB host pass"; elif has "less than 60 GB free"; then ok "with Docker unreadable, an installed host is checked on raw free space"; else bad "cold docker: $(cat "$work/out")"; fi
+if (BIN="$work/none/aidenhq-updater"; export BIN; FAKE_DISK_KB=54525952; export FAKE_DISK_KB; run --dry-run --mirror "$work/mirror"); then bad "a fresh host at 52 GB passed"; elif has "less than 60 GB free on /var/lib (52 GB)"; then ok "a fresh host at 52 GB free is still refused with the existing message"; else bad "fresh 52 GB: $(cat "$work/out")"; fi
 if (APT_GET=aidenhq-no-such-apt-get; export APT_GET; run --dry-run --mirror "$work/mirror"); then bad "a non-apt host passed"; elif has "not an apt-based system"; then ok "a host without apt is refused"; else bad "apt: $(cat "$work/out")"; fi
 
 # 5. --one-click needs the setup token's hash.
