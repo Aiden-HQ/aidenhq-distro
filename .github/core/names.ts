@@ -31,14 +31,15 @@ export const manifestPath = (tag: string): string => {
   return `${CORE_MANIFEST_DIR}/${tag}.json`;
 };
 
-/** The newest release in `dir` (a checkout's core/releases) whose manifest says `"checkpoint": true`, or null. This is the one place a
- * checkpoint is declared: the release that ships the cutover marks itself, and every later release is cut with it as `min_from`. */
-export function checkpointIn(dir: string): string | null {
+/** The newest release in `dir` (a checkout's core/releases) whose manifest says `"checkpoint": true`, or null; with `before`, only those
+ * strictly earlier than it. This is the one place a checkpoint is declared: the release that ships the cutover marks itself, and every
+ * later release is cut with it as `min_from`. */
+export function checkpointIn(dir: string, before?: string): string | null {
   let floor: string | null = null;
   for (const f of readdirSync(dir)) {
     if (!f.endsWith(".json")) continue;
     const m = JSON.parse(readFileSync(join(dir, f), "utf8")) as { release?: string; checkpoint?: unknown };
-    if (m.checkpoint === true && typeof m.release === "string" && CORE_NAME.test(m.release) && (floor === null || compareCore(m.release, floor) > 0)) floor = m.release;
+    if (m.checkpoint === true && typeof m.release === "string" && CORE_NAME.test(m.release) && (before === undefined || compareCore(m.release, before) < 0) && (floor === null || compareCore(m.release, floor) > 0)) floor = m.release;
   }
   return floor;
 }

@@ -342,6 +342,9 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   checkpoint and refuses a lower one, and the tag stage holds a hand-made tag to the same rule, so no release can skip it. The updater
   already refuses a core host below a release's `min_from`; `aidenhq-updater cutover` and `core/install.sh` refuse a legacy install
   (which has reached no core release) the same way and name the cutover to run through the checkpoint.
+  A `checkpoint: true` dispatch needs `legacy_sha`. A later cut refuses to go on while the newest checkpoint is not a published release
+  (a cut that failed after its manifest landed): delete that manifest in a pull request, then cut again. A `min_from` stricter than the
+  checkpoint is followed one refusal at a time, each naming the next release, until it reaches the checkpoint itself.
 - Not built yet (phases 3b and 5, then phase 7 Tasks 6 and 9): the product's `core/Dockerfile`, `core/bin/updater.ts` and
   `core/release-pins.json` at the kernel sha (pinned postgres, caddy and cloudflared digests, foreign-runtime and sandbox
   images), and `graduate-core.yml` (`core/install.sh` is the real bootstrap now). Until they

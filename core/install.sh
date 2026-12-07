@@ -148,7 +148,10 @@ get_release() {
 legacy_root() {
   [ ! -e "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}" ] || return 0
   for h in ${LEGACY_HOMES:-/home/* /root}; do
-    if [ -f "$h/aidenhq-instance/instance.yaml" ] && [ -d "$h/aidenhq/ops" ]; then printf '%s' "$h/aidenhq"; return 0; fi
+    # Legacy's kernel unit is the sign of the install, wherever its checkout is (ops/setup.sh records a custom one in aidenhq-checkout.env).
+    [ -f "$h/.config/systemd/user/aidenhq-kernel.service" ] || continue
+    dir=$(sed -n 's/^AIDENHQ_DIR=//p' "$h/.config/aidenhq-checkout.env" 2>/dev/null | head -n 1)
+    printf '%s' "${dir:-$h/aidenhq}"; return 0
   done
 }
 check_checkpoint() {

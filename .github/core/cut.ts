@@ -26,6 +26,8 @@ export type CutInputs = {
 export type CutDeps = {
   /** The newest release already marked a checkpoint (core/releases), or null. */
   checkpoint(): string | null;
+  /** A published (not draft) release of that name exists: a cut that failed after its manifest landed leaves a checkpoint nobody can install. */
+  published(release: string): Promise<boolean>;
   /** The product's `main` contains `sha` and `ci-required` passed on it. Throws with the reason. */
   kernelOk(sha: string): Promise<void>;
   /** `docker run --rm <image> schema --packaged`. */
@@ -44,6 +46,7 @@ export async function cut(inputs: CutInputs, deps: CutDeps): Promise<CoreManifes
   });
   const skipped = checkpointProblem(m, floor);
   if (skipped) throw new Error(skipped);
+  if (floor !== null && !(await deps.published(floor))) throw new Error(`the checkpoint ${floor} is not published: delete its manifest (a cut that failed) in a pull request, or finish publishing it, then cut again`);
   await deps.kernelOk(m.kernel);
   const packaged = await deps.packagedSchema(m.images.aidenhq!);
   if (!Number.isInteger(packaged) || packaged < 0) throw new Error("the image reported no packaged schema");
@@ -108,7 +111,7 @@ if (import.meta.main) {
     await kernelOk(ghGet, a);
     console.log(`${a} is on ${PRODUCT} main with ${CHECK} green`);
   } else if (cmd === "manifest" && a && b) {
-    const m = await cut(JSON.parse(readFileSync(a, "utf8")), { checkpoint: () => checkpointIn(resolve(b, CORE_MANIFEST_DIR)), kernelOk: (s) => kernelOk(ghGet, s), packagedSchema: dockerSchema });
+    const m = await cut(JSON.parse(readFileSync(a, "utf8")), { checkpoint: () => checkpointIn(resolve(b, CORE_MANIFEST_DIR)), published: async (r) => { const rel = await ghGet(`repos/${DISTRO}/releases/tags/${r}`, { allow404: true }); return !!rel && rel.draft === false; }, kernelOk: (s) => kernelOk(ghGet, s), packagedSchema: dockerSchema });
     console.log(writeManifest(m, b, existsSync));
   } else {
     console.error("usage: cut.ts name | check-kernel <sha> | manifest <inputs.json> <root>");

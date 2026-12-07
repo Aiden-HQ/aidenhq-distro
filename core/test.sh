@@ -143,7 +143,7 @@ if run --one-click --dry-run --mirror "$work/mirror"; then bad "--one-click with
 #     a host with no legacy install, a core host (its state file exists) and the checkpoint itself are not.
 PAST=core-2026.12.27
 sed "s/\"release\": \"$REL\"/\"release\": \"$PAST\",\n  \"min_from\": \"$REL\"/" "$work/$REL.json" >"$work/mirror/$PAST.json"
-mkdir -p "$work/legacy-home/aidenhq-instance" "$work/legacy-home/aidenhq/ops"; : >"$work/legacy-home/aidenhq-instance/instance.yaml"
+mkdir -p "$work/legacy-home/.config/systemd/user"; : >"$work/legacy-home/.config/systemd/user/aidenhq-kernel.service"
 legacy() { (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/no-core-state.json"; export LEGACY_HOMES CORE_STATE; run "$@"); }
 rm -f "$work/log/updater-ran"
 if legacy --release "$PAST" --mirror "$work/mirror"; then bad "a legacy install jumped past the checkpoint"
@@ -152,6 +152,8 @@ if legacy --dry-run --release "$PAST" --mirror "$work/mirror"; then bad "the dry
 if (CORE_STATE="$work/no-core-state.json"; LEGACY_HOMES="$work/none"; export CORE_STATE LEGACY_HOMES; run --dry-run --release "$PAST" --mirror "$work/mirror"); then ok "a host with no legacy install installs a release past the checkpoint"; else bad "fresh past checkpoint: $(cat "$work/out")"; fi
 : >"$work/core-state.json"
 if (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/core-state.json"; export LEGACY_HOMES CORE_STATE; run --dry-run --release "$PAST" --mirror "$work/mirror"); then ok "a core host with a legacy leftover is left to the updater's own rule"; else bad "core host: $(cat "$work/out")"; fi
+printf 'AIDENHQ_DIR=/srv/aiden\n' >"$work/legacy-home/.config/aidenhq-checkout.env"
+if legacy --release "$PAST" --mirror "$work/mirror"; then bad "a legacy install with a custom checkout jumped"; elif has "aidenhq-updater cutover --legacy-root /srv/aiden --release $REL"; then ok "a legacy install with a custom checkout is found by its unit and told that checkout"; else bad "custom checkout: $(cat "$work/out")"; fi
 if legacy --dry-run --mirror "$work/mirror"; then ok "the checkpoint itself (no min_from) is installable on a legacy host"; else bad "checkpoint release: $(cat "$work/out")"; fi
 
 # 6. The Mac path makes the Lima VM with only 3121 and 3130 forwarded (an existing limactl is used), and starts it at login.

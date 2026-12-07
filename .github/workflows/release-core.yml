@@ -60,6 +60,7 @@ jobs:
     env:
       KERNEL: ${{ inputs.kernel }}
       LEGACY_SHA: ${{ inputs.legacy_sha }}
+      CHECKPOINT: ${{ inputs.checkpoint }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +72,7 @@ jobs:
         run: |
           printf '%s' "$KERNEL" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::kernel must be a full 40-hex sha"; exit 1; }
           if [ -n "$LEGACY_SHA" ]; then printf '%s' "$LEGACY_SHA" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::legacy_sha must be a full 40-hex sha"; exit 1; }; fi
+          [ "$CHECKPOINT" != true ] || [ -n "$LEGACY_SHA" ] || { echo "::error::a checkpoint ships the cutover: it needs legacy_sha, or its image refuses every import"; exit 1; }
           bun .github/core/cut.ts check-kernel "$KERNEL"
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
