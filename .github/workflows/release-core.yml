@@ -30,6 +30,11 @@ on:
         description: "A core release a host must have reached before this one (empty: none)"
         required: false
         default: ""
+      checkpoint:
+        description: "This release ships the legacy cutover: every later release is cut with it as min_from, and legacy installs move onto the new core only through it"
+        type: boolean
+        required: false
+        default: false
       legacy_sha:
         description: "A cutover candidate only: the legacy product sha (40 hex) its importer reads. Empty: the image refuses every import."
         required: false
@@ -55,6 +60,7 @@ jobs:
     env:
       KERNEL: ${{ inputs.kernel }}
       LEGACY_SHA: ${{ inputs.legacy_sha }}
+      CHECKPOINT: ${{ inputs.checkpoint }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,6 +72,7 @@ jobs:
         run: |
           printf '%s' "$KERNEL" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::kernel must be a full 40-hex sha"; exit 1; }
           if [ -n "$LEGACY_SHA" ]; then printf '%s' "$LEGACY_SHA" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::legacy_sha must be a full 40-hex sha"; exit 1; }; fi
+          [ "$CHECKPOINT" != true ] || [ -n "$LEGACY_SHA" ] || { echo "::error::a checkpoint ships the cutover: it needs legacy_sha, or its image refuses every import"; exit 1; }
           bun .github/core/cut.ts check-kernel "$KERNEL"
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
@@ -296,6 +303,7 @@ jobs:
       KERNEL: ${{ inputs.kernel }}
       UPGRADE: ${{ inputs.upgrade }}
       MIN_FROM: ${{ inputs.min_from }}
+      CHECKPOINT: ${{ inputs.checkpoint }}
       NOTES: ${{ inputs.notes }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
@@ -314,9 +322,9 @@ jobs:
           path: ${{ runner.temp }}/in
       - name: The manifest (cut.ts re-checks the kernel, the updater digests and the schema)
         run: |
-          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg min_from "$MIN_FROM" --arg notes "$NOTES" \
+          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg min_from "$MIN_FROM" --arg checkpoint "$CHECKPOINT" --arg notes "$NOTES" \
             --slurpfile i "$RUNNER_TEMP/in/image-inputs.json" --slurpfile u "$RUNNER_TEMP/in/updater.json" \
-            '{release: $release, kernel: $kernel, upgrade: $upgrade, min_from: (if $min_from == "" then null else $min_from end),
+            '{release: $release, kernel: $kernel, upgrade: $upgrade, min_from: (if $min_from == "" then null else $min_from end), checkpoint: ($checkpoint == "true"),
               notes: ($notes | split("\n") | map(select(length > 0))), images: $i[0].images, foreign: $i[0].foreign, schema: $i[0].schema, updater: $u[0]}' > "$RUNNER_TEMP/inputs.json"
           bun .github/core/cut.ts manifest "$RUNNER_TEMP/inputs.json" "$PWD"
           [ -z "$(git status --porcelain -uall | grep -vxF "?? core/releases/$REL.json" || true)" ] || { echo "::error::cut wrote something besides core/releases/$REL.json"; exit 1; }

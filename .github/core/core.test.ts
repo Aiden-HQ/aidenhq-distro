@@ -1,13 +1,13 @@
 // The new-core release line: names, cut, tag stage and promotion, offline. Its hard requirement: a legacy installer, updater,
 // nightly or get.aidenhq.ai never sees a `core-*` release.
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
-import { validateManifest } from "./manifest.ts";
+import { checkpointProblem, validateManifest } from "./manifest.ts";
 import { type CutDeps, type CutInputs, cut, kernelOk, writeManifest } from "./cut.ts";
-import { CORE_NAME, compareCore, manifestPath, nameFor } from "./names.ts";
+import { CORE_NAME, checkpointIn, compareCore, manifestPath, nameFor } from "./names.ts";
 import { type Api, assertLatestLegacy, promote } from "./promote.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
 
@@ -21,7 +21,7 @@ const inputs = (o: Partial<CutInputs> = {}): CutInputs => ({
   updater: { "linux-amd64": `sha256:${h("d")}`, "linux-arm64": `sha256:${h("e")}` },
   notes: ["New: the first core cut"], ...o,
 });
-const deps = (o: Partial<CutDeps> = {}): CutDeps => ({ kernelOk: async () => {}, packagedSchema: async () => 17, ...o });
+const deps = (o: Partial<CutDeps> = {}): CutDeps => ({ checkpoint: () => null, published: async () => true, kernelOk: async () => {}, packagedSchema: async () => 17, ...o });
 
 test("legacy NAME rejects core-* tags, and CORE_NAME accepts only them", () => {
   for (const t of ["core-2026.12.20", "core-2026.12.20.1", "core-2026.1.2"]) {
@@ -154,6 +154,54 @@ test("cut refuses a bad name, kernel, image reference or foreign use of the aide
   await expect(cut(inputs({ min_from: "core-2026.12.21" }), deps())).rejects.toThrow(/strictly earlier/);
   expect((await cut(inputs({ min_from: "core-2026.12.19.3" }), deps())).min_from).toBe("core-2026.12.19.3");
   expect((await cut(inputs({ release: "core-2026.12.20.1", min_from: "core-2026.12.20" }), deps())).min_from).toBe("core-2026.12.20");
+});
+
+test("the checkpoint: marked once, then every later release is cut with it as min_from", async () => {
+  const CP = "core-2026.12.20";
+  const marked = await cut(inputs({ release: CP, checkpoint: true }), deps());
+  expect(marked).toMatchObject({ release: CP, checkpoint: true, min_from: null });
+  // An ordinary cut writes no `checkpoint` key at all.
+  expect("checkpoint" in (await cut(inputs(), deps()))).toBe(false);
+  const after = (o: Partial<CutInputs> = {}) => cut(inputs({ release: "core-2026.12.27", ...o }), deps({ checkpoint: () => CP }));
+  // A checkpoint whose cut failed after its manifest landed is never a floor for the next cut.
+  await expect(cut(inputs({ release: "core-2026.12.27" }), deps({ checkpoint: () => CP, published: async () => false }))).rejects.toThrow(/checkpoint core-2026\.12\.20 is not published/);
+  // Unset: filled in from the data; named: kept; skipped or older: refused.
+  expect((await after()).min_from).toBe(CP);
+  expect((await after({ min_from: null })).min_from).toBe(CP);
+  expect((await after({ min_from: "core-2026.12.26" })).min_from).toBe("core-2026.12.26");
+  await expect(after({ min_from: "core-2026.12.19" })).rejects.toThrow(/follows the checkpoint core-2026\.12\.20/);
+  // A later checkpoint is itself a release past the earlier one.
+  expect(await after({ checkpoint: true })).toMatchObject({ checkpoint: true, min_from: CP });
+  // The tag stage holds a hand-made manifest to the same rule.
+  const file = (m: object) => `${JSON.stringify(m)}\n`;
+  const late = { ...(await after()), min_from: null };
+  expect(() => verifyAtTag("core-2026.12.27", file(late), true, CP)).toThrow(/min_from must be core-2026\.12\.20/);
+  expect(verifyAtTag("core-2026.12.27", file(await after()), true, CP).min_from).toBe(CP);
+  expect(verifyAtTag("core-2026.12.20", file(marked), true, CP).release).toBe(CP);
+  expect(() => validateManifest({ ...marked, checkpoint: false })).toThrow(/checkpoint is true or absent/);
+  expect(checkpointProblem({ release: "core-2026.12.19", min_from: null }, CP)).toBeNull();
+  expect(checkpointProblem({ release: "core-2026.12.20.1", min_from: null }, CP)).toMatch(/follows the checkpoint/);
+});
+
+test("checkpointIn reads the newest marked manifest of a checkout, ignoring the rest", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "core-floor-"));
+  try {
+    const put = (name: string, m: object) => writeFileSync(join(dir, `${name}.json`), JSON.stringify({ release: name, ...m }));
+    expect(checkpointIn(dir)).toBeNull();
+    put("core-2026.12.6", {}); put("core-2026.12.7", { checkpoint: false });
+    expect(checkpointIn(dir)).toBeNull();
+    put("core-2026.12.20", { checkpoint: true }); put("core-2026.12.20.1", { min_from: "core-2026.12.20" });
+    expect(checkpointIn(dir)).toBe("core-2026.12.20");
+    put("core-2027.1.3", { checkpoint: true });
+    expect(checkpointIn(dir)).toBe("core-2027.1.3");
+    // The tag stage looks strictly before the tag, so a tag cannot be its own floor.
+    expect(checkpointIn(dir, "core-2027.1.3")).toBe("core-2026.12.20");
+    const second = { ...(await cut(inputs({ release: "core-2027.1.3", checkpoint: true }), deps())) };
+    expect(() => verifyAtTag("core-2027.1.3", JSON.stringify(second), true, checkpointIn(dir, "core-2027.1.3"))).toThrow(/min_from must be core-2026\.12\.20/);
+    expect(() => verifyAtTag("core-2027.1.3", JSON.stringify(second), true, checkpointIn(dir))).not.toThrow();
+    mkdirSync(join(dir, "sub")); writeFileSync(join(dir, "notes.txt"), "x");
+    expect(checkpointIn(dir)).toBe("core-2027.1.3");
+  } finally { rmSync(dir, { recursive: true }); }
 });
 
 test("tag-stage verify refuses an asset that differs from the file at the tag by anything but `tested`", async () => {
