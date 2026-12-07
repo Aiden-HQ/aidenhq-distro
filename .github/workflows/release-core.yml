@@ -70,7 +70,7 @@ jobs:
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
         run: |
-          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/alertmanager/Dockerfile; do
+          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/alertmanager/Dockerfile core/modules/ci/runner/Dockerfile; do
             printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
               | curl -fsS -o /dev/null -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$f?ref=$KERNEL" \
               || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no $f yet"; exit 1; }
@@ -141,7 +141,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-alertmanager]
+        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-alertmanager, ci-runner]
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
@@ -172,6 +172,7 @@ jobs:
             computer) file=core/image/Dockerfile ctx=. ;;
             *-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ctx=core ;;
             monitoring-*) ctx="core/modules/monitoring/${IMAGE#monitoring-}" file="$ctx/Dockerfile" repo="ghcr.io/aiden-hq/$IMAGE" ;;
+            ci-runner) ctx=core/modules/ci/runner file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/ci-runner ;;
             *) echo "::error::no Dockerfile for $IMAGE"; exit 1 ;;
           esac
           docker buildx build --platform "linux/$ARCH" --file "$file" --provenance=false --sbom=false \
@@ -222,9 +223,9 @@ jobs:
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
           # Each service image built above: its two platforms into one multi-arch image, by digest, keyed by image.
           services='{}'
-          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-alertmanager; do
+          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-alertmanager ci-runner; do
             pkg="aidenhq-$image"
-            case "$image" in monitoring-*) pkg="$image" ;; esac
+            case "$image" in monitoring-*|ci-runner) pkg="$image" ;; esac
             arepo="ghcr.io/aiden-hq/$pkg"
             docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
             adigest=$(docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
