@@ -54,7 +54,7 @@ This repo is the distribution of AidenHQ: how you get a tested set of the kernel
 | `install.sh` | The installer `curl -fsSL https://get.aidenhq.ai \| sh` runs. See [INSTALL.md](INSTALL.md). |
 | `installer/` | `test.sh`, an offline test of the installer's release checks (`sh installer/test.sh`, needs only POSIX sh and git). `RESEARCH.md` has the design notes. |
 | `releases/` | One manifest per release, for example `releases/2026.11.json`. |
-| `core/` | The new-core line: `core/install.sh` (placeholder) and, once cut, `core/releases/core-*.json` (README "New-core releases"). |
+| `core/` | The new-core line: `core/install.sh` (the bootstrap: checks the host, verifies the manifest and updater by sha256, hands over to `aidenhq-updater install`; `core/test.sh` tests it offline) and, once cut, `core/releases/core-*.json` (README "New-core releases"). |
 | `site/` | The aidenhq.ai website (static files, `llms.txt`, `prompt.md`). |
 | `web/`, `wrangler.jsonc` | The Cloudflare Worker that serves `install.sh` at get.aidenhq.ai and the site. |
 
@@ -338,7 +338,7 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   opens an issue and fails. A graduated core release is installable by its explicit URL only.
 - Not built yet (phases 3b and 5, then phase 7 Tasks 6 and 9): the product's `core/Dockerfile`, `core/bin/updater.ts` and
   `core/release-pins.json` at the kernel sha (pinned postgres, caddy and cloudflared digests, foreign-runtime and sandbox
-  images), the real `core/install.sh` (today a placeholder that refuses to install), and `graduate-core.yml`. Until they
+  images), and `graduate-core.yml` (`core/install.sh` is the real bootstrap now). Until they
   exist, `release-core` stops in its first job.
 
 ### get.aidenhq.ai
