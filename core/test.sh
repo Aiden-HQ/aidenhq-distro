@@ -124,9 +124,7 @@ printf 'MemTotal:       2000000 kB\n' >"$work/meminfo"
 if run --dry-run --mirror "$work/mirror"; then bad "2 GB passed"; elif has "less than 6 GB of RAM"; then ok "less than 6 GB of RAM is refused"; else bad "ram: $(cat "$work/out")"; fi
 printf 'MemTotal:       16000000 kB\n' >"$work/meminfo"
 if (FAKE_DISK_KB=1000000; export FAKE_DISK_KB; run --dry-run --mirror "$work/mirror"); then bad "1 GB disk passed"; elif has "less than 60 GB free"; then ok "less than 60 GB of free disk is refused"; else bad "disk: $(cat "$work/out")"; fi
-rm "$stubs/apt-get"
-if run --dry-run --mirror "$work/mirror"; then bad "a non-apt host passed"; elif has "not an apt-based system"; then ok "a host without apt is refused"; else bad "apt: $(cat "$work/out")"; fi
-printf '#!/bin/sh\nexit 0\n' >"$stubs/apt-get"; chmod +x "$stubs/apt-get"
+if (APT_GET=aidenhq-no-such-apt-get; export APT_GET; run --dry-run --mirror "$work/mirror"); then bad "a non-apt host passed"; elif has "not an apt-based system"; then ok "a host without apt is refused"; else bad "apt: $(cat "$work/out")"; fi
 
 # 5. --one-click needs the setup token's hash.
 if run --one-click --dry-run --mirror "$work/mirror"; then bad "--one-click without a hash passed"; elif has "needs --setup-token-hash"; then ok "--one-click without the token hash is refused"; else bad "one-click: $(cat "$work/out")"; fi

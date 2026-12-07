@@ -97,7 +97,7 @@ check_host() {
 "; }
   [ "$(uname -s)" = Linux ] || refuse "this is $(uname -s), not Linux"
   [ -d "${SYSTEMD_DIR:-/run/systemd/system}" ] || refuse "this host does not run systemd (the updater and the vault are systemd units)"
-  have apt-get || refuse "this is not an apt-based system (Ubuntu 24.04 is supported)"
+  have "${APT_GET:-apt-get}" || refuse "this is not an apt-based system (Ubuntu 24.04 is supported)"
   osr="${OS_RELEASE:-/etc/os-release}"
   if [ -r "$osr" ]; then
     # shellcheck disable=SC1090
