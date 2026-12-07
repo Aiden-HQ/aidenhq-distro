@@ -27,8 +27,8 @@ RELEASE_SHA256=""
 RELEASE_COMMIT=""
 
 REPO="${AIDENHQ_DISTRO_REPO:-Aiden-HQ/aidenhq-distro}"
-BIN_DIR=/usr/local/lib/aidenhq
-BIN="$BIN_DIR/aidenhq-updater"
+BIN_DIR="${BIN_DIR:-/usr/local/lib/aidenhq}"
+BIN="${BIN:-$BIN_DIR/aidenhq-updater}"
 MIN_RAM_KB=$((6 * 1024 * 1024))
 MIN_DISK_KB=$((60 * 1024 * 1024))
 
@@ -91,6 +91,20 @@ detect_arch() {
   esac
 }
 
+# AidenHQ's own Docker usage in whole GB (docker system df: images, containers, volumes, build cache); 0 without Docker.
+# Never fails and never asks: a cold or unreadable Docker just adds nothing.
+installed_gb() {
+  have docker || { echo 0; return 0; }
+  # A non-root shell outside the docker group can read it only through passwordless sudo; -n never prompts, and failing both
+  # contributes 0.
+  docker_df=$(docker system df --format '{{.Size}}' 2>/dev/null) || docker_df=$(sudo -n docker system df --format '{{.Size}}' 2>/dev/null) || docker_df=""
+  printf '%s\n' "$docker_df" | awk '
+    { v = $1 + 0; u = $1; sub(/^[0-9.]+/, "", u)
+      if (u == "TB") v *= 1000; else if (u == "MB") v /= 1000; else if (u == "kB" || u == "KB") v /= 1000000; else if (u == "B") v = 0
+      t += v }
+    END { print int(t) }'
+}
+
 # Everything the host must be, checked before anything changes; every problem is listed, not just the first.
 check_host() {
   refusals=""
@@ -108,7 +122,16 @@ check_host() {
   ram=$(awk '/^MemTotal:/ { print $2 }' "${MEMINFO:-/proc/meminfo}" 2>/dev/null || echo 0)
   [ "${ram:-0}" -ge "$MIN_RAM_KB" ] || refuse "less than 6 GB of RAM ($((${ram:-0} / 1024)) MB)"
   disk=$(df -Pk /var/lib 2>/dev/null | awk 'NR == 2 { print $4 }' || echo 0)
-  [ "${disk:-0}" -ge "$MIN_DISK_KB" ] || refuse "less than 60 GB free on /var/lib ($((${disk:-0} / 1024 / 1024)) GB)"
+  disk=${disk:-0}
+  if [ -e "$BIN" ]; then
+    # A rerun: the minimum is for the install, and what this host already holds in Docker is part of it (installed_gb). Docker
+    # missing, cold or unreadable contributes 0, so the check falls back to the raw free space and never fails on it.
+    used_gb=$(installed_gb)
+    used_kb=$((used_gb * 1024 * 1024))
+    [ $((disk + used_kb)) -ge "$MIN_DISK_KB" ] || refuse "less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB free, $((used_kb / 1024 / 1024)) GB already installed)"
+  else
+    [ "$disk" -ge "$MIN_DISK_KB" ] || refuse "less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB)"
+  fi
   have curl || refuse "curl is missing"
   if [ -n "$refusals" ]; then
     printf 'error: this machine cannot run AidenHQ:\n%s' "$refusals" >&2
