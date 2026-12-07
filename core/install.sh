@@ -16,10 +16,13 @@
 #   --link                 print a new one-time setup link
 #   --reset <email>        end that owner's sessions and lift a lockout; prints a recovery link
 #   --release <name>       a release other than the baked one (its manifest is then checked against the file at its tag only by the updater)
-#   --release-file <file>  the manifest file (AIDENHQ_RELEASE_FILE); --mirror <dir> copies it and the updater (the rest fetches from GitHub)
+#   --release-file <file>  the manifest file (AIDENHQ_RELEASE_FILE)
+#   --mirror <dir>         install offline from a directory (INSTALL.md "New core"; build it with core/make-mirror.sh): the release's
+#                          manifest and updater, images/*.tar, and the pinned host packages already installed here. Needs the installer
+#                          published with the release (its baked sha256 is the only check offline), run without --release. Not on a Mac.
 #   --restore <backup>     restore a legacy backup directory with the product that made it   (needs PAPERCLIP_PASSWORD; see restore_legacy)
 #   --legacy-release <name> run the restore with that legacy release's product instead of the backup's own pin (the restored instance keeps its pin)
-# Secrets (OPENROUTER_KEY, TS_AUTHKEY) are passed through a root-only file under /run that is deleted afterwards.
+# Secrets (OPENROUTER_KEY, TS_AUTHKEY) are passed through root-only files under /run that are deleted afterwards, never argv.
 set -eu
 
 DEFAULT_RELEASE=core-unreleased
@@ -66,6 +69,10 @@ parse_args() {
     esac
     shift
   done
+  if [ -n "$MIRROR" ]; then
+    [ -d "$MIRROR" ] || die "--mirror $MIRROR is not a directory"
+    MIRROR=$(CDPATH="" cd "$MIRROR" && pwd)
+  fi
   case "$EXPOSURE" in auto | local | public | tailscale | cloudflare) ;; *) die "--exposure is auto, local, public, tailscale or cloudflare" ;; esac
   if [ "$ONE_CLICK" = 1 ]; then
     case "$TOKEN_HASH" in *[!0-9a-f]* | "") die "--one-click needs --setup-token-hash <64 hex characters>" ;; esac
@@ -147,7 +154,8 @@ get_release() {
   case "$NAME" in core-[0-9]*) ;; *) die "'$NAME' is not a core release (this installer is baked by release-core.yml)" ;; esac
   if [ -n "$RELEASE_FILE" ]; then
     cp "$RELEASE_FILE" "$WORK/$NAME.json"
-  elif [ -n "$MIRROR" ] && [ -d "$MIRROR" ]; then
+  elif [ -n "$MIRROR" ]; then
+    [ -f "$MIRROR/$NAME.json" ] || die "the mirror $MIRROR has no $NAME.json"
     cp "$MIRROR/$NAME.json" "$WORK/$NAME.json"
   else
     fetch "https://github.com/$REPO/releases/download/$NAME/$NAME.json" "$WORK/$NAME.json"
@@ -189,7 +197,12 @@ check_checkpoint() {
 
 get_updater() {
   ASSET="aidenhq-updater-linux-$ARCH"
-  if [ -n "$MIRROR" ] && [ -d "$MIRROR" ]; then cp "$MIRROR/$ASSET" "$WORK/$ASSET"; else fetch "https://github.com/$REPO/releases/download/$NAME/$ASSET" "$WORK/$ASSET"; fi
+  if [ -n "$MIRROR" ]; then
+    [ -f "$MIRROR/$ASSET" ] || die "the mirror $MIRROR has no $ASSET"
+    cp "$MIRROR/$ASSET" "$WORK/$ASSET"
+  else
+    fetch "https://github.com/$REPO/releases/download/$NAME/$ASSET" "$WORK/$ASSET"
+  fi
   got=$(sha256_of "$WORK/$ASSET")
   [ "$got" = "$UPDATER_SHA" ] || die "the updater binary's sha256 is $got, not the $UPDATER_SHA the manifest names: refusing to run it"
   chmod 0755 "$WORK/$ASSET"
@@ -201,15 +214,17 @@ get_updater() {
 }
 
 # Secrets travel in a root-only file in /run, never in the process list or the environment of a long-lived process.
+# The key goes over stdin to a root tee: never through sh -c's text or any argv, where ps and /proc would show it. The file is made
+# root-only by install first, so its mode never depends on the umask sudo or PAM hands the root command.
+put_secret() { # file value
+  as_root install -m 0600 /dev/null "$1"
+  printf '%s' "$2" | as_root tee "$1" >/dev/null
+}
+# Two files: the OpenRouter key (the bare key, which is all the updater reads from it) and the Tailscale auth key (`tailscale up` reads it).
 write_secrets() {
-  SECRETS=""
-  if [ -n "${OPENROUTER_KEY:-}" ] || [ -n "${TS_AUTHKEY:-}" ]; then
-    SECRETS=/run/aidenhq-install-secrets
-    # The key goes over stdin to a root tee: never through sh -c's text or any argv, where ps and /proc would show it. The file
-    # is made root-only by install first, so its mode never depends on the umask sudo or PAM hands the root command.
-    as_root install -m 0600 /dev/null "$SECRETS"
-    printf '%s' "${OPENROUTER_KEY:-}" | as_root tee "$SECRETS" >/dev/null
-  fi
+  SECRETS="" TS_KEY_FILE=""
+  if [ -n "${OPENROUTER_KEY:-}" ]; then SECRETS=/run/aidenhq-install-secrets; put_secret "$SECRETS" "$OPENROUTER_KEY"; fi
+  if [ -n "${TS_AUTHKEY:-}" ] && [ "$NO_TS" != 1 ]; then TS_KEY_FILE=/run/aidenhq-install-tskey; put_secret "$TS_KEY_FILE" "$TS_AUTHKEY"; fi
 }
 
 # `--restore <backup>`: <backup> is a legacy backup directory (scripts/backup.sh, format 3). It carries the instance repo as
@@ -487,8 +502,9 @@ mac() {
 main() {
   parse_args "$@"
   WORK=$(mktemp -d)
-  trap 'rm -rf "$WORK"; [ -z "${SECRETS:-}" ] || as_root rm -f "$SECRETS"' EXIT INT TERM
+  trap 'rm -rf "$WORK"; [ -z "${SECRETS:-}" ] || as_root rm -f "$SECRETS"; [ -z "${TS_KEY_FILE:-}" ] || as_root rm -f "$TS_KEY_FILE"' EXIT INT TERM
   if [ "$(uname -s)" = Darwin ]; then
+    [ -z "$MIRROR" ] || die "--mirror is for a Linux host: the Mac's VM cannot see a Mac folder (copy the mirror into the VM and run this installer there)"
     [ "$ACTION" != restore ] || die "restore from inside the Linux host: the Mac's VM has no access to the backup (copy it to the VM, then run this installer there)"
     mac "$@"; return
   fi
@@ -509,6 +525,9 @@ main() {
   detect_arch
   get_release
   check_checkpoint
+  if [ -n "$MIRROR" ]; then
+    [ -n "$RELEASE_SHA256" ] && [ -z "$RELEASE" ] || die "--mirror installs the release this installer was built for (its sha256 is the only check offline): use the install.sh published with the release, without --release"
+  fi
   if [ "$DRY" = 1 ]; then
     say "dry run: $NAME (distro commit ${RELEASE_COMMIT:-unbaked}) checks out: manifest sha256 verified, updater linux-$ARCH sha256 $UPDATER_SHA; nothing was installed"
     return 0
@@ -521,8 +540,9 @@ main() {
   [ "$ONE_CLICK" != 1 ] || set -- "$@" --one-click --setup-token-hash "$TOKEN_HASH"
   [ -z "$RELEASE" ] || set -- "$@" --release "$RELEASE"
   [ "$NAME" != "$DEFAULT_RELEASE" ] || [ -n "$RELEASE" ] || set -- "$@" --release "$NAME"
+  [ -z "$MIRROR" ] || set -- "$@" --mirror "$MIRROR"
   # shellcheck disable=SC2154
-  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" "$BIN" "$@"
+  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_MANIFEST_SHA256="$RELEASE_SHA256" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" "$BIN" "$@"
 }
 
 main "$@"
