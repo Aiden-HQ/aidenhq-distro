@@ -8,22 +8,25 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { validateManifest } from "./manifest.ts";
-import { CORE_NAME, SHA40 } from "./names.ts";
+import { checkpointProblem, validateManifest } from "./manifest.ts";
+import { CORE_MANIFEST_DIR, CORE_NAME, SHA40, checkpointIn } from "./names.ts";
 
 const parse = (text: string, what: string): Record<string, unknown> => {
   try { const v = JSON.parse(text); if (v && typeof v === "object" && !Array.isArray(v)) return v; } catch { /* below */ }
   throw new Error(`${what} is not a JSON object`);
 };
 
-/** The file at the tag must be the cut manifest of that tag, not yet stamped. `onMain`: the tag's commit is on distro main. */
-export function verifyAtTag(tag: string, fileAtTag: string, onMain: boolean): Record<string, unknown> {
+/** The file at the tag must be the cut manifest of that tag, not yet stamped. `onMain`: the tag's commit is on distro main.
+ * `floor`: the newest checkpoint in the checkout; a hand-made tag after it must still declare it as `min_from`. */
+export function verifyAtTag(tag: string, fileAtTag: string, onMain: boolean, floor: string | null = null): Record<string, unknown> {
   if (!CORE_NAME.test(tag)) throw new Error(`${tag} is not a core release tag`);
   if (!onMain) throw new Error(`${tag} is not on the distro's main`);
   const m = parse(fileAtTag, `core/releases/${tag}.json`);
   if (m.release !== tag) throw new Error(`core/releases/${tag}.json names release ${String(m.release)}`);
   if ("tested" in m) throw new Error(`core/releases/${tag}.json carries a tested stamp: only the tag run writes one`);
-  validateManifest(m);
+  const valid = validateManifest(m);
+  const skipped = checkpointProblem(valid, floor);
+  if (skipped) throw new Error(skipped);
   return m;
 }
 
@@ -66,7 +69,7 @@ export function bake(installer: string, o: { tag: string; assetSha256: string; c
 if (import.meta.main) {
   const [cmd, ...a] = process.argv.slice(2);
   const read = (p: string) => readFileSync(p, "utf8");
-  if (cmd === "verify" && a.length === 2) { verifyAtTag(a[0]!, read(a[1]!), process.env.TAG_ON_MAIN === "true"); console.log(`${a[0]} verifies`); }
+  if (cmd === "verify" && a.length === 2) { verifyAtTag(a[0]!, read(a[1]!), process.env.TAG_ON_MAIN === "true", checkpointIn(CORE_MANIFEST_DIR)); console.log(`${a[0]} verifies`); }
   else if (cmd === "stamp" && a.length === 3) writeFileSync(a[2]!, stamp(read(a[0]!), a[1]!));
   else if (cmd === "platforms" && a.length === 1) { checkPlatforms(JSON.parse(read(a[0]!))); console.log("linux/amd64 and linux/arm64"); }
   else if (cmd === "check-asset" && a.length === 2) { checkAsset(read(a[0]!), read(a[1]!)); console.log("asset is the file at the tag plus its tested stamp"); }

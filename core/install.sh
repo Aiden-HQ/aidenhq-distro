@@ -142,6 +142,22 @@ get_release() {
   [ -n "$UPDATER_SHA" ] || die "$NAME.json names no updater binary for linux-$ARCH"
 }
 
+# A legacy install (its instance repo and checkout under a user's home) has reached no core release, so a release that declares a
+# checkpoint (`min_from`, the manifest's own field) is out of its reach: it moves onto the new core only through that checkpoint's
+# cutover. Once the core's state file exists this host is a core host: the updater's own min_from rule governs it.
+legacy_root() {
+  [ ! -e "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}" ] || return 0
+  for h in ${LEGACY_HOMES:-/home/* /root}; do
+    if [ -f "$h/aidenhq-instance/instance.yaml" ] && [ -d "$h/aidenhq/ops" ]; then printf '%s' "$h/aidenhq"; return 0; fi
+  done
+}
+check_checkpoint() {
+  MIN_FROM=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$NAME.json" | head -n 1)
+  [ -n "$MIN_FROM" ] || return 0
+  LROOT=$(legacy_root)
+  [ -z "$LROOT" ] || die "$NAME needs $MIN_FROM installed first, and this server runs a legacy AidenHQ ($LROOT): it moves onto the new core through that checkpoint. Run $MIN_FROM's own updater: aidenhq-updater cutover --legacy-root $LROOT --release $MIN_FROM"
+}
+
 get_updater() {
   ASSET="aidenhq-updater-linux-$ARCH"
   if [ -n "$MIRROR" ] && [ -d "$MIRROR" ]; then cp "$MIRROR/$ASSET" "$WORK/$ASSET"; else fetch "https://github.com/$REPO/releases/download/$NAME/$ASSET" "$WORK/$ASSET"; fi
@@ -460,6 +476,7 @@ main() {
   check_host
   detect_arch
   get_release
+  check_checkpoint
   if [ "$DRY" = 1 ]; then
     say "dry run: $NAME (distro commit ${RELEASE_COMMIT:-unbaked}) checks out: manifest sha256 verified, updater linux-$ARCH sha256 $UPDATER_SHA; nothing was installed"
     return 0

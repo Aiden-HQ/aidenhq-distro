@@ -5,13 +5,17 @@
 //   bun .github/core/cut.ts manifest <inputs.json> <out> write the manifest (only under core/releases/)
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { type CoreManifest, validateManifest } from "./manifest.ts";
-import { CORE_MANIFEST_DIR, manifestPath, nameFor } from "./names.ts";
+import { type CoreManifest, checkpointProblem, validateManifest } from "./manifest.ts";
+import { CORE_MANIFEST_DIR, checkpointIn, manifestPath, nameFor } from "./names.ts";
 
 export const PRODUCT = "Aiden-HQ/AidenHQ", DISTRO = "Aiden-HQ/aidenhq-distro", CHECK = "ci-required";
 
 export type CutInputs = {
-  release: string; kernel: string; upgrade?: "auto" | "manual"; min_from?: string | null; notes?: string[];
+  release: string; kernel: string; upgrade?: "auto" | "manual"; notes?: string[];
+  /** Unset: the newest checkpoint, when there is one. */
+  min_from?: string | null;
+  /** This release ships the legacy cutover: it becomes the checkpoint every later release declares. */
+  checkpoint?: boolean;
   /** The aidenhq image by digest plus the pinned upstream (postgres, caddy, cloudflared), foreign-runtime and sandbox base images;
    * read from the product at `kernel` (see README "New-core releases": what phases 3b and 5 fill in). */
   images: Record<string, string>; foreign?: Record<string, unknown>;
@@ -20,6 +24,8 @@ export type CutInputs = {
   schema: number;
 };
 export type CutDeps = {
+  /** The newest release already marked a checkpoint (core/releases), or null. */
+  checkpoint(): string | null;
   /** The product's `main` contains `sha` and `ci-required` passed on it. Throws with the reason. */
   kernelOk(sha: string): Promise<void>;
   /** `docker run --rm <image> schema --packaged`. */
@@ -29,11 +35,15 @@ export type { CoreManifest };
 
 /** The manifest for `inputs`, or a throw. It never has `tested`: the tag run stamps the published copy. */
 export async function cut(inputs: CutInputs, deps: CutDeps): Promise<CoreManifest> {
+  const floor = deps.checkpoint();
   // The shape first (the same validator the tag stage runs), then what needs the network.
   const m = validateManifest({
     release: inputs.release, format: 1, kernel: inputs.kernel, images: inputs.images, foreign: inputs.foreign ?? {},
-    updater: inputs.updater, schema: inputs.schema, min_from: inputs.min_from ?? null, upgrade: inputs.upgrade ?? "auto", notes: inputs.notes ?? [],
+    updater: inputs.updater, schema: inputs.schema, min_from: inputs.min_from ?? floor, upgrade: inputs.upgrade ?? "auto", notes: inputs.notes ?? [],
+    ...(inputs.checkpoint ? { checkpoint: true } : {}),
   });
+  const skipped = checkpointProblem(m, floor);
+  if (skipped) throw new Error(skipped);
   await deps.kernelOk(m.kernel);
   const packaged = await deps.packagedSchema(m.images.aidenhq!);
   if (!Number.isInteger(packaged) || packaged < 0) throw new Error("the image reported no packaged schema");
@@ -98,7 +108,7 @@ if (import.meta.main) {
     await kernelOk(ghGet, a);
     console.log(`${a} is on ${PRODUCT} main with ${CHECK} green`);
   } else if (cmd === "manifest" && a && b) {
-    const m = await cut(JSON.parse(readFileSync(a, "utf8")), { kernelOk: (s) => kernelOk(ghGet, s), packagedSchema: dockerSchema });
+    const m = await cut(JSON.parse(readFileSync(a, "utf8")), { checkpoint: () => checkpointIn(resolve(b, CORE_MANIFEST_DIR)), kernelOk: (s) => kernelOk(ghGet, s), packagedSchema: dockerSchema });
     console.log(writeManifest(m, b, existsSync));
   } else {
     console.error("usage: cut.ts name | check-kernel <sha> | manifest <inputs.json> <root>");

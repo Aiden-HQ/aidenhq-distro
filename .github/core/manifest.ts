@@ -10,6 +10,8 @@ const REF = /^[a-z0-9.-]+(:\d+)?(\/[a-z0-9._-]+)+@sha256:[0-9a-f]{64}$/;
 export type CoreManifest = {
   release: string; format: 1; kernel: string; images: Record<string, string>; foreign: Record<string, unknown>;
   updater: Record<string, string>; schema: number; min_from: string | null; upgrade: "auto" | "manual"; notes: string[];
+  /** Only ever `true`: this release ships the legacy cutover. Every later release is cut with it as its `min_from`. */
+  checkpoint?: true;
 };
 
 /** Throws on the first thing wrong; returns the manifest typed. `tested` is not part of a cut manifest (see tag.ts). */
@@ -30,6 +32,15 @@ export function validateManifest(m: unknown): CoreManifest {
   if (!Number.isInteger(x.schema) || (x.schema as number) < 0) throw new Error("schema must be a non-negative integer");
   if (x.upgrade !== "auto" && x.upgrade !== "manual") throw new Error(`upgrade must be auto or manual, not ${String(x.upgrade)}`);
   if (x.min_from !== null && (typeof x.min_from !== "string" || !CORE_NAME.test(x.min_from) || compareCore(x.min_from, x.release) >= 0)) throw new Error("min_from must be null or a core release strictly earlier than this one");
+  if (x.checkpoint !== undefined && x.checkpoint !== true) throw new Error("checkpoint is true or absent");
   if (!Array.isArray(x.notes) || x.notes.some((n) => typeof n !== "string")) throw new Error("notes must be a list of strings");
   return x as CoreManifest;
+}
+
+/** The checkpoint rule: a release after the newest checkpoint (`floor`) declares that checkpoint or a later release as its `min_from`,
+ * so a host cannot skip it. Null: it holds. */
+export function checkpointProblem(m: Pick<CoreManifest, "release" | "min_from">, floor: string | null): string | null {
+  if (floor === null || compareCore(m.release, floor) <= 0) return null;
+  if (m.min_from === null || compareCore(m.min_from, floor) < 0) return `${m.release} follows the checkpoint ${floor}: its min_from must be ${floor} or later`;
+  return null;
 }

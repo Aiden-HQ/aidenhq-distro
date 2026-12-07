@@ -337,6 +337,11 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
 - Promotion (`.github/core/promote.ts`, used by graduate-core, phase 7 Task 9; it needs a result naming the tag with `passed: true`) clears the pre-release flag, again with
   `make_latest: "false"`, and if latest still moved to a `core-*` it puts it back on the newest graduated legacy release,
   opens an issue and fails. A graduated core release is installable by its explicit URL only.
+- The checkpoint: the release that ships the legacy cutover is dispatched with `checkpoint: true`, which writes `"checkpoint": true` in
+  its manifest (the one place it is declared). From then on `cut.ts` fills every later release's `min_from` with the newest
+  checkpoint and refuses a lower one, and the tag stage holds a hand-made tag to the same rule, so no release can skip it. The updater
+  already refuses a core host below a release's `min_from`; `aidenhq-updater cutover` and `core/install.sh` refuse a legacy install
+  (which has reached no core release) the same way and name the cutover to run through the checkpoint.
 - Not built yet (phases 3b and 5, then phase 7 Tasks 6 and 9): the product's `core/Dockerfile`, `core/bin/updater.ts` and
   `core/release-pins.json` at the kernel sha (pinned postgres, caddy and cloudflared digests, foreign-runtime and sandbox
   images), and `graduate-core.yml` (`core/install.sh` is the real bootstrap now). Until they
