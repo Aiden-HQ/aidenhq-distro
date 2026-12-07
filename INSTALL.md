@@ -16,11 +16,27 @@ that happens in your browser: your password and authenticator, then Home's Get s
 curl -fsSLo install.sh https://get.aidenhq.ai && less install.sh && sh install.sh
 ```
 
+## New core (pre-release)
+
+The rebuilt core ships on its own release line, as `core-*` pre-releases that `get.aidenhq.ai` does not serve yet. Install one from a core release's own asset URL, naming a published tag from the [releases](https://github.com/Aiden-HQ/aidenhq-distro/releases), for example `core-2026.12.7`:
+
+```sh
+curl -fsSL https://github.com/Aiden-HQ/aidenhq-distro/releases/download/core-2026.12.7/install.sh | sh
+```
+
+- **Ubuntu 24.04 (noble) only.** The core installer refuses any other codename, so Ubuntu 22.04, 26.04 and Debian are not yet supported on this line (the legacy installer below still is).
+- It checks the host, verifies the release manifest and the updater binary by sha256, installs the updater and hands the install to it. The release keeps its pre-release flag: installs do not move onto the core line by themselves.
+- **Local exposure.** With `--exposure local` (or no Tailscale and no public address) the board listens on the server only, so keep the `AIDENHQ_SSH_TUNNEL=` tunnel the installer prints open on your laptop and open the setup link through it, as the legacy installer does.
+- **After the install:** `--link` prints a new one-time setup link; `--reset <email>` ends that owner's sessions and lifts a lockout, printing a recovery link.
+
 ## What you need
+
+The legacy installer (`get.aidenhq.ai`) accepts a wider OS matrix than the new core.
 
 | | Minimum (refused below) | Recommended |
 |---|---|---|
-| OS | Ubuntu 22.04, 24.04 or 26.04; Debian 12 or 13 (apt only: other package managers are refused up front) | Ubuntu 24.04 |
+| OS, legacy installer | Ubuntu 22.04, 24.04 or 26.04; Debian 12 or 13 (apt only: other package managers are refused up front) | Ubuntu 24.04 |
+| OS, new core installer | Ubuntu 24.04 (noble) only; 22.04, 26.04 and Debian are refused | Ubuntu 24.04 |
 | CPU | 2 cores, amd64 or arm64 | 4 or more |
 | RAM | 6 GB | 8 GB or more |
 | Free disk | 60 GB | a 100 GB disk |

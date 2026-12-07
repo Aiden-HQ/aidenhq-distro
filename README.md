@@ -345,10 +345,13 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   A `checkpoint: true` dispatch needs `legacy_sha`. A later cut refuses to go on while the newest checkpoint is not a published release
   (a cut that failed after its manifest landed): delete that manifest in a pull request, then cut again. A `min_from` stricter than the
   checkpoint is followed one refusal at a time, each naming the next release, until it reaches the checkpoint itself.
-- Not built yet (phases 3b and 5, then phase 7 Tasks 6 and 9): the product's `core/Dockerfile`, `core/bin/updater.ts` and
-  `core/release-pins.json` at the kernel sha (pinned postgres, caddy and cloudflared digests, foreign-runtime and sandbox
-  images), and `graduate-core.yml` (`core/install.sh` is the real bootstrap now). Until they
-  exist, `release-core` stops in its first job.
+- The product's `core/Dockerfile`, `core/bin/updater.ts` and `core/release-pins.json` at the kernel sha (pinned postgres,
+  caddy and cloudflared digests, foreign-runtime and sandbox images) exist, and `core/install.sh` is the real bootstrap, so
+  `release-core` no longer stops in its first job: it builds the images and updater binaries, writes the manifest and cuts
+  a `core-*` release as a **pre-release**, and two are published. The remaining phase-7 task is `graduate-core.yml`,
+  the promotion path in `.github/core/promote.ts` (its `passed: true` result is what clears the pre-release flag). Core
+  cuts publish as pre-releases and are installed by explicit URL only (`core/install.sh`'s own asset URL on the tag, INSTALL.md
+  "New core (pre-release)").
 
 ### get.aidenhq.ai
 
