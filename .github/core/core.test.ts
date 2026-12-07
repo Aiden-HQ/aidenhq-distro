@@ -56,12 +56,12 @@ test("release-core.yml: manual dispatch and core tags only, nothing scheduled, n
   expect(text).toContain('[ "$HANDED_OFF" != true ]');
 });
 
-test("release-core.yml builds each official service image (the adapters, the apps gate and the agent computer) for both platforms and merges the same set into the manifest", () => {
+test("release-core.yml builds each official service image (the adapters, the apps gate, the agent computer, monitoring's Prometheus and Alertmanager) for both platforms and merges the same set into the manifest", () => {
   const text = readFileSync(join(import.meta.dir, "../workflows/release-core.yml"), "utf8");
   const wf = Bun.YAML.parse(text) as { jobs: Record<string, any> };
   const built: string[] = wf.jobs.service.strategy.matrix.image;
   expect(wf.jobs.service.strategy.matrix.arch).toEqual(["amd64", "arm64"]);
-  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer"]);
+  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager"]);
   expect(wf.jobs.merge.needs).toContain("service");
   // The merge step loops over the same images, so no built image is left out of the manifest and none is named that was not built.
   const looped = /for image in ([a-z0-9 -]+); do/.exec(text)?.[1]?.split(" ");
@@ -72,11 +72,14 @@ test("release-core.yml builds each official service image (the adapters, the app
   expect(text).toContain("computer) file=core/image/Dockerfile ctx=. ;;");
   expect(text).toContain('*-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ctx=core ;;');
   expect(text).toContain('--push "$ctx"');
+  // Monitoring's two keep the public repositories legacy published them in (no new package to make public).
+  expect(text).toContain('monitoring-*) ctx="core/modules/monitoring/${IMAGE#monitoring-}" file="$ctx/Dockerfile" repo="ghcr.io/aiden-hq/$IMAGE" ;;');
+  expect(text).toContain('case "$image" in monitoring-*) pkg="$image" ;; esac');
   // A kernel without every Dockerfile fails before anything is built, and every new package must be public before the cut.
-  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile"]) expect(text).toContain(f);
-  expect(text).toContain("https://ghcr.io/v2/aiden-hq/aidenhq-$image/manifests/$adigest");
+  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/alertmanager/Dockerfile"]) expect(text).toContain(f);
+  expect(text).toContain("https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest");
   // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.
-  expect(text).toContain('ghcr.io/aiden-hq/aidenhq-$image');
+  expect(text).toContain('pkg="aidenhq-$image"');
   expect(text).toContain('{($k): $ref}');
 });
 

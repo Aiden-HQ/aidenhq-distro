@@ -70,7 +70,7 @@ jobs:
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
         run: |
-          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile; do
+          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/alertmanager/Dockerfile; do
             printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
               | curl -fsS -o /dev/null -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$f?ref=$KERNEL" \
               || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no $f yet"; exit 1; }
@@ -126,8 +126,10 @@ jobs:
   # The official service images, each its own repository (ghcr.io/aiden-hq/aidenhq-<image>): the foreign-runtime adapters (a module
   # that holds a vendor session no worker can: TDLib, whatsmeow; core/modules/<name>/adapter, which depends on core/sdk) and the apps
   # gate (core/modules/apps-platform/gate), each built from the product's core/ directory, and the agent computer every sandbox runs
-  # (core/image/Dockerfile, built from the product root, as `bun run image` does). Their digests join the manifest's images beside
-  # aidenhq, keyed by image; `foreign` (core/release-pins.json) names which image a module runs.
+  # (core/image/Dockerfile, built from the product root, as `bun run image` does), and the monitoring module's Prometheus and
+  # Alertmanager (their config is baked in from core/modules/monitoring/<name>; they keep their own public repositories,
+  # ghcr.io/aiden-hq/monitoring-<name>, which legacy releases published). Their digests join the manifest's images beside
+  # aidenhq, keyed by image; `foreign` (core/release-pins.json) names which image each module's service runs.
   service:
     needs: decide
     name: service ${{ matrix.image }} (${{ matrix.arch }})
@@ -139,7 +141,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        image: [telegram-adapter, whatsapp-adapter, gate, computer]
+        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-alertmanager]
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
@@ -164,17 +166,19 @@ jobs:
           password: ${{ github.token }}
       - name: Build and push this platform's image
         run: |
+          repo="ghcr.io/aiden-hq/aidenhq-$IMAGE"
           case "$IMAGE" in
             gate) file=core/modules/apps-platform/gate/Dockerfile ctx=core ;;
             computer) file=core/image/Dockerfile ctx=. ;;
             *-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ctx=core ;;
+            monitoring-*) ctx="core/modules/monitoring/${IMAGE#monitoring-}" file="$ctx/Dockerfile" repo="ghcr.io/aiden-hq/$IMAGE" ;;
             *) echo "::error::no Dockerfile for $IMAGE"; exit 1 ;;
           esac
           docker buildx build --platform "linux/$ARCH" --file "$file" --provenance=false --sbom=false \
             --build-arg "REVISION=$KERNEL" \
-            --cache-from "type=registry,ref=ghcr.io/aiden-hq/aidenhq-$IMAGE:buildcache-$ARCH" \
-            --cache-to "type=registry,ref=ghcr.io/aiden-hq/aidenhq-$IMAGE:buildcache-$ARCH,mode=max" \
-            --tag "ghcr.io/aiden-hq/aidenhq-$IMAGE:$NAME-$ARCH" --push "$ctx"
+            --cache-from "type=registry,ref=$repo:buildcache-$ARCH" \
+            --cache-to "type=registry,ref=$repo:buildcache-$ARCH,mode=max" \
+            --tag "$repo:$NAME-$ARCH" --push "$ctx"
 
   # One multi-arch image by digest, its packaged schema, the service images' digests, and the product's pinned upstream and foreign-runtime images.
   merge:
@@ -218,16 +222,18 @@ jobs:
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
           # Each service image built above: its two platforms into one multi-arch image, by digest, keyed by image.
           services='{}'
-          for image in telegram-adapter whatsapp-adapter gate computer; do
-            arepo="ghcr.io/aiden-hq/aidenhq-$image"
+          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-alertmanager; do
+            pkg="aidenhq-$image"
+            case "$image" in monitoring-*) pkg="$image" ;; esac
+            arepo="ghcr.io/aiden-hq/$pkg"
             docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
             adigest=$(docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
             aarchs=$(docker buildx imagetools inspect --raw "$arepo@$adigest" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
             [ "$aarchs" = "amd64,arm64" ] || { echo "::error::$arepo@$adigest has linux platforms '$aarchs'"; exit 1; }
             jq -e --arg k "$image" '.images | has($k) | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.$image: the workflow builds it"; exit 1; }
             # A new package is private until someone makes it public once; stage 2 reads every image anonymously, so check that now.
-            tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:aiden-hq/aidenhq-$image:pull" | jq -er .token)
-            curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/aiden-hq/aidenhq-$image/manifests/$adigest" \
+            tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:aiden-hq/$pkg:pull" | jq -er .token)
+            curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest" \
               || { echo "::error::$arepo isn't publicly readable: make the package public (Package settings > Change visibility), then re-run"; exit 1; }
             services=$(jq -c --arg k "$image" --arg ref "$arepo@$adigest" '. + {($k): $ref}' <<<"$services")
           done
