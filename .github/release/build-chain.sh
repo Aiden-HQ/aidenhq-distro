@@ -55,9 +55,22 @@ for i in $(seq 0 $(( $(jq length <<<"$CHAIN") - 1 ))); do
   if digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>/dev/null | jq -er .digest); then
     echo "reused $name ($ARCH): $ref"
   else
-    docker buildx build --platform "linux/$ARCH" --provenance=false --push -t "$ref" \
-      --cache-from "type=registry,ref=$img:cache-$epoch-$week-$ARCH" --cache-to "type=registry,ref=$img:cache-$epoch-$week-$ARCH,mode=min,ignore-error=true" \
-      --metadata-file "$RUNNER_TEMP/meta.json" "${base[@]}" "$ctx"
+    # A brand-new package can be created by one platform leg a moment after the other leg's push is refused `denied`; retry that one
+    # refusal, three attempts in total with a short backoff. Any other failure, or a still-denied third attempt, fails as before.
+    log="$RUNNER_TEMP/push-$name-$ARCH.log"
+    for attempt in 1 2 3; do
+      if docker buildx build --platform "linux/$ARCH" --provenance=false --push -t "$ref" \
+        --cache-from "type=registry,ref=$img:cache-$epoch-$week-$ARCH" --cache-to "type=registry,ref=$img:cache-$epoch-$week-$ARCH,mode=min,ignore-error=true" \
+        --metadata-file "$RUNNER_TEMP/meta.json" "${base[@]}" "$ctx" 2>&1 | tee "$log"; then
+        break
+      fi
+      if [ "$attempt" -eq 3 ] || ! grep -q denied "$log"; then
+        echo "::error::push of $ref failed on attempt $attempt of 3"
+        exit 1
+      fi
+      echo "push of $ref was denied (attempt $attempt of 3); retrying in $((attempt * 10))s"
+      sleep $((attempt * 10))
+    done
     digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/meta.json")
     echo "built $name ($ARCH): $ref"
   fi
