@@ -302,7 +302,8 @@ restore_legacy() {
   [ -z "$DOMAIN" ] || set -- "$@" --domain "$DOMAIN"
   say "restoring $RESTORE with the product at ${commit%"${commit#????????????}"} (own setup, into $dir)"
   # Run from the verified root-owned copy, not the checkout the service user can write.
-  as_root env AIDENHQ_USER="$svc" bash "$WORK/product/ops/setup.sh" "$@"
+  as_root env AIDENHQ_USER="$svc" bash "$WORK/product/ops/setup.sh" "$@" || return $?
+  say "restored. A backup holds no live database and no vault, so the databases come back by hand: Paperclip from paperclip.dump, then the warehouse (put the old vault's apps/warehouse/ files back, run ops/aidenhq-apply, ops/app-deploy.sh deploy warehouse, then pg_restore warehouse.dump: the product's modules/warehouse/apps/warehouse/AGENTS.md, Restore)"
 }
 
 # macOS: AidenHQ's gates need Linux (bwrap user namespaces, gVisor, the gocryptfs vault, systemd, AppArmor), so a Mac gets an Ubuntu 24.04
