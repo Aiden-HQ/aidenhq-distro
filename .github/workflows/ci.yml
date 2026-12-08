@@ -30,9 +30,10 @@ jobs:
             sc="$RUNNER_TEMP/shellcheck-v0.11.0/shellcheck"
           fi
           "$sc" --version | head -2
-          "$sc" install.sh installer/test.sh .github/release/test-set.sh .github/release/gh-get.sh .github/release/gh-get.test.sh .github/release/upgrade.sh .github/release/kpath.sh .github/release/graduate-instance.sh .github/release/graduate-remote.sh .github/release/graduation-host.sh .github/release/install-bun.sh .github/release/kinstall.sh .github/library/install-codex.sh installer/cloud/aidenhq-cloud.sh core/install.sh core/test.sh
+          "$sc" install.sh installer/test.sh .github/release/test-set.sh .github/release/gh-get.sh .github/release/gh-get.test.sh .github/release/upgrade.sh .github/release/kpath.sh .github/release/graduate-instance.sh .github/release/graduate-remote.sh .github/release/graduation-host.sh .github/release/install-bun.sh .github/release/kinstall.sh .github/library/install-codex.sh installer/cloud/aidenhq-cloud.sh core/install.sh core/test.sh .github/core/imagetools-digest.sh .github/core/imagetools-digest.test.sh
       - run: sh installer/test.sh
       - run: sh core/test.sh
+      - run: sh .github/core/imagetools-digest.test.sh
       - run: if command -v dash >/dev/null; then dash installer/test.sh; else echo "no dash on this runner"; fi
       - run: if command -v dash >/dev/null; then dash core/test.sh; else echo "no dash on this runner"; fi
       - run: node --check .github/release/graduate-scenario.mjs && node --check .github/release/graduate-checks.mjs && node --check .github/library/check.mjs
