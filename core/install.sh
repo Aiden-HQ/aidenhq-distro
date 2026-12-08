@@ -503,7 +503,7 @@ main() {
         reset) exec_args="reset $RESET_EMAIL" ;;
       esac
       # shellcheck disable=SC2086
-      as_root "$BIN" $exec_args
+      as_root env AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" "$BIN" $exec_args
       return ;;
   esac
   check_host
@@ -523,7 +523,7 @@ main() {
   [ -z "$RELEASE" ] || set -- "$@" --release "$RELEASE"
   [ "$NAME" != "$DEFAULT_RELEASE" ] || [ -n "$RELEASE" ] || set -- "$@" --release "$NAME"
   # shellcheck disable=SC2154
-  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" "$BIN" "$@"
+  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" "$BIN" "$@"
 }
 
 main "$@"

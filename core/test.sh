@@ -144,6 +144,13 @@ cp "$work/updater" "$work/assets/aidenhq-updater-linux-amd64"
 # 3b. The owner's name reaches the updater whole (it holds a space), so the first-run page can prefill it.
 if (AIDENHQ_OWNER_NAME="Ada Lovelace"; export AIDENHQ_OWNER_NAME; run) && grep -qx 'AIDENHQ_OWNER_NAME=Ada Lovelace' "$work/log/updater-env"; then ok "AIDENHQ_OWNER_NAME reaches the updater whole"; else bad "owner name: $(cat "$work/out") / $(cat "$work/log/updater-env" 2>/dev/null)"; fi
 
+# 3b2. The operator's SSH session reaches the updater (sudo drops SSH_CONNECTION), for the install and for --link, so a local
+# install's printed tunnel names this host.
+if (SSH_CONNECTION="198.51.100.2 51000 203.0.113.9 22"; export SSH_CONNECTION; run) && grep -qx 'AIDENHQ_SSH_CONNECTION=198.51.100.2 51000 203.0.113.9 22' "$work/log/updater-env"; then ok "SSH_CONNECTION reaches the updater as AIDENHQ_SSH_CONNECTION"; else bad "ssh connection: $(cat "$work/out") / $(cat "$work/log/updater-env" 2>/dev/null)"; fi
+# shellcheck disable=SC2016 # expands in the generated updater, not here
+printf '#!/bin/sh\nprintf "%%s\\n" "$AIDENHQ_SSH_CONNECTION" "$@" >"%s/log/link-env"\n' "$work" >"$work/fake-updater"; chmod +x "$work/fake-updater"
+if (SSH_CONNECTION="198.51.100.2 51000 203.0.113.9 2222" BIN="$work/fake-updater"; export SSH_CONNECTION BIN; run --link) && [ "$(cat "$work/log/link-env")" = "$(printf '198.51.100.2 51000 203.0.113.9 2222\nlink')" ]; then ok "--link passes SSH_CONNECTION to the updater's link verb"; else bad "--link ssh connection: $(cat "$work/out") / $(cat "$work/log/link-env" 2>/dev/null)"; fi
+
 # 3c. The key is written byte-for-byte by tee, never parsed by a shell or shown in argv: a quote and a $(...) survive as text.
 secret="sk-or-v1-O'Brien-\$(touch $work/pwned)"
 printf '%s' "$secret" >"$work/secret.expected"
