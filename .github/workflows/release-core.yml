@@ -77,7 +77,7 @@ jobs:
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
         run: |
-          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/alertmanager/Dockerfile core/modules/monitoring/grafana/Dockerfile core/modules/server-manager/service/Dockerfile core/modules/ci/runner/Dockerfile; do
+          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/alertmanager/Dockerfile core/modules/monitoring/grafana/Dockerfile core/modules/server-manager/service/Dockerfile core/modules/primer/server/Dockerfile core/modules/ci/runner/Dockerfile; do
             printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
               | curl -fsS -o /dev/null -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$f?ref=$KERNEL" \
               || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no $f yet"; exit 1; }
@@ -136,7 +136,8 @@ jobs:
   # (core/image/Dockerfile, built from the product root, as `bun run image` does), the monitoring module's Prometheus, Alertmanager and
   # Grafana (their config is baked in from core/modules/monitoring/<name>; they keep their own public repositories,
   # ghcr.io/aiden-hq/monitoring-<name>, which legacy releases published) and the server manager's SSH service
-  # (core/modules/server-manager/service; it keeps ghcr.io/aiden-hq/server-manager-ssh). Their digests join the manifest's images beside
+  # (core/modules/server-manager/service; it keeps ghcr.io/aiden-hq/server-manager-ssh) and Primer's server (core/modules/primer/server, built
+  # from Primer's source at the pinned commit; it keeps ghcr.io/aiden-hq/primer-server). Their digests join the manifest's images beside
   # aidenhq, keyed by image; `foreign` (core/release-pins.json) names which image each module's service runs.
   service:
     needs: decide
@@ -149,7 +150,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-alertmanager, monitoring-grafana, server-manager-ssh, ci-runner]
+        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-alertmanager, monitoring-grafana, server-manager-ssh, primer-server, ci-runner]
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
@@ -181,6 +182,7 @@ jobs:
             *-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ctx=core ;;
             monitoring-*) ctx="core/modules/monitoring/${IMAGE#monitoring-}" file="$ctx/Dockerfile" repo="ghcr.io/aiden-hq/$IMAGE" ;;
             server-manager-ssh) ctx=core/modules/server-manager/service file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/server-manager-ssh ;;
+            primer-server) ctx=core/modules/primer/server file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/primer-server ;;
             ci-runner) ctx=core/modules/ci/runner file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/ci-runner ;;
             *) echo "::error::no Dockerfile for $IMAGE"; exit 1 ;;
           esac
@@ -232,9 +234,9 @@ jobs:
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
           # Each service image built above: its two platforms into one multi-arch image, by digest, keyed by image.
           services='{}'
-          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-alertmanager monitoring-grafana server-manager-ssh ci-runner; do
+          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-alertmanager monitoring-grafana server-manager-ssh primer-server ci-runner; do
             pkg="aidenhq-$image"
-            case "$image" in monitoring-*|server-manager-ssh|ci-runner) pkg="$image" ;; esac
+            case "$image" in monitoring-*|server-manager-ssh|primer-server|ci-runner) pkg="$image" ;; esac
             arepo="ghcr.io/aiden-hq/$pkg"
             docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
             adigest=$(docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
