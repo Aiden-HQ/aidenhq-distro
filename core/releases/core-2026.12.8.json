@@ -1,0 +1,357 @@
+{
+  "foreign": {
+    "monitoring": {
+      "empty": [
+        "grafana_service_account_token"
+      ],
+      "generated": [
+        "grafana_admin_password"
+      ],
+      "services": {
+        "alertmanager": {
+          "command": [
+            "--config.file=/etc/alertmanager/alertmanager.yml",
+            "--storage.path=/alertmanager",
+            "--cluster.listen-address="
+          ],
+          "image": "monitoring-alertmanager",
+          "limits": {
+            "cpus": 0.5,
+            "memory": "128m"
+          },
+          "volumes": [
+            "alertmanager:/alertmanager"
+          ]
+        },
+        "cadvisor": {
+          "command": [
+            "--docker_only=false",
+            "--raw_cgroup_prefix_whitelist=/system.slice/docker-,/system.slice/docker.service,/system.slice/containerd.service,/user.slice",
+            "--housekeeping_interval=30s",
+            "--store_container_labels=false",
+            "--enable_metrics=cpu,memory,diskIO,pressure"
+          ],
+          "host_mounts": [
+            "/sys:/sys:ro",
+            "/proc:/rootfs/proc:ro"
+          ],
+          "image": "monitoring-cadvisor",
+          "limits": {
+            "cpus": 1,
+            "memory": "512m"
+          }
+        },
+        "grafana": {
+          "env": {
+            "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES": "false",
+            "GF_ANALYTICS_CHECK_FOR_UPDATES": "false",
+            "GF_ANALYTICS_REPORTING_ENABLED": "false",
+            "GF_AUTH_ANONYMOUS_ENABLED": "false",
+            "GF_AUTH_DISABLE_SIGNOUT_MENU": "false",
+            "GF_NEWS_NEWS_FEED_ENABLED": "false",
+            "GF_PATHS_PROVISIONING": "/etc/grafana/provisioning",
+            "GF_PLUGINS_PREINSTALL_DISABLED": "true",
+            "GF_SECURITY_ADMIN_PASSWORD__FILE": "/run/secrets/grafana_admin_password",
+            "GF_SECURITY_ADMIN_USER": "admin",
+            "GF_SECURITY_COOKIE_SECURE": "true",
+            "GF_SECURITY_DISABLE_GRAVATAR": "true",
+            "GF_SERVER_ROOT_URL": "${settings.grafana_root_url}",
+            "GF_USERS_ALLOW_SIGN_UP": "false"
+          },
+          "image": "monitoring-grafana",
+          "limits": {
+            "cpus": 1,
+            "memory": "512m"
+          },
+          "publish": "127.0.0.1:3131:3000",
+          "secrets": [
+            "grafana_admin_password"
+          ],
+          "tmp": "64m",
+          "volumes": [
+            "grafana:/var/lib/grafana"
+          ]
+        },
+        "mcp-grafana": {
+          "entrypoint": [
+            "/app/mcp-grafana",
+            "--transport",
+            "streamable-http",
+            "--address",
+            "0.0.0.0:8000",
+            "--endpoint-path",
+            "/mcp",
+            "--allowed-hosts",
+            "aidenhq-monitoring-mcp-grafana-c0342eb0cf6cfd16:8000",
+            "--disable-write"
+          ],
+          "env": {
+            "GRAFANA_SERVICE_ACCOUNT_TOKEN_FILE": "/run/secrets/grafana_service_account_token",
+            "GRAFANA_URL": "http://grafana:3000"
+          },
+          "image": "monitoring-mcp-grafana",
+          "limits": {
+            "cpus": 0.5,
+            "memory": "128m"
+          },
+          "secrets": [
+            "grafana_service_account_token"
+          ]
+        },
+        "node-exporter": {
+          "command": [
+            "--path.rootfs=/host",
+            "--path.procfs=/host/proc",
+            "--path.sysfs=/host/sys",
+            "--collector.textfile.directory=/textfile",
+            "--collector.filesystem.mount-points-exclude=^/(dev|proc|run|sys|var/lib/docker/.+|var/lib/containerd/.+|home/.+/\\.config/aidenhq)($|/)"
+          ],
+          "host_mounts": [
+            "/:/host:ro,rslave"
+          ],
+          "image": "monitoring-node-exporter",
+          "limits": {
+            "cpus": 0.5,
+            "memory": "128m"
+          },
+          "user": "65534:65534",
+          "volumes": [
+            "textfile:/textfile:ro"
+          ]
+        },
+        "prometheus": {
+          "command": [
+            "--config.file=/etc/prometheus/prometheus.yml",
+            "--storage.tsdb.path=/prometheus",
+            "--storage.tsdb.retention.time=30d",
+            "--web.listen-address=:9090"
+          ],
+          "image": "monitoring-prometheus",
+          "limits": {
+            "cpus": 1,
+            "memory": "1g"
+          },
+          "volumes": [
+            "prometheus:/prometheus"
+          ]
+        }
+      }
+    },
+    "primer": {
+      "generated": [
+        "primer_connector_token",
+        "primer_db_password"
+      ],
+      "legacy": {
+        "secrets": [
+          "primer_db_password",
+          "primer_connector_token"
+        ],
+        "volumes": {
+          "blobs": "modules/primer/blobs",
+          "db": "modules/primer/db"
+        }
+      },
+      "owners": {
+        "blobs": "1000:1000",
+        "db": "999:999"
+      },
+      "services": {
+        "primer-db": {
+          "env": {
+            "PGDATA": "/var/lib/postgresql/data/pgdata",
+            "POSTGRES_DB": "primer",
+            "POSTGRES_PASSWORD_FILE": "/run/secrets/primer_db_password",
+            "POSTGRES_USER": "primer"
+          },
+          "healthcheck": {
+            "interval": "10s",
+            "retries": 10,
+            "test": [
+              "CMD-SHELL",
+              "pg_isready -h 127.0.0.1 -U primer -d primer"
+            ],
+            "timeout": "5s"
+          },
+          "image": "primer-db",
+          "limits": {
+            "cpus": 1,
+            "memory": "512m"
+          },
+          "read_only": false,
+          "secrets": [
+            "primer_db_password"
+          ],
+          "tmp": "64m",
+          "user": "999:999",
+          "volumes": [
+            "db:/var/lib/postgresql/data"
+          ],
+          "when": {
+            "primer_mode": "self-host"
+          }
+        },
+        "primer-server": {
+          "depends_on": [
+            "primer-db"
+          ],
+          "env": {
+            "ADMIN_EMAILS": "${settings.owner_email}",
+            "AIDENHQ_APP": "primer",
+            "AIDENHQ_APP_URL": "${settings.door_url}",
+            "OWNER_EMAIL": "${settings.owner_email}",
+            "OWNER_NAME": "${settings.owner_name}",
+            "PRIMER_CONNECTOR_TOKEN_FILE": "/run/secrets/primer_connector_token",
+            "PRIMER_DB_PASSWORD_FILE": "/run/secrets/primer_db_password"
+          },
+          "image": "primer-server",
+          "limits": {
+            "cpus": 1,
+            "memory": "1g"
+          },
+          "publish": "127.0.0.1:3141:3000",
+          "secrets": [
+            "primer_connector_token",
+            "primer_db_password",
+            "identity/keys.json=AIDENHQ_IDENTITY_KEYS"
+          ],
+          "tmp": "64m",
+          "volumes": [
+            "blobs:/data/blobs"
+          ],
+          "when": {
+            "primer_mode": "self-host"
+          }
+        }
+      }
+    },
+    "server-manager": {
+      "legacy": {
+        "volumes": {
+          "state": "modules/server-manager/state"
+        }
+      },
+      "owners": {
+        "state": "1000:1000"
+      },
+      "services": {
+        "ssh": {
+          "env": {
+            "SERVERS_MACHINES": "${settings.servers_machines}",
+            "SERVERS_STATE_DIR": "/data",
+            "SERVERS_TIMEZONE": "${settings.servers_timezone}"
+          },
+          "image": "server-manager-ssh",
+          "limits": {
+            "cpus": 1,
+            "memory": "256m"
+          },
+          "volumes": [
+            "state:/data"
+          ]
+        }
+      }
+    },
+    "telegram": {
+      "adapter": {
+        "env": [
+          "TELEGRAM_EXCLUDE_CHATS"
+        ],
+        "generated": [
+          "telegram_tdlib_key"
+        ],
+        "legacy": {
+          "copy": [
+            "tdlib"
+          ],
+          "dir": "modules/telegram/telegram-live"
+        },
+        "secrets": [
+          "telegram_api_id",
+          "telegram_api_hash"
+        ],
+        "service": "telegram-live"
+      },
+      "image": "telegram-adapter",
+      "service": {}
+    },
+    "voice": {
+      "services": {
+        "whisper": {
+          "env": {
+            "ASR_ENGINE": "faster_whisper",
+            "ASR_MODEL": "small",
+            "ASR_MODEL_PATH": "/data/whisper",
+            "HOME": "/data/whisper",
+            "MODEL_IDLE_TIMEOUT": "300",
+            "USER": "whisper"
+          },
+          "image": "voice-whisper",
+          "limits": {
+            "cpus": 2,
+            "memory": "2g"
+          },
+          "read_only": false,
+          "volumes": [
+            "whisper:/data/whisper"
+          ],
+          "when": {
+            "connected_telegram_bot": "true"
+          }
+        }
+      }
+    },
+    "whatsapp": {
+      "adapter": {
+        "env": [
+          "WHATSAPP_EXCLUDE_CHATS"
+        ],
+        "generated": [],
+        "legacy": {
+          "copy": [
+            "wa"
+          ],
+          "dir": "modules/whatsapp/whatsapp-live"
+        },
+        "secrets": [],
+        "service": "whatsapp-live"
+      },
+      "image": "whatsapp-adapter",
+      "service": {}
+    }
+  },
+  "format": 1,
+  "images": {
+    "aidenhq": "ghcr.io/aiden-hq/aidenhq@sha256:be49d754d72fa46b1f466f9a700ba0e88105ffbdc4f4fba16837b093af1d4357",
+    "caddy": "docker.io/library/caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b",
+    "ci-runner": "ghcr.io/aiden-hq/ci-runner@sha256:e7316e66fadabcf67105d54d8ae313d8113da521bdc9030e9629950382ba499c",
+    "cloudflared": "docker.io/cloudflare/cloudflared@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba",
+    "computer": "ghcr.io/aiden-hq/aidenhq-computer@sha256:82fd2cd6ad2c9c3e3d9de34ac13b8238c0fb9739ad14d139ee16996c13a957aa",
+    "gate": "ghcr.io/aiden-hq/aidenhq-gate@sha256:a01d44e62930698ba37b76f39aec41ff31432c4ae70086a81f7a410cb2d7601e",
+    "monitoring-alertmanager": "ghcr.io/aiden-hq/monitoring-alertmanager@sha256:610324fba63278cb0ff288d28d340fce10b92b8bdec20e828a85c70cb55b0e27",
+    "monitoring-cadvisor": "ghcr.io/aiden-hq/monitoring-cadvisor@sha256:dd6539635934799a0a4e6e3039286b8079d2ac5cd2465a7046cab7d08e28f9da",
+    "monitoring-grafana": "ghcr.io/aiden-hq/monitoring-grafana@sha256:cd0db80c9bb9f4d52507fc8e30adc920ea5708f73c6eb970c63cbc2416ebfe3b",
+    "monitoring-mcp-grafana": "ghcr.io/aiden-hq/monitoring-mcp-grafana@sha256:d52e07e8b6d6c8bc55c6c3ddab21ec295f24498f87a707f7374fe068a0caaa80",
+    "monitoring-node-exporter": "ghcr.io/aiden-hq/monitoring-node-exporter@sha256:c64813deb96799a16c747330ff24280733d12f30166ab76f4a22edfe24493f80",
+    "monitoring-prometheus": "ghcr.io/aiden-hq/monitoring-prometheus@sha256:fef75d001ef5d6aa1b27e9917ae40042f12066d89856dd20d583e39596010a3d",
+    "postgres": "docker.io/pgvector/pgvector@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa",
+    "primer-db": "ghcr.io/aiden-hq/primer-db@sha256:8658dbe69227fd70ca4e1eb22796e53ae58dc4b11784aa4760164aa5206c0c16",
+    "primer-server": "ghcr.io/aiden-hq/primer-server@sha256:7de349b20d1fb659300cc56faab14dda8e77a7887bf570d4ad27baca73c7c856",
+    "server-manager-ssh": "ghcr.io/aiden-hq/server-manager-ssh@sha256:b2b4890ae5525f2cf204de225f0727c38f8e673db4b484e0715508a24c37d8d1",
+    "telegram-adapter": "ghcr.io/aiden-hq/aidenhq-telegram-adapter@sha256:2339f72ab6e578f7544d86abd60988f29655f09ba7ebea0b75defbedb60905c9",
+    "voice-whisper": "ghcr.io/aiden-hq/voice-whisper@sha256:e253970e72f9c5c270fb88163c1b48b4eb7de971d50737dfe05f28642692bd85",
+    "whatsapp-adapter": "ghcr.io/aiden-hq/aidenhq-whatsapp-adapter@sha256:bf639ad69d88dd1f882de82ed1512fc13e4e5f5e0cea1e5ddc8c7eda6b5392e1"
+  },
+  "kernel": "aa44d41414dce4652323fbc71189d65d761b94ea",
+  "min_from": null,
+  "notes": [
+    "cutover candidate (rehearsal 2)"
+  ],
+  "release": "core-2026.12.8",
+  "schema": 78,
+  "updater": {
+    "linux-amd64": "sha256:8df6913c23c470e7ba5315f96100a46136e1999d4f02a32d4297d64ef491c0a2",
+    "linux-arm64": "sha256:f95f24c975d84eb20cc99d03a1aaac78e93b202677ed81ecc234b81ba1b1e956"
+  },
+  "upgrade": "auto"
+}
