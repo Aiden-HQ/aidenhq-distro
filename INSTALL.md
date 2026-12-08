@@ -113,7 +113,7 @@ Other inputs:
   `TS_AUTHKEY` a host off the tailnet keeps the board on loopback, reached through the SSH tunnel the installer prints.
 - `AIDENHQ_GITHUB_TOKEN`: a token for private repos. Setup gets it in its own root-only file for its one fetch; it is never
   written into the checkout.
-- `AIDENHQ_RELEASE_FILE`, `AIDENHQ_RELEASE_URL`, `AIDENHQ_GIT_BASE`: for tests.
+- `AIDENHQ_RELEASE_FILE`, `AIDENHQ_RELEASE_URL`, `AIDENHQ_GIT_BASE`: for mirrors, air-gapped installs and tests.
 
 ## Re-runs, logs and removal
 
