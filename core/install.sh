@@ -273,8 +273,9 @@ restore_legacy() {
 '*) die "an owner email, name or secret for the restore holds a quote or a newline" ;; esac
   done
   have git || as_root env DEBIAN_FRONTEND=noninteractive apt-get -y install git
-  # A treeless clone (every commit, only the pinned commit's files): a short pin resolves locally, and the commit is its own proof.
-  git clone -q --filter=blob:none --no-checkout "https://github.com/$LEGACY_REPO.git" "$WORK/product" || die "could not fetch $LEGACY_REPO"
+  # A full clone: a short pin resolves locally and the commit is its own proof. Not a treeless one: legacy setup makes root's copy
+  # with `git clone --no-local` from this checkout, and a partial clone cannot serve the blobs it never fetched.
+  git clone -q --no-checkout "https://github.com/$LEGACY_REPO.git" "$WORK/product" || die "could not fetch $LEGACY_REPO"
   commit=$(git -C "$WORK/product" rev-parse --verify "$LEGACY_PIN^{commit}" 2>/dev/null) || die "$LEGACY_REPO has no commit $LEGACY_PIN"
   case "$commit" in "$LEGACY_PIN"*) ;; *) die "$LEGACY_PIN resolved to $commit" ;; esac
   git -C "$WORK/product" -c advice.detachedHead=false checkout -q --detach "$commit"
