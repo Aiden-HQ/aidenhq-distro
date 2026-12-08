@@ -56,12 +56,12 @@ test("release-core.yml: manual dispatch and core tags only, nothing scheduled, n
   expect(text).toContain('[ "$HANDED_OFF" != true ]');
 });
 
-test("release-core.yml builds each official service image (the adapters, the apps gate, the agent computer, monitoring's Prometheus and Alertmanager, the CI runner) for both platforms and merges the same set into the manifest", () => {
+test("release-core.yml builds each official service image (the adapters, the apps gate, the agent computer, monitoring's Prometheus, Alertmanager and Grafana, the server manager's SSH service, the CI runner) for both platforms and merges the same set into the manifest", () => {
   const text = readFileSync(join(import.meta.dir, "../workflows/release-core.yml"), "utf8");
   const wf = Bun.YAML.parse(text) as { jobs: Record<string, any> };
   const built: string[] = wf.jobs.service.strategy.matrix.image;
   expect(wf.jobs.service.strategy.matrix.arch).toEqual(["amd64", "arm64"]);
-  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager", "ci-runner"]);
+  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager", "monitoring-grafana", "server-manager-ssh", "ci-runner"]);
   expect(wf.jobs.merge.needs).toContain("service");
   // The merge step loops over the same images, so no built image is left out of the manifest and none is named that was not built.
   const looped = /for image in ([a-z0-9 -]+); do/.exec(text)?.[1]?.split(" ");
@@ -72,13 +72,14 @@ test("release-core.yml builds each official service image (the adapters, the app
   expect(text).toContain("computer) file=core/image/Dockerfile ctx=. ;;");
   expect(text).toContain('*-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ctx=core ;;');
   expect(text).toContain('--push "$ctx"');
-  // Monitoring's two keep the public repositories legacy published them in (no new package to make public).
+  // Monitoring's three keep the public repositories legacy published them in (no new package to make public).
   expect(text).toContain('monitoring-*) ctx="core/modules/monitoring/${IMAGE#monitoring-}" file="$ctx/Dockerfile" repo="ghcr.io/aiden-hq/$IMAGE" ;;');
-  expect(text).toContain('case "$image" in monitoring-*|ci-runner) pkg="$image" ;; esac');
-  // The CI runner keeps legacy's public repository too, built from its own folder.
+  expect(text).toContain('case "$image" in monitoring-*|server-manager-ssh|ci-runner) pkg="$image" ;; esac');
+  // The server manager's SSH service and the CI runner keep legacy's public repositories too, each built from its own folder.
+  expect(text).toContain('server-manager-ssh) ctx=core/modules/server-manager/service file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/server-manager-ssh ;;');
   expect(text).toContain('ci-runner) ctx=core/modules/ci/runner file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/ci-runner ;;');
   // A kernel without every Dockerfile fails before anything is built, and every new package must be public before the cut.
-  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/alertmanager/Dockerfile", "core/modules/ci/runner/Dockerfile"]) expect(text).toContain(f);
+  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/alertmanager/Dockerfile", "core/modules/monitoring/grafana/Dockerfile", "core/modules/server-manager/service/Dockerfile", "core/modules/ci/runner/Dockerfile"]) expect(text).toContain(f);
   expect(text).toContain("https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest");
   // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.
   expect(text).toContain('pkg="aidenhq-$image"');
