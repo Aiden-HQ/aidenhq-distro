@@ -351,7 +351,7 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   a `core-*` release as a **pre-release**, and two are published. The remaining phase-7 task is `graduate-core.yml`,
   the promotion path in `.github/core/promote.ts` (its `passed: true` result is what clears the pre-release flag). Core
   cuts publish as pre-releases and are installed by explicit URL only (`core/install.sh`'s own asset URL on the tag, INSTALL.md
-  "New core (pre-release)"). `core/make-mirror.sh` builds the directory an offline `--mirror` install reads (INSTALL.md "New core (pre-release)").
+  "New core (pre-release)").
 
 ### get.aidenhq.ai
 

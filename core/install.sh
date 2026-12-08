@@ -17,9 +17,6 @@
 #   --reset <email>        end that owner's sessions and lift a lockout; prints a recovery link
 #   --release <name>       a release other than the baked one (its manifest is then checked against the file at its tag only by the updater)
 #   --release-file <file>  the manifest file (AIDENHQ_RELEASE_FILE)
-#   --mirror <dir>         install offline from a directory (INSTALL.md "New core"; build it with core/make-mirror.sh): the release's
-#                          manifest and updater, images/*.tar, and the pinned host packages already installed here. Needs the installer
-#                          published with the release (its baked sha256 is the only check offline), run without --release. Not on a Mac.
 #   --restore <backup>     restore a legacy backup directory with the product that made it   (needs PAPERCLIP_PASSWORD; see restore_legacy)
 #   --legacy-release <name> run the restore with that legacy release's product instead of the backup's own pin (the restored instance keeps its pin)
 # Secrets (OPENROUTER_KEY, TS_AUTHKEY) are passed through root-only files under /run that are deleted afterwards, never argv.
@@ -41,7 +38,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 EXPOSURE="${AIDENHQ_EXPOSURE:-auto}" DOMAIN="${AIDENHQ_DOMAIN:-}" NO_TS="${AIDENHQ_NO_TAILSCALE:-0}"
 ONE_CLICK="${AIDENHQ_ONE_CLICK:-0}" TOKEN_HASH="${AIDENHQ_SETUP_TOKEN_HASH:-}" DRY=0 VERBOSE="${AIDENHQ_VERBOSE:-0}"
-ACTION=install RESET_EMAIL="" RELEASE="" RELEASE_FILE="${AIDENHQ_RELEASE_FILE:-}" MIRROR="${AIDENHQ_MIRROR:-}"
+ACTION=install RESET_EMAIL="" RELEASE="" RELEASE_FILE="${AIDENHQ_RELEASE_FILE:-}"
 RESTORE="" LEGACY_RELEASE=""
 WORK=""
 
@@ -61,7 +58,6 @@ parse_args() {
       --reset) ACTION=reset; RESET_EMAIL="${2:?--reset needs an email}"; shift ;;
       --release) RELEASE="${2:?--release needs a name}"; shift ;;
       --release-file) RELEASE_FILE="${2:?--release-file needs a file}"; shift ;;
-      --mirror) MIRROR="${2:?--mirror needs a directory}"; shift ;;
       --restore) ACTION=restore; RESTORE="${2:?--restore needs a backup directory}"; shift ;;
       --legacy-release) LEGACY_RELEASE="${2:?--legacy-release needs a name}"; shift ;;
       -h | --help) sed -n '2,/^set -eu/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -69,10 +65,6 @@ parse_args() {
     esac
     shift
   done
-  if [ -n "$MIRROR" ]; then
-    [ -d "$MIRROR" ] || die "--mirror $MIRROR is not a directory"
-    MIRROR=$(CDPATH="" cd "$MIRROR" && pwd)
-  fi
   case "$EXPOSURE" in auto | local | public | tailscale | cloudflare) ;; *) die "--exposure is auto, local, public, tailscale or cloudflare" ;; esac
   if [ "$ONE_CLICK" = 1 ]; then
     case "$TOKEN_HASH" in *[!0-9a-f]* | "") die "--one-click needs --setup-token-hash <64 hex characters>" ;; esac
@@ -84,7 +76,7 @@ sha256_of() { # file: its sha256 hex
   if have sha256sum; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
-# https only; a mirror directory (offline) or a release file replaces the download.
+# https only.
 fetch() { # url dest
   case "$1" in https://*) ;; *) die "refusing to fetch $1: https only" ;; esac
   curl -fsSL --retry 3 --retry-delay 2 -o "$2" "$1" || die "could not download $1"
@@ -154,9 +146,6 @@ get_release() {
   case "$NAME" in core-[0-9]*) ;; *) die "'$NAME' is not a core release (this installer is baked by release-core.yml)" ;; esac
   if [ -n "$RELEASE_FILE" ]; then
     cp "$RELEASE_FILE" "$WORK/$NAME.json"
-  elif [ -n "$MIRROR" ]; then
-    [ -f "$MIRROR/$NAME.json" ] || die "the mirror $MIRROR has no $NAME.json"
-    cp "$MIRROR/$NAME.json" "$WORK/$NAME.json"
   else
     fetch "https://github.com/$REPO/releases/download/$NAME/$NAME.json" "$WORK/$NAME.json"
   fi
@@ -197,12 +186,7 @@ check_checkpoint() {
 
 get_updater() {
   ASSET="aidenhq-updater-linux-$ARCH"
-  if [ -n "$MIRROR" ]; then
-    [ -f "$MIRROR/$ASSET" ] || die "the mirror $MIRROR has no $ASSET"
-    cp "$MIRROR/$ASSET" "$WORK/$ASSET"
-  else
-    fetch "https://github.com/$REPO/releases/download/$NAME/$ASSET" "$WORK/$ASSET"
-  fi
+  fetch "https://github.com/$REPO/releases/download/$NAME/$ASSET" "$WORK/$ASSET"
   got=$(sha256_of "$WORK/$ASSET")
   [ "$got" = "$UPDATER_SHA" ] || die "the updater binary's sha256 is $got, not the $UPDATER_SHA the manifest names: refusing to run it"
   chmod 0755 "$WORK/$ASSET"
@@ -505,7 +489,6 @@ main() {
   WORK=$(mktemp -d)
   trap 'rm -rf "$WORK"; [ -z "${SECRETS:-}" ] || as_root rm -f "$SECRETS"; [ -z "${TS_KEY_FILE:-}" ] || as_root rm -f "$TS_KEY_FILE"' EXIT INT TERM
   if [ "$(uname -s)" = Darwin ]; then
-    [ -z "$MIRROR" ] || die "--mirror is for a Linux host: the Mac's VM cannot see a Mac folder (copy the mirror into the VM and run this installer there)"
     [ "$ACTION" != restore ] || die "restore from inside the Linux host: the Mac's VM has no access to the backup (copy it to the VM, then run this installer there)"
     mac "$@"; return
   fi
@@ -526,9 +509,6 @@ main() {
   detect_arch
   get_release
   check_checkpoint
-  if [ -n "$MIRROR" ]; then
-    [ -n "$RELEASE_SHA256" ] && [ -z "$RELEASE" ] || die "--mirror installs the release this installer was built for (its sha256 is the only check offline): use the install.sh published with the release, without --release"
-  fi
   if [ "$DRY" = 1 ]; then
     say "dry run: $NAME (distro commit ${RELEASE_COMMIT:-unbaked}) checks out: manifest sha256 verified, updater linux-$ARCH sha256 $UPDATER_SHA; nothing was installed"
     return 0
@@ -541,9 +521,8 @@ main() {
   [ "$ONE_CLICK" != 1 ] || set -- "$@" --one-click --setup-token-hash "$TOKEN_HASH"
   [ -z "$RELEASE" ] || set -- "$@" --release "$RELEASE"
   [ "$NAME" != "$DEFAULT_RELEASE" ] || [ -n "$RELEASE" ] || set -- "$@" --release "$NAME"
-  [ -z "$MIRROR" ] || set -- "$@" --mirror "$MIRROR"
   # shellcheck disable=SC2154
-  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_MANIFEST_SHA256="$RELEASE_SHA256" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" "$BIN" "$@"
+  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" "$BIN" "$@"
 }
 
 main "$@"
