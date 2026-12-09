@@ -1,0 +1,210 @@
+# New-core graduation (README "New-core graduation"). release-core.yml publishes every core cut as a pre-release; this workflow
+# tests the one a person names as a new user and an existing core install meet it, and only then promotes it: promote.ts makes
+# it the stable channel's newest (core/stable.json on main), the one file installed core updaters read. GitHub's pre-release
+# flag and "latest" are never touched.
+#   select   (contents: read) the named candidate (published, not marked `graduation: failed`, not a manual upgrade, reachable
+#            from the channel) and its baseline: the channel's newest, or for the first graduation the baseline input.
+#   fresh    (no token) a fresh GitHub-hosted Ubuntu 24.04: the candidate's own install.sh, first run, health, a chat reply.
+#   upgrade  (no token) another: the baseline's install.sh, first run, health, the installed updater's move to the candidate,
+#            health on the candidate, a chat reply. Both run side by side; each hands back only its checks and timings.
+#   result   every expected check ran and said yes → result.json {release, passed: true, …}.
+#   promote  (the releases App) promote.ts with that result writes the channel on main; it refuses any other tag or verdict.
+#   reject   (contents: write) only when a check ran and said no: the candidate's notes get `graduation: failed <run>`, so it is
+#            refused until that line is deleted. A harness failure (a step cut short, a missing check) marks nothing.
+# Dispatch only (Actions > graduate-core > Run workflow, with a tag); from main; one run at a time. No pull_request_target: a
+# release's code runs only in the test jobs, which hold no token; their only secret is GRADUATE_OPENROUTER_KEY (spend-capped).
+name: graduate-core
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The core release to graduate (core-…)"
+        required: true
+      baseline:
+        description: "Only before anything is promoted: the core release the candidate is updated from (empty: the channel's newest)"
+        required: false
+        default: ""
+permissions: {}
+concurrency:
+  group: graduate-core
+  cancel-in-progress: false
+jobs:
+  select:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+      baseline: ${{ steps.pick.outputs.baseline }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - id: pick
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          bun .github/core/graduate.ts select "$TAG" "$BASELINE"
+          {
+            echo "Candidate: $(grep -h '^tag=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)"
+            echo "Baseline: $(grep -h '^baseline=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    needs: select
+    name: test (${{ matrix.phase }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [fresh, upgrade]
+    env:
+      TAG: ${{ needs.select.outputs.tag }}
+      BASELINE: ${{ needs.select.outputs.baseline }}
+      PHASE: ${{ matrix.phase }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - name: Scratch and disk
+        timeout-minutes: 15
+        env:
+          KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
+        run: |
+          # A missing model key is this workflow's configuration, never the candidate's: fail before any check is recorded.
+          [ -n "$KEY" ] || { echo "::error::GRADUATE_OPENROUTER_KEY isn't set: first run and the chat need it"; exit 1; }
+          mkdir -m 0700 "$RUNNER_TEMP/grad"
+          echo "GRAD_DIR=$RUNNER_TEMP/grad" >> "$GITHUB_ENV"
+          bash .github/core/graduate-host.sh prepare
+      - name: Install (${{ matrix.phase == 'fresh' && 'the candidate' || 'the baseline' }}) with its own installer
+        timeout-minutes: 45
+        env:
+          OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
+        run: bash .github/core/graduate-host.sh install "${{ matrix.phase == 'fresh' && needs.select.outputs.tag || needs.select.outputs.baseline }}"
+      - name: First run
+        timeout-minutes: 10
+        env:
+          GRADUATE_OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
+        run: bash .github/core/graduate-host.sh first-run
+      - name: Health
+        timeout-minutes: 10
+        run: bash .github/core/graduate-host.sh health "${{ matrix.phase == 'fresh' && needs.select.outputs.tag || needs.select.outputs.baseline }}" "${{ matrix.phase == 'fresh' && 'fresh_healthy' || 'baseline_healthy' }}"
+      - name: Update to the candidate with the installed updater
+        if: matrix.phase == 'upgrade'
+        timeout-minutes: 45
+        run: bash .github/core/graduate-host.sh update "$TAG" && bash .github/core/graduate-host.sh health "$TAG" upgrade_healthy
+      - name: A chat with Aiden gets a reply
+        timeout-minutes: 25
+        run: bash .github/core/graduate-host.sh chat "${{ matrix.phase == 'fresh' && 'first' || 'after' }}"
+      - name: Logs (secrets scrubbed)
+        if: failure()
+        timeout-minutes: 5
+        run: bash .github/core/graduate-host.sh logs "$RUNNER_TEMP/grad-logs"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: graduate-${{ matrix.phase }}
+          path: |
+            ${{ runner.temp }}/grad/checks
+            ${{ runner.temp }}/grad/timings
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: graduate-${{ matrix.phase }}-logs
+          path: ${{ runner.temp }}/grad-logs
+          retention-days: 7
+
+  result:
+    needs: [select, test]
+    if: ${{ always() && needs.select.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      passed: ${{ steps.verdict.outputs.passed }}
+      judged_failed: ${{ steps.verdict.outputs.judged_failed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: graduate-*
+          path: ${{ runner.temp }}/in
+      - id: verdict
+        env:
+          TAG: ${{ needs.select.outputs.tag }}
+          BASELINE: ${{ needs.select.outputs.baseline }}
+        run: |
+          # Artifacts of a job that never ran are absent: the verdict then lacks their checks and does not pass.
+          rm -rf "$RUNNER_TEMP"/in/*-logs
+          bun .github/core/graduate.ts result "$RUNNER_TEMP/in" "$TAG" "$BASELINE"
+          jq -r '"Verdict for \(.release): \(if .passed then "passed" else "not passed" end)", (.failures[] | "- " + .)' result.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result
+          path: result.json
+          retention-days: 90
+
+  promote:
+    needs: [select, test, result]
+    if: needs.test.result == 'success' && needs.result.outputs.passed == 'true'
+    # The releases App writes main; its secrets live in this environment, which only main can use.
+    environment: releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.PRODUCT_RELEASE_APP_ID }}
+          private-key: ${{ secrets.PRODUCT_RELEASE_APP_KEY }}
+          permission-contents: write
+      - shell: bash
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          PRODUCT_READ_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.select.outputs.tag }}
+        run: bun .github/core/promote.ts "$TAG" "$RUNNER_TEMP/result/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  reject:
+    needs: [select, result]
+    if: ${{ always() && needs.result.outputs.judged_failed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.select.outputs.tag }}
+        run: bun .github/core/graduate.ts reject "$TAG" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

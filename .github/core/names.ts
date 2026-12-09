@@ -6,6 +6,8 @@ import { join } from "node:path";
 
 export const CORE_NAME = /^core-\d{4}\.\d{1,2}\.\d{1,2}(\.\d+)?$/;
 export const CORE_MANIFEST_DIR = "core/releases";
+/** The stable channel installed core updaters read (product docs/design/core-releases.md): only promote.ts writes it. */
+export const CHANNEL = "core/stable.json";
 export const SHA40 = /^[0-9a-f]{40}$/;
 export const DIGEST = /^sha256:[0-9a-f]{64}$/;
 export const ARCHES = ["amd64", "arm64"] as const;

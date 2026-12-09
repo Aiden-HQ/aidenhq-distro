@@ -7,9 +7,10 @@ import { join } from "node:path";
 import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
 import { checkpointProblem, validateManifest } from "./manifest.ts";
 import { type CutDeps, type CutInputs, cut, kernelOk, writeManifest } from "./cut.ts";
-import { CORE_NAME, checkpointIn, compareCore, manifestPath, nameFor } from "./names.ts";
-import { type Api, assertLatestLegacy, promote } from "./promote.ts";
+import { CHANNEL, CORE_NAME, checkpointIn, compareCore, manifestPath, nameFor } from "./names.ts";
+import { type Api, type Channel, assertLatestLegacy, parseChannel, promote, promoted } from "./promote.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
+import { EXPECTED, baselineOf, judgedFailed, verdict } from "./graduate.ts";
 
 const h = (c: string, n = 64) => c.repeat(n);
 const KERNEL = h("1", 40);
@@ -251,66 +252,77 @@ test("bake fills the installer's three lines once and keeps its last line", () =
   expect(() => bake(src, { tag: "2026.12.20", assetSha256: h("7"), commit: h("3", 40) })).toThrow(/malformed/);
 });
 
-type Row = { id: number; tag_name: string; draft: boolean; prerelease: boolean };
-const row = (tag: string, id: number, pre = false): Row => ({ id, tag_name: tag, draft: false, prerelease: pre });
-/** A mock GitHub: PATCHing make_latest "true" moves latest, and `moveLatestTo` simulates GitHub doing it on a core promote. */
-function mock(rows: Row[], latestTag: string, moveLatestTo?: string) {
-  const calls: { id: number; body: Record<string, unknown> }[] = [], issues: string[] = [];
-  let latest = latestTag;
+/** main as promote.ts sees it: files by path with a blob sha; a write must name the sha it replaces. */
+function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", descends = true) {
+  const m = new Map(Object.entries(files).map(([k, v]) => [k, { text: JSON.stringify(v), sha: "s0" }]));
+  const writes: string[] = [];
   const api: Api = {
-    release: async (t) => rows.find((r) => r.tag_name === t)!,
-    patch: async (id, body) => {
-      calls.push({ id, body });
-      const r = rows.find((x) => x.id === id)!;
-      if ("prerelease" in body) r.prerelease = body.prerelease as boolean;
-      if (body.make_latest === "true") latest = r.tag_name;
-      if (moveLatestTo && r.tag_name.startsWith("core-")) latest = moveLatestTo;
+    read: async (path) => m.get(path) ?? null,
+    write: async (path, text, sha) => {
+      if ((m.get(path)?.sha ?? null) !== sha) throw new Error("409 sha mismatch");
+      writes.push(path);
+      m.set(path, { text, sha: `s${writes.length}` });
     },
-    latest: async () => rows.find((r) => r.tag_name === latest) ?? null,
-    releases: async (page) => rows.slice((page - 1) * 100, page * 100),
-    issue: async (t) => { issues.push(t); },
+    latest: async () => ({ tag_name: latest }),
+    descends: async () => descends,
   };
-  return { api, calls, issues, latest: () => latest };
+  return { api, writes, channel: (): Channel => JSON.parse(m.get(CHANNEL)!.text) };
 }
+const cutOf = (release: string, min_from: string | null = null) => ({ [manifestPath(release)]: { release, min_from, kernel: KERNEL } });
+const PASS = (release: string, baseline?: string) => ({ release, passed: true as const, ...(baseline ? { baseline } : {}) });
 
-test("promote never sets latest and leaves a legacy latest alone", async () => {
-  const m = mock([row("v2026.12.5.7", 1), row("core-2026.12.20", 2, true)], "v2026.12.5.7");
-  await promote("core-2026.12.20", { release: "core-2026.12.20", passed: true }, m.api);
-  expect(m.calls).toEqual([{ id: 2, body: { prerelease: false, make_latest: "false" } }]);
-  expect(m.latest()).toBe("v2026.12.5.7");
-  expect(m.issues).toEqual([]);
-  await expect(assertLatestLegacy(m.api)).resolves.toBe("v2026.12.5.7");
+test("promote writes only the channel: the release becomes newest and the release it needs first becomes a stop", async () => {
+  const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.9.14", "core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.9.14"), ...cutOf("core-2026.12.21", "core-2026.12.9.14") });
+  await promote("core-2026.12.9.14", PASS("core-2026.12.9.14", "core-2026.12.9.12"), r.api);
+  expect(r.channel()).toEqual({ newest: "core-2026.12.9.14", stops: [] });
+  await promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.9.14"), r.api);
+  expect(r.channel()).toEqual({ newest: "core-2026.12.20", stops: ["core-2026.12.9.14"] });
+  await promote("core-2026.12.21", PASS("core-2026.12.21", "core-2026.12.20"), r.api);
+  expect(r.channel()).toEqual({ newest: "core-2026.12.21", stops: ["core-2026.12.9.14"] });
+  expect(r.writes).toEqual([CHANNEL, CHANNEL, CHANNEL]);
+  await expect(assertLatestLegacy(r.api)).resolves.toBe("v2026.12.5.7");
 });
 
-test("promote refuses a result for another tag, a non-core tag and a draft, and changes nothing", async () => {
-  const m = mock([row("v2026.12.5.7", 1), row("core-2026.12.20", 2, true), row("core-2026.12.21", 3, true)], "v2026.12.5.7");
-  await expect(promote("core-2026.12.20", { release: "core-2026.12.21", passed: true }, m.api)).rejects.toThrow(/refused/);
-  await expect(promote("core-2026.12.20", {} as never, m.api)).rejects.toThrow(/refused/);
-  await expect(promote("v2026.12.5.7", { release: "v2026.12.5.7", passed: true }, m.api)).rejects.toThrow(/not a core release/);
-  await expect(promote("core-2026.12.20", { release: "core-2026.12.20", passed: true }, { ...m.api, release: async () => ({ ...row("core-2026.12.20", 2, true), draft: true }) })).rejects.toThrow(/not a published/);
-  expect(m.calls).toEqual([]);
+test("promote refuses a verdict tested from a baseline that is no longer the channel's newest", async () => {
+  const r = mainRepo({ [CHANNEL]: { newest: "core-2026.12.10", stops: [] }, ...cutOf("core-2026.12.10"), ...cutOf("core-2026.12.20") });
+  await expect(promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api)).rejects.toThrow(/tested from core-2026.12.8.12/);
+  await expect(promote("core-2026.12.20", PASS("core-2026.12.20"), r.api)).rejects.toThrow(/tested from nothing/);
+  await promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.10"), r.api);
+  expect(r.channel().newest).toBe("core-2026.12.20");
 });
 
-test("promote refuses and repairs a latest that moved to core-", async () => {
-  const rows = [row("2026.12.4", 1), row("v2026.12.5.7", 5), row("v2026.12.6", 6, true), row("core-2026.12.20", 2, true)];
-  const m = mock(rows, "v2026.12.5.7", "core-2026.12.20");
-  await expect(promote("core-2026.12.20", { release: "core-2026.12.20", passed: true }, m.api)).rejects.toThrow(/reset to v2026.12.5.7/);
-  expect(m.latest()).toBe("v2026.12.5.7");
-  expect(m.calls.at(-1)).toEqual({ id: 5, body: { make_latest: "true" } });
-  expect(m.issues).toEqual(["Promoting core-2026.12.20 moved latest to core-2026.12.20"]);
+test("promote refuses a release whose kernel does not descend from the channel's newest", async () => {
+  const r = mainRepo({ [CHANNEL]: { newest: "core-2026.12.8.12", stops: [] }, ...cutOf("core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.8.12") }, "v2026.12.5.7", false);
+  await expect(promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api)).rejects.toThrow(/does not descend from core-2026.12.8.12/);
+  expect(r.writes).toEqual([]);
 });
 
-test("promote reports an unrepairable latest and still fails", async () => {
-  const m = mock([row("core-2026.12.20", 2, true)], "core-2026.12.20", "core-2026.12.20");
-  await expect(promote("core-2026.12.20", { release: "core-2026.12.20", passed: true }, m.api)).rejects.toThrow(/reset failed/);
-  expect(m.issues.length).toBe(1);
+test("the channel never moves back, never skips a stop, and keeps every stop", () => {
+  const c: Channel = { newest: "core-2026.12.20", stops: ["core-2026.12.8.12"] };
+  expect(() => promoted(c, { release: "core-2026.12.19", min_from: null })).toThrow(/not newer/);
+  expect(() => promoted(c, { release: "core-2026.12.20", min_from: null })).toThrow(/not newer/);
+  expect(() => promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.25" })).toThrow(/needs core-2026.12.25 first/);
+  // The first promotion may need the legacy checkpoint, which the channel never lists: no channel-following install is below it.
+  expect(promoted({ newest: null, stops: [] }, { release: "core-2026.12.20", min_from: "core-2026.12.8.12" })).toEqual({ newest: "core-2026.12.20", stops: [] });
+  expect(promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.20" })).toEqual({ newest: "core-2026.12.30", stops: ["core-2026.12.8.12", "core-2026.12.20"] });
+  expect(promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.8.12" })).toEqual({ newest: "core-2026.12.30", stops: ["core-2026.12.8.12"] });
 });
 
-test("promote still files the issue and fails when the repair itself throws", async () => {
-  const m = mock([row("v2026.12.5.7", 1), row("core-2026.12.20", 2, true)], "v2026.12.5.7", "core-2026.12.20");
-  const api: Api = { ...m.api, releases: async () => { throw new Error("boom"); } };
-  await expect(promote("core-2026.12.20", { release: "core-2026.12.20", passed: true }, api)).rejects.toThrow(/reset failed/);
-  expect(m.issues.length).toBe(1);
+test("promote refuses another tag's result, a failing verdict, a non-core tag and a release never cut, and writes nothing", async () => {
+  const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.20") });
+  await expect(promote("core-2026.12.20", PASS("core-2026.12.21"), r.api)).rejects.toThrow(/refused/);
+  await expect(promote("core-2026.12.20", {} as never, r.api)).rejects.toThrow(/refused/);
+  for (const result of [{ release: "core-2026.12.20", passed: false }, { release: "core-2026.12.20" }, { release: "core-2026.12.20", passed: "true" }])
+    await expect(promote("core-2026.12.20", result as never, r.api)).rejects.toThrow(/not a passing graduation verdict/);
+  await expect(promote("v2026.12.5.7", PASS("v2026.12.5.7"), r.api)).rejects.toThrow(/not a core release/);
+  await expect(promote("core-2026.12.21", PASS("core-2026.12.21"), r.api)).rejects.toThrow(/never cut/);
+  expect(r.writes).toEqual([]);
+});
+
+test("the channel file on main parses, and assert-latest still holds latest to a legacy name", async () => {
+  const live = parseChannel(readFileSync(join(import.meta.dir, "../../", CHANNEL), "utf8"));
+  for (const stop of live.stops) expect(live.newest !== null && compareCore(stop, live.newest) < 0).toBe(true);
+  await expect(assertLatestLegacy(mainRepo({}, "core-2026.12.20").api)).rejects.toThrow(/not a legacy release/);
 });
 
 test("cut refuses a release that omits a required upstream pin", async () => {
@@ -346,19 +358,39 @@ test("platform check needs linux/amd64 and linux/arm64, not just the architectur
   expect(() => checkPlatforms({})).toThrow();
 });
 
-test("promote refuses a failing or incomplete graduation verdict and writes nothing", async () => {
-  const m = mock([row("v2026.12.5.7", 1), row("core-2026.12.20", 2, true)], "v2026.12.5.7");
-  for (const result of [{ release: "core-2026.12.20", passed: false }, { release: "core-2026.12.20" }, { release: "core-2026.12.20", passed: "true" }])
-    await expect(promote("core-2026.12.20", result as never, m.api)).rejects.toThrow(/not a passing graduation verdict/);
-  expect(m.calls).toEqual([]);
+// ---- graduate-core: what it tests and what it may promote
+test("graduate-core's baseline is the channel's newest; the first graduation names one; an unreachable candidate has none", () => {
+  const c: Channel = { newest: "core-2026.12.9.2", stops: ["core-2026.12.8.12"] };
+  expect(baselineOf(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.8.12" })).toBe("core-2026.12.9.2");
+  expect(() => baselineOf(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.9.3" })).toThrow(/promote it first/);
+  // The real first graduation: every cut after the checkpoint needs it, and the channel is empty.
+  const first = (f: string) => JSON.parse(readFileSync(join(import.meta.dir, "../../core/releases", f), "utf8")) as { release: string; min_from: string | null };
+  expect(baselineOf({ newest: null, stops: [] }, first("core-2026.12.9.12.json"), "core-2026.12.8.12")).toBe("core-2026.12.8.12");
+  expect(() => baselineOf(c, { release: "core-2026.12.9.1", min_from: null })).toThrow(/not newer/);
+  expect(() => baselineOf(c, { release: "core-2026.12.9.12", min_from: null }, "core-2026.12.8.12")).toThrow(/channel's newest/);
+  const empty: Channel = { newest: null, stops: [] };
+  expect(() => baselineOf(empty, { release: "core-2026.12.8.12", min_from: null })).toThrow(/name the baseline/);
+  expect(baselineOf(empty, { release: "core-2026.12.8.12", min_from: null }, "core-2026.12.8.11")).toBe("core-2026.12.8.11");
+  expect(() => baselineOf(empty, { release: "core-2026.12.8.12", min_from: null }, "core-2026.12.9")).toThrow(/is not a core release before/);
 });
 
-test("the latest repair pages through every release to find the newest graduated legacy one", async () => {
-  // Page 1 is all core releases and legacy pre-releases; the qualifying legacy release is on page 2.
-  const rows = [row("core-2026.12.20", 2, true)];
-  for (let i = 0; i < 99; i++) rows.push(row(`core-2027.1.${i + 1}`, 100 + i, true));
-  rows.push(row("v2026.12.5.7", 5), row("v2026.12.5.6", 4));
-  const m = mock(rows, "v2026.12.5.7", "core-2026.12.20");
-  await expect(promote("core-2026.12.20", { release: "core-2026.12.20", passed: true }, m.api)).rejects.toThrow(/reset to v2026.12.5.7/);
-  expect(m.latest()).toBe("v2026.12.5.7");
+test("graduate-core's verdict passes only when every expected check ran and said yes; only a candidate check that said no rejects", () => {
+  const all = Object.fromEntries(EXPECTED.map((n) => [n, { ok: true, note: "" }]));
+  expect(verdict("core-2026.12.9.12", "core-2026.12.9.2", all, EXPECTED).passed).toBe(true);
+  const { fresh_chat_first: _, ...missing } = all;
+  expect(verdict("core-2026.12.9.12", "core-2026.12.9.2", missing, EXPECTED)).toMatchObject({ passed: false, failures: ["fresh_chat_first: missing"] });
+  expect(verdict("core-2026.12.9.12", "core-2026.12.9.2", { ...all, upgraded: { ok: null, note: "harness" } }, EXPECTED).passed).toBe(false);
+  expect(judgedFailed({ ...all, upgraded: { ok: false, note: "no" } })).toBe(true);
+  expect(judgedFailed({ ...all, baseline_healthy: { ok: false, note: "the baseline's own" } })).toBe(false);
+  expect(judgedFailed({ ...all, upgraded: { ok: null, note: "harness" } })).toBe(false);
+});
+
+test("graduate-core.yml: dispatch only with a named tag, the test jobs hold no token, and promotion goes through promote.ts", () => {
+  const y = readFileSync(join(import.meta.dir, "../workflows/graduate-core.yml"), "utf8");
+  expect(y).toMatch(/\n      tag:\n[^\n]*\n        required: true\n/);
+  expect(y).not.toMatch(/^\s+schedule:/m);
+  expect(y).not.toMatch(/^\s+pull_request_target:/m);
+  expect(y).toMatch(/\n  test:[\s\S]*?\n    permissions: \{\}\n/);
+  expect(y).toContain("bun .github/core/promote.ts");
+  expect(y).not.toMatch(/make_latest:\s*"?true/);
 });

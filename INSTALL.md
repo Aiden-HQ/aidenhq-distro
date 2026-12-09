@@ -18,14 +18,14 @@ curl -fsSLo install.sh https://get.aidenhq.ai && less install.sh && sh install.s
 
 ## New core (pre-release)
 
-The rebuilt core ships on its own release line, as `core-*` pre-releases that `get.aidenhq.ai` does not serve yet. Install one from a core release's own asset URL, naming a published tag from the [releases](https://github.com/Aiden-HQ/aidenhq-distro/releases), for example `core-2026.12.7`:
+The rebuilt core ships on its own release line, as `core-*` pre-releases that `get.aidenhq.ai` does not serve yet (it switches to the stable channel's newest core release in one step: README "get.aidenhq.ai"). Install one from a core release's own asset URL, naming a published tag from the [releases](https://github.com/Aiden-HQ/aidenhq-distro/releases), for example `core-2026.12.7`:
 
 ```sh
 curl -fsSL https://github.com/Aiden-HQ/aidenhq-distro/releases/download/core-2026.12.7/install.sh | sh
 ```
 
 - **Ubuntu 24.04 (noble) only.** The core installer refuses any other codename, so Ubuntu 22.04, 26.04 and Debian are not yet supported on this line (the legacy installer below still is).
-- It checks the host, verifies the release manifest and the updater binary by sha256, installs the updater and hands the install to it. The release keeps its pre-release flag: installs do not move onto the core line by themselves.
+- It checks the host, verifies the release manifest and the updater binary by sha256, installs the updater and hands the install to it. From then on the install updates itself only to releases the stable channel (`core/stable.json`) names; graduation promotes them there, and GitHub's pre-release flag stays on every core release.
 - **Local exposure.** With `--exposure local` (or no Tailscale and no public address) the board listens on the server only, so keep the `AIDENHQ_SSH_TUNNEL=` tunnel the installer prints open on your laptop and open the setup link through it, as the legacy installer does.
 - **Secrets.** `OPENROUTER_KEY` (the model key; the first-run page asks when unset) and `TS_AUTHKEY` (joins a host that is not on a tailnet, so `auto` picks `tailscale`; ignored with `--no-tailscale`) go to the updater through root-only files in `/run`, written over a pipe and deleted afterwards, never argv.
 - **After the install:** `--link` prints a new one-time setup link; `--reset <email>` ends that owner's sessions and lifts a lockout, printing a recovery link.

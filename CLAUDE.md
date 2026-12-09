@@ -12,11 +12,12 @@ gitignored `CLAUDE.local.md`, never in this file.
 ## Layout
 
 - `install.sh`: the installer, one POSIX sh file. A tagged release bakes in its name, its release file's sha256 and the
-  distro commit; get.aidenhq.ai serves the latest graduated release's copy, never this one.
+  distro commit. It is the legacy line's installer; get.aidenhq.ai serves the line the Worker's `INSTALLER` var names: this
+  one's latest graduated copy today, the stable channel's newest `core/install.sh` copy after the switch (README "get.aidenhq.ai").
 - `installer/`: `test.sh` (offline test of the release checks) and `RESEARCH.md` (design notes).
 - `releases/<name>.json`: one manifest per release. Cut by the nightly or by hand (README "Cut one by hand").
 - `core/`, `.github/core/`, `.github/workflows/release-core.yml`: the new-core release line (README "New-core releases"): tags `core-*`,
-  manifests in `core/releases/` only, never GitHub latest, manual dispatch only. `core.test.ts` proves legacy tools never see it.
+  manifests in `core/releases/` only, never GitHub latest, manual dispatch only. `core/stable.json` is the stable channel installed core updaters read; only `promote.ts` writes it. `graduate-core.yml` (`.github/core/graduate.ts`, `graduate-host.sh`, `scenario.ts`) installs a cut fresh and updates to it from the previous core release on hosted runners, then promotes it into the channel (README "New-core graduation"). `core.test.ts` proves legacy tools never see it.
 - `.github/workflows/`: `ci` (installer + site), `nightly` (decide, build, cut), `release` (tag run: verify, test,
   publish as pre-release), `graduate` (upgrade the standing test instance, a VM on the graduation host, then promote to latest and
   mirror the release to the product repo), `graduate-fresh` (nightly, non-blocking: a from-scratch install upgraded the same
@@ -45,8 +46,8 @@ Run them before a PR that touches what they cover; CI (`.github/workflows/ci.yml
 - **Releases are cut, not edited.** Never hand-edit a cut `releases/*.json`; a failed release's name is used up.
 - **The installer stays POSIX sh**: it must pass `shellcheck` and run under `dash`. It fetches only pinned commits and
   verifies them; it never weakens a check (disk, digest, sha) to make a test pass.
-- **Core releases stay off the legacy line.** `core-*` tags, `core/releases/` only, `make_latest: "false"` on every publish and
-  promote, and no schedule on `release-core.yml` until phase 9. Never loosen the legacy `NAME` or put a core manifest in `releases/`.
+- **Core releases stay off the legacy line.** `core-*` tags, `core/releases/` only, `make_latest: "false"` on every publish, a
+  pre-release forever on GitHub (promotion writes only `core/stable.json`, never by hand), and no schedule on `release-core.yml` until phase 9. Never loosen the legacy `NAME` or put a core manifest in `releases/`.
 - **Graduation is the gate.** Only `graduate.yml` (or a maintainer by hand) makes a release latest; never move latest
   to an older release.
 - **Site changes**: edit `site/`, run `sh web/build.sh`, keep each page's markdown twin and sitemap entry in step. Pages
