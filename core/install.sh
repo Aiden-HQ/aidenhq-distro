@@ -12,7 +12,7 @@
 #   --dry-run              check the host and the release, change nothing
 #   --non-interactive      never ask (the installer never asks; accepted for the callers that pass it)
 #   --verbose              show the updater's own detail
-#   --uninstall            stop AidenHQ and remove its service; data and vault are kept
+#   --uninstall            stop AidenHQ and remove its service; its data, secrets and master key are kept
 #   --link                 print a new one-time setup link
 #   --reset <email>        end that owner's sessions and lift a lockout; prints a recovery link
 #   --release <name>       a release other than the baked one (its manifest is then checked against the file at its tag only by the updater)
@@ -110,7 +110,7 @@ check_host() {
   refuse() { refusals="${refusals}    - $*
 "; }
   [ "$(uname -s)" = Linux ] || refuse "this is $(uname -s), not Linux"
-  [ -d "${SYSTEMD_DIR:-/run/systemd/system}" ] || refuse "this host does not run systemd (the updater and the vault are systemd units)"
+  [ -d "${SYSTEMD_DIR:-/run/systemd/system}" ] || refuse "this host does not run systemd (the updater is a systemd unit)"
   have "${APT_GET:-apt-get}" || refuse "this is not an apt-based system (Ubuntu 24.04 is supported)"
   osr="${OS_RELEASE:-/etc/os-release}"
   if [ -r "$osr" ]; then
@@ -290,7 +290,7 @@ restore_legacy() {
   say "restored. A backup holds no live database and no vault, so the databases come back by hand: Paperclip from paperclip.dump, then the warehouse (put the old vault's apps/warehouse/ files back, run ops/aidenhq-apply, ops/app-deploy.sh deploy warehouse, then pg_restore warehouse.dump: the product's modules/warehouse/apps/warehouse/AGENTS.md, Restore)"
 }
 
-# macOS: AidenHQ's gates need Linux (bwrap user namespaces, gVisor, the gocryptfs vault, systemd, AppArmor), so a Mac gets an Ubuntu 24.04
+# macOS: AidenHQ's gates need Linux (bwrap user namespaces, gVisor, systemd, AppArmor), so a Mac gets an Ubuntu 24.04
 # VM under Lima (Apple's Virtualization framework) and this same installer runs inside it. Only the browser ports are forwarded, to this
 # Mac's localhost: the board (3121) and the apps' gate (3130). Never uses sudo.
 LIMA_VERSION=2.3.0 LIMA_MIN=2.0.0   # v2.3.0 published 2026-11-06; an existing limactl at LIMA_MIN or newer is used
