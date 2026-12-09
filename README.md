@@ -329,7 +329,9 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   tag filter reject them by construction, and the manifests live in `core/releases/` so nothing that reads `releases/` sees them.
 - `release-core.yml` is dispatched by hand on main (`kernel` = a product main sha with `ci-required` green). Nothing schedules
   it until phase 9. A cutover candidate also names `legacy_sha`, the legacy product sha its importer reads (baked into the
-  image as `AIDENHQ_LEGACY_SHA`); without it the image refuses every import. Stage 1 builds the `aidenhq` image and each official service image (`ghcr.io/aiden-hq/aidenhq-<name>-adapter` from the product's
+  image as `AIDENHQ_LEGACY_SHA`, and written into the manifest as `legacy`); without it the image refuses every import. A legacy
+  install cuts over only to a release whose `legacy` is the product it runs: the bridge's updater looks for that release, and
+  `aidenhq-updater cutover` refuses any other release past a checkpoint. Stage 1 builds the `aidenhq` image and each official service image (`ghcr.io/aiden-hq/aidenhq-<name>-adapter` from the product's
   `core/modules/<name>/adapter/Dockerfile`, `ghcr.io/aiden-hq/aidenhq-gate` from `core/modules/apps-platform/gate/Dockerfile`, and the agent computer `ghcr.io/aiden-hq/aidenhq-computer` from `core/image/Dockerfile`; amd64 and arm64), their digests joining the manifest's `images`, and the updater binaries; beside them it runs the product's release tiers
   (`Aiden-HQ/AidenHQ` `.github/workflows/tiers.yml`, pinned to a product commit, run at `kernel`: the sandbox on real Docker and the release image, which product CI
   runs only for their own paths), and only when all pass writes
