@@ -8,7 +8,7 @@ import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
 import { checkpointProblem, validateManifest } from "./manifest.ts";
 import { type CutDeps, type CutInputs, cut, kernelOk, writeManifest } from "./cut.ts";
 import { CHANNEL, CORE_NAME, checkpointIn, compareCore, manifestPath, nameFor } from "./names.ts";
-import { type Api, type Channel, assertLatestLegacy, promote, promoted } from "./promote.ts";
+import { type Api, type Channel, assertLatestLegacy, parseChannel, promote, promoted } from "./promote.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
 import { EXPECTED, baselineOf, judgedFailed, verdict } from "./graduate.ts";
 
@@ -269,21 +269,29 @@ function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", desce
   return { api, writes, channel: (): Channel => JSON.parse(m.get(CHANNEL)!.text) };
 }
 const cutOf = (release: string, min_from: string | null = null) => ({ [manifestPath(release)]: { release, min_from, kernel: KERNEL } });
-const PASS = (release: string) => ({ release, passed: true as const });
+const PASS = (release: string, baseline?: string) => ({ release, passed: true as const, ...(baseline ? { baseline } : {}) });
 
 test("promote writes only the channel: the release becomes newest and the release it needs first becomes a stop", async () => {
   const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.8.12") });
   await promote("core-2026.12.8.12", PASS("core-2026.12.8.12"), r.api);
   expect(r.channel()).toEqual({ newest: "core-2026.12.8.12", stops: [] });
-  await promote("core-2026.12.20", PASS("core-2026.12.20"), r.api);
+  await promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api);
   expect(r.channel()).toEqual({ newest: "core-2026.12.20", stops: ["core-2026.12.8.12"] });
   expect(r.writes).toEqual([CHANNEL, CHANNEL]);
   await expect(assertLatestLegacy(r.api)).resolves.toBe("v2026.12.5.7");
 });
 
+test("promote refuses a verdict tested from a baseline that is no longer the channel's newest", async () => {
+  const r = mainRepo({ [CHANNEL]: { newest: "core-2026.12.10", stops: [] }, ...cutOf("core-2026.12.10"), ...cutOf("core-2026.12.20") });
+  await expect(promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api)).rejects.toThrow(/tested from core-2026.12.8.12/);
+  await expect(promote("core-2026.12.20", PASS("core-2026.12.20"), r.api)).rejects.toThrow(/tested from nothing/);
+  await promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.10"), r.api);
+  expect(r.channel().newest).toBe("core-2026.12.20");
+});
+
 test("promote refuses a release whose kernel does not descend from the channel's newest", async () => {
   const r = mainRepo({ [CHANNEL]: { newest: "core-2026.12.8.12", stops: [] }, ...cutOf("core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.8.12") }, "v2026.12.5.7", false);
-  await expect(promote("core-2026.12.20", PASS("core-2026.12.20"), r.api)).rejects.toThrow(/does not descend from core-2026.12.8.12/);
+  await expect(promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api)).rejects.toThrow(/does not descend from core-2026.12.8.12/);
   expect(r.writes).toEqual([]);
 });
 
@@ -309,7 +317,8 @@ test("promote refuses another tag's result, a failing verdict, a non-core tag an
 });
 
 test("the channel file on main parses, and assert-latest still holds latest to a legacy name", async () => {
-  expect(JSON.parse(readFileSync(join(import.meta.dir, "../../", CHANNEL), "utf8"))).toEqual({ newest: null, stops: [] });
+  const live = parseChannel(readFileSync(join(import.meta.dir, "../../", CHANNEL), "utf8"));
+  for (const stop of live.stops) expect(live.newest !== null && compareCore(stop, live.newest) < 0).toBe(true);
   await expect(assertLatestLegacy(mainRepo({}, "core-2026.12.20").api)).rejects.toThrow(/not a legacy release/);
 });
 
@@ -361,10 +370,10 @@ test("graduate-core's baseline is the channel's newest; the first graduation nam
 
 test("graduate-core's verdict passes only when every expected check ran and said yes; only a candidate check that said no rejects", () => {
   const all = Object.fromEntries(EXPECTED.map((n) => [n, { ok: true, note: "" }]));
-  expect(verdict("core-2026.12.9.12", all, EXPECTED).passed).toBe(true);
+  expect(verdict("core-2026.12.9.12", "core-2026.12.9.2", all, EXPECTED).passed).toBe(true);
   const { fresh_chat_first: _, ...missing } = all;
-  expect(verdict("core-2026.12.9.12", missing, EXPECTED)).toMatchObject({ passed: false, failures: ["fresh_chat_first: missing"] });
-  expect(verdict("core-2026.12.9.12", { ...all, upgraded: { ok: null, note: "harness" } }, EXPECTED).passed).toBe(false);
+  expect(verdict("core-2026.12.9.12", "core-2026.12.9.2", missing, EXPECTED)).toMatchObject({ passed: false, failures: ["fresh_chat_first: missing"] });
+  expect(verdict("core-2026.12.9.12", "core-2026.12.9.2", { ...all, upgraded: { ok: null, note: "harness" } }, EXPECTED).passed).toBe(false);
   expect(judgedFailed({ ...all, upgraded: { ok: false, note: "no" } })).toBe(true);
   expect(judgedFailed({ ...all, baseline_healthy: { ok: false, note: "the baseline's own" } })).toBe(false);
   expect(judgedFailed({ ...all, upgraded: { ok: null, note: "harness" } })).toBe(false);

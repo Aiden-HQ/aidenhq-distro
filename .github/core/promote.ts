@@ -9,8 +9,9 @@ import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
 import { PRODUCT } from "./cut.ts";
 
 export type Channel = { newest: string | null; stops: string[] };
-/** What a graduation run reports: the release it tested and an explicit verdict. graduate-core writes it. */
-export type Result = { release: string; passed: true };
+/** What a graduation run reports: the release it tested, the release it updated to it from, and an explicit verdict.
+ * graduate-core writes it. */
+export type Result = { release: string; passed: true; baseline?: string };
 
 /** Why `m` can't be promoted onto `c` (null: it can). A host takes a release only from its `min_from` on, so that release must
  * be promoted already, and the channel only moves forward. */
@@ -62,6 +63,8 @@ export async function promote(tag: string, result: Result, api: Pick<Api, "read"
   const now = await api.read(CHANNEL);
   const c = now ? parseChannel(now.text) : { newest: null, stops: [] };
   const next = promoted(c, m);
+  // The update was tested from what installs run now: a promotion since then makes this verdict stale.
+  if (c.newest && result.baseline !== c.newest) throw new Error(`${tag} was tested from ${result.baseline ?? "nothing"}, and the channel's newest is now ${c.newest}: graduate it again`);
   // Updaters order releases by name: an installed one must never take an older kernel for a newer name.
   if (c.newest) {
     const was = await cutOn(api, c.newest);

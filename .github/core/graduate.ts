@@ -1,7 +1,7 @@
 // New-core graduation's decisions (graduate-core.yml; README "New-core graduation"). Never runs a release's code.
 //   bun .github/core/graduate.ts select <tag> [<baseline>]   the candidate and the baseline it is updated from; outputs for the
 //                                                             workflow (GITHUB_OUTPUT)
-//   bun .github/core/graduate.ts result <dir> <tag>   the checks two test jobs wrote, as the one result.json promote.ts takes
+//   bun .github/core/graduate.ts result <dir> <tag> <baseline>   the checks two test jobs wrote, as the one result.json promote.ts takes
 //   bun .github/core/graduate.ts reject <tag> <run url>   mark a candidate whose checks said no (`graduation: failed <run>`)
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY.
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -29,10 +29,10 @@ export function baselineOf(c: Channel, m: Manifest, given?: string): string {
 
 type Check = { ok: boolean | null; note: string };
 /** The verdict over every check the test jobs wrote: passed only when each one ran and said yes and every expected one is there. */
-export function verdict(tag: string, checks: Record<string, Check>, expected: string[]): { release: string; passed: boolean; failures: string[]; checks: Record<string, Check> } {
+export function verdict(tag: string, baseline: string, checks: Record<string, Check>, expected: string[]): { release: string; baseline: string; passed: boolean; failures: string[]; checks: Record<string, Check> } {
   const failures = expected.filter((n) => !checks[n]).map((n) => `${n}: missing`);
   for (const [n, c] of Object.entries(checks)) if (c.ok !== true) failures.push(`${n}: ${c.note}`);
-  return { release: tag, passed: failures.length === 0, failures, checks };
+  return { release: tag, baseline, passed: failures.length === 0, failures, checks };
 }
 // The checks a pass needs: the candidate installed fresh, its first run, health and a chat reply; the baseline installed and
 // healthy, the update, the candidate healthy after it and a chat reply on it.
@@ -72,7 +72,7 @@ const out = (k: string, v: string) => {
 };
 
 if (import.meta.main) {
-  const [cmd, a, b] = process.argv.slice(2);
+  const [cmd, a, b, c] = process.argv.slice(2);
   const call = api(process.env.GITHUB_REPOSITORY ?? "Aiden-HQ/aidenhq-distro", process.env.GITHUB_TOKEN ?? "");
   if (cmd === "select" && a) {
     // Never picked by itself: a person names the release, so a rehearsal or a stray cut is never graduated.
@@ -85,9 +85,9 @@ if (import.meta.main) {
     const baseline = baselineOf(parseChannel(readFileSync(CHANNEL, "utf8")), m, b || undefined);
     out("tag", a);
     out("baseline", baseline);
-  } else if (cmd === "result" && a && b) {
-    const r = verdict(b, readChecks(a), EXPECTED);
-    // promote.ts reads `release` and `passed: true`; the rest is the record.
+  } else if (cmd === "result" && a && b && c) {
+    const r = verdict(b, c, readChecks(a), EXPECTED);
+    // promote.ts reads `release`, `baseline` and `passed: true`; the rest is the record.
     writeFileSync("result.json", `${JSON.stringify(r, null, 2)}\n`);
     console.log(JSON.stringify(r, null, 2));
     out("passed", String(r.passed));
@@ -98,7 +98,7 @@ if (import.meta.main) {
     await call(`releases/${rel.id}`, { method: "PATCH", body: JSON.stringify({ body: `${rel.body ?? ""}\n\ngraduation: failed ${b}`, make_latest: "false" }) });
     console.log(`${a} marked rejected`);
   } else {
-    console.error("usage: graduate.ts select <tag> [<baseline>] | result <dir> <tag> | reject <tag> <run url>");
+    console.error("usage: graduate.ts select <tag> [<baseline>] | result <dir> <tag> <baseline> | reject <tag> <run url>");
     process.exit(2);
   }
 }

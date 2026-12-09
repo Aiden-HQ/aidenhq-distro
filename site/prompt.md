@@ -127,7 +127,7 @@ Then check the services. On a server that has `/usr/local/lib/aidenhq/aidenhq-up
 through `limactl shell aidenhq`):
 
 ```sh
-ssh <target> 'sudo /usr/local/lib/aidenhq/aidenhq-updater status; sudo docker compose -p aidenhq ps --format "{{.Service}} {{.State}}"'
+ssh <target> 'sudo /usr/local/lib/aidenhq/aidenhq-updater status; sudo docker compose -p aidenhq -f /opt/aidenhq/compose.yaml ps --all --format "{{.Service}} {{.State}}"'
 ```
 
 Expect `"phase": "good"` with `"running"` naming a release, no entry under `"alerts"`, and every service `running`. Then skip

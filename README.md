@@ -381,7 +381,8 @@ fresh GitHub-hosted Ubuntu 24.04 runners with no token (the only secret is the s
   (`aidenhq-updater update <tag>`), health on the candidate and a chat reply.
 
 Every expected check must run and pass (`.github/core/graduate.ts` `EXPECTED`); the `result.json` it writes is what
-`.github/core/promote.ts` takes; it writes the channel on main with the releases App. Only a candidate check that ran and
+`.github/core/promote.ts` takes; it writes the channel on main with the releases App. The result names the baseline, and
+promote refuses it when the channel's newest has moved since (graduate again). Only a candidate check that ran and
 said no rejects (`graduation: failed <run>` in its notes, which `select` refuses until the line is deleted; add it by hand to
 keep any release, a rehearsal for one, from ever graduating); a baseline failure, a step cut short or a missing check is
 retried. The same scripts run by hand on any fresh Ubuntu
@@ -403,7 +404,9 @@ Each copy is cached for five minutes, and the last good copy of each line is kep
 cache that can't fetch the newest installer serves the last good core copy, or a 502 when there is none (nothing promoted
 yet): never the legacy one. No token is needed. A promotion changes what `core` serves with no site deploy.
 
-**The switch to the core installer is one step**, after the first promotion (the channel's `newest` is set): set
+**The switch to the core installer is one step**, once the channel's `newest` is a release whose updater reads the channel
+(cut from a product kernel with `core/src/updater/manifest.ts`'s `readChannel`; the first promotion must be such a release,
+because an install of an older one never sees a later promotion): set
 `"INSTALLER": "core"` in `wrangler.jsonc`, merge it, then deploy (`RELEASE_READ_TOKEN=… sh web/build.sh && bunx
 wrangler@4.160.0 deploy`). Change it only in the file: a `--var` given at deploy time is reverted by the next site deploy.
 After the switch, legacy installs still never fetch get.aidenhq.ai to update (their updaters read the legacy line by name).
