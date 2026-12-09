@@ -338,9 +338,9 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   `core/releases/core-<name>.json` through the releases App, tags it and dispatches stage 2 on the tag. Stage 2 verifies the
   tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`, then re-reads
   GitHub's latest and fails if it is not a legacy name.
-- Promotion (`.github/core/promote.ts`, used by graduate-core, phase 7 Task 9; it needs a result naming the tag with `passed: true`) clears the pre-release flag, again with
+- Promotion (`.github/core/promote.ts`, used by `graduate-core.yml`; it needs a result naming the tag with `passed: true`) clears the pre-release flag, again with
   `make_latest: "false"`, and if latest still moved to a `core-*` it puts it back on the newest graduated legacy release,
-  opens an issue and fails. A graduated core release is installable by its explicit URL only.
+  opens an issue and fails. get.aidenhq.ai serves the newest graduated core release by name (below).
 - The checkpoint: the release that ships the legacy cutover is dispatched with `checkpoint: true`, which writes `"checkpoint": true` in
   its manifest (the one place it is declared). From then on `cut.ts` fills every later release's `min_from` with the newest
   checkpoint and refuses a lower one, and the tag stage holds a hand-made tag to the same rule, so no release can skip it. The updater
@@ -352,29 +352,53 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
 - The product's `core/Dockerfile`, `core/bin/updater.ts` and `core/release-pins.json` at the kernel sha (pinned postgres,
   caddy and cloudflared digests, foreign-runtime and sandbox images) exist, and `core/install.sh` is the real bootstrap, so
   `release-core` no longer stops in its first job: it builds the images and updater binaries, writes the manifest and cuts
-  a `core-*` release as a **pre-release**, and two are published. The remaining phase-7 task is `graduate-core.yml`,
-  the promotion path in `.github/core/promote.ts` (its `passed: true` result is what clears the pre-release flag). Core
-  cuts publish as pre-releases and are installed by explicit URL only (`core/install.sh`'s own asset URL on the tag, INSTALL.md
-  "New core (pre-release)").
+  a `core-*` release as a **pre-release**. `graduate-core.yml` graduates one (below); a pre-release is installable by its own
+  asset URL only (INSTALL.md "New core").
+
+### New-core graduation
+
+`graduate-core.yml` (dispatched by hand on main, optionally with a tag) tests one core pre-release the way users meet it, on
+fresh GitHub-hosted Ubuntu 24.04 runners with no token (the only secret is the spend-capped `GRADUATE_OPENROUTER_KEY`):
+
+- **fresh**: the candidate's own published `install.sh`, `--exposure local`, as a new user runs it; then first run over HTTP
+  through the printed setup link (account, authenticator, finish), health (the updater says `good` on the candidate, every
+  AidenHQ container runs an image of its manifest, the board answers) and one chat with Aiden that must get a reply.
+- **upgrade**: the baseline the same way (the newest graduated core release the candidate's `min_from` allows; before any is
+  graduated, the newest published one, recorded as `first_cut`), then the installed updater's own move to the candidate
+  (`aidenhq-updater update <tag>`), health on the candidate and a chat reply.
+
+Every expected check must run and pass (`.github/core/graduate.ts` `EXPECTED`); the `result.json` it writes is what
+`.github/core/promote.ts` takes, which clears the pre-release flag with `make_latest: "false"` and asserts GitHub's latest is still
+a legacy release. Only a candidate check that ran and said no rejects (`graduation: failed <run>` in its notes, so the next run
+skips it); a baseline failure, a step cut short or a missing check is retried. The same scripts run by hand on any fresh Ubuntu
+24.04 server with passwordless sudo: `bash .github/core/graduate-host.sh run <candidate> [<baseline>]` (Bun on PATH;
+`OPENROUTER_KEY` for the chat).
 
 ### get.aidenhq.ai
 
-The Worker ([`web/worker.js`](web/worker.js)) serves GitHub's `releases/latest/download/install.sh` as `text/plain`. It
-caches that file for five minutes and keeps the last good copy, which it serves when GitHub fails. A release changes
-nothing on the site, and the site needs no deploy for it. Pages and styles are still deployed by hand when they change
-(`sh web/build.sh && bunx wrangler@4.160.0 deploy`).
+The Worker ([`web/worker.js`](web/worker.js)) serves, as `text/plain`, the `install.sh` of the **newest graduated core release**:
+the newest release (by `compareCore`, over every page of the Releases API) whose tag is a `core-*` name and that is neither a draft
+nor a pre-release. It picks by name, never by GitHub's "latest", which stays a legacy release because every legacy updater reads
+it. Until a core release is graduated it serves `releases/latest/download/install.sh` (the legacy line), as before. Each choice is
+cached for five minutes (including "no core release yet"), and the last good copy of each is kept for when GitHub fails; a core
+copy is never replaced by the legacy one because GitHub is down. With a `GITHUB_READ_TOKEN` secret on the Worker
+(`bunx wrangler@4.160.0 secret put GITHUB_READ_TOKEN`: a read-only fine-grained token for this repository) the Releases API call
+uses it; without one it is unauthenticated (60 an hour per address, plenty with the cache). A release changes nothing on the
+site, and the site needs no deploy for it.
 
-What it serves is exactly the asset GitHub published for the latest graduated release:
+What it serves is exactly the asset GitHub published for that graduated release:
 
-- GitHub's "latest" is the newest release that is neither a draft nor a prerelease.
-- `release.yml` keeps a release a draft until its install-and-test has passed and its uploaded assets match what was
-  tested and baked. If a release fails, it deletes the draft and the tag.
-- `release.yml` publishes every release as a pre-release, never latest. Only `graduate.yml` makes a release latest, after
-  its test instance passed, and it never moves latest back to an older release.
-- The Worker serves only a cut installer: one with a release name, its release file's sha256 and the distro commit
-  baked in. The installer then refuses any release file whose sha256 differs from the baked one.
+- `release-core.yml` publishes a core cut as a pre-release only after its images, its updater binaries and the product's release
+  tiers passed; `graduate-core.yml` promotes it (README "New-core graduation") only after a fresh install of it and an update to it
+  from the previous core release passed.
+- The Worker serves only a cut installer baked for exactly the tag it chose: its `DEFAULT_RELEASE` is that tag, with the release
+  file's sha256 and the distro commit baked in. The installer then refuses any release file whose sha256 differs.
+- Legacy installs never fetch get.aidenhq.ai to update (their updaters read the legacy line by name). A legacy server that
+  re-runs it gets the core installer, which refuses a legacy host while the release names a `min_from` and prints the cutover
+  command to run instead; legacy's own verbs (`--link`, `--reset`, `--uninstall`) are the legacy release's installer, at its
+  own asset URL.
 
-The trust is in this repository and its release workflow, the same as for the release assets themselves. There is no
+The trust is in this repository and its release workflows, the same as for the release assets themselves. There is no
 separate pin in the Worker.
 
 ### Test locally

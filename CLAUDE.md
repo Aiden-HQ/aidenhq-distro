@@ -12,11 +12,11 @@ gitignored `CLAUDE.local.md`, never in this file.
 ## Layout
 
 - `install.sh`: the installer, one POSIX sh file. A tagged release bakes in its name, its release file's sha256 and the
-  distro commit; get.aidenhq.ai serves the latest graduated release's copy, never this one.
+  distro commit. It is the legacy line's installer; get.aidenhq.ai serves the newest graduated core release's `core/install.sh` copy (README "get.aidenhq.ai").
 - `installer/`: `test.sh` (offline test of the release checks) and `RESEARCH.md` (design notes).
 - `releases/<name>.json`: one manifest per release. Cut by the nightly or by hand (README "Cut one by hand").
 - `core/`, `.github/core/`, `.github/workflows/release-core.yml`: the new-core release line (README "New-core releases"): tags `core-*`,
-  manifests in `core/releases/` only, never GitHub latest, manual dispatch only. `core.test.ts` proves legacy tools never see it.
+  manifests in `core/releases/` only, never GitHub latest, manual dispatch only. `graduate-core.yml` (`.github/core/graduate.ts`, `graduate-host.sh`, `scenario.ts`) installs a cut fresh and updates to it from the previous core release on hosted runners, then promotes it (README "New-core graduation"). `core.test.ts` proves legacy tools never see it.
 - `.github/workflows/`: `ci` (installer + site), `nightly` (decide, build, cut), `release` (tag run: verify, test,
   publish as pre-release), `graduate` (upgrade the standing test instance, a VM on the graduation host, then promote to latest and
   mirror the release to the product repo), `graduate-fresh` (nightly, non-blocking: a from-scratch install upgraded the same

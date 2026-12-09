@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2024  # redirects write the runner's own files
+# The server's side of a core graduation (graduate-core.yml; README "New-core graduation"): a fresh Ubuntu 24.04 server, a
+# GitHub-hosted runner or a throwaway VM given the same env, installed with a core release's own published installer exactly as
+# a new user runs it, then checked. The owner's side (first run, a chat) is scenario.ts. Run as a user with passwordless sudo.
+#   bash graduate-host.sh prepare              hosted runner only: room for the installer's 60 GB on /var/lib, quieter apt
+#   bash graduate-host.sh install <release>    <release>'s install.sh from its GitHub release, --exposure local; records
+#                                              <phase>_installed and keeps the setup link for scenario.ts
+#   bash graduate-host.sh health <release>     the updater's state is good on <release>, every running AidenHQ container runs an
+#                                              image <release>'s manifest names, and the board answers: records <phase>_healthy
+#   bash graduate-host.sh update <release>     the installed updater moves the server to <release> (its owner verb, the path an
+#                                              Update now takes after review): records upgraded
+#   bash graduate-host.sh chat <label>         scenario.ts chat: records <phase>_chat
+#   bash graduate-host.sh logs <dir>           the updater's state and journal and the containers' logs, for a failure
+#   bash graduate-host.sh run <candidate> [<baseline>]   by hand: install (the baseline when given), first run, health, chat;
+#                                              with a baseline, then update to the candidate, health, chat; then result
+# PHASE (fresh or upgrade) names the checks; each check is $GRAD_DIR/checks/<name>.json ({ok, note}), each phase's seconds
+# $GRAD_DIR/timings/<name>.json. Env: GRAD_DIR, PHASE, OPENROUTER_KEY (the installer seeds it), GRADUATE_OPENROUTER_KEY.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+: "${GRAD_DIR:=$HOME/graduate-core}" "${GITHUB_REPOSITORY:=Aiden-HQ/aidenhq-distro}" "${PHASE:=fresh}"
+export GRAD_DIR GITHUB_REPOSITORY PHASE
+[ -d "$GRAD_DIR" ] || mkdir -m 0700 "$GRAD_DIR"
+UPDATER=/usr/local/lib/aidenhq/aidenhq-updater
+NEED_GB=70   # the installer refuses below 60 GB free on /var/lib; the update's images need room on top
+log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+die() { echo "::error::$*"; exit 1; }
+rec() { # name true|false [note]
+  mkdir -p "$GRAD_DIR/checks"
+  jq -nc --argjson ok "$([ "$2" = true ] && echo true || echo false)" --arg note "${3:-}" '{ok: $ok, note: ($note | gsub("[\r\n]+"; " ") | .[0:280])}' >"$GRAD_DIR/checks/$1.json"
+  log "$([ "$2" = true ] && echo 'ok  ' || echo FAIL) $1${3:+: $3}"
+}
+# A check the harness cut short: recorded unjudged (ok null), so it blocks promotion without rejecting the candidate.
+unjudged() { # name note
+  mkdir -p "$GRAD_DIR/checks"
+  jq -nc --arg note "harness: $2" '{ok: null, note: $note}' >"$GRAD_DIR/checks/$1.json"
+  log "HARNESS $1: $2"
+}
+timing() { mkdir -p "$GRAD_DIR/timings"; echo "$2" >"$GRAD_DIR/timings/$1.json"; log "timing: $1 $2s"; }
+gb() { df -Pk "$1" | awk 'NR==2 { print int($4 / 1048576) }'; }
+core_name() { [[ "$1" =~ ^core-[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]+)?$ ]] || die "'$1' is not a core release"; }
+manifest() { # release: its published manifest, cached
+  local f="$GRAD_DIR/$1.json"
+  [ -s "$f" ] || curl -fsSL --retry 3 -o "$f" "https://github.com/$GITHUB_REPOSITORY/releases/download/$1/$1.json"
+  echo "$f"
+}
+
+prepare() {
+  [ "${GITHUB_ACTIONS:-}" = true ] || { log "not a hosted runner: nothing to prepare"; return 0; }
+  echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-aidenhq-retries >/dev/null
+  # The image's firefox shim upgrades through snap (minutes, never used) and needrestart restarts services after each package
+  # step: held and list-only, as graduate-instance.sh does.
+  sudo apt-mark hold firefox >/dev/null 2>&1 || true
+  if [ -d /etc/needrestart/conf.d ]; then echo "\$nrconf{restart} = 'l';" | sudo tee /etc/needrestart/conf.d/90-aidenhq-graduate.conf >/dev/null; fi
+  # The runner's own XDG_* in /etc/environment would leak into every user's systemd manager.
+  sudo sed -i '/^XDG_/d' /etc/environment
+  local before mnt=none
+  before=$(gb /var/lib); [ -d /mnt ] && mnt=$(gb /mnt)
+  log "free before: /var/lib ${before} GB, /mnt ${mnt} GB"
+  if [ "$(gb /var/lib)" -lt "$NEED_GB" ]; then
+    sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift \
+      /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft /opt/google /usr/local/julia* || true
+    sudo docker image prune -af >/dev/null 2>&1 || true
+  fi
+  # The installer measures /var/lib, where Docker, the vault and the database live: on the runner's second disk when the first
+  # is still short. Everything holding files there is stopped first; nothing of the install has run yet.
+  if [ "$(gb /var/lib)" -lt "$NEED_GB" ] && [ "$mnt" != none ] && [ "$mnt" -ge "$NEED_GB" ]; then
+    sudo systemctl stop docker.socket docker containerd snapd.socket snapd 2>/dev/null || true
+    sudo mkdir -p /mnt/varlib
+    sudo cp -a /var/lib/. /mnt/varlib/
+    sudo mount --bind /mnt/varlib /var/lib
+    sudo systemctl start containerd docker 2>/dev/null || true
+  fi
+  [ "$(gb /var/lib)" -ge 60 ] || die "this runner has $(gb /var/lib) GB free on /var/lib; the installer needs 60 (at start: ${before} GB, /mnt ${mnt} GB)"
+  local line; line="Runner disk: /var/lib ${before} GB free at start, $(gb /var/lib) GB now; /mnt ${mnt} GB."
+  log "$line"; [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$line" >>"$GITHUB_STEP_SUMMARY"
+}
+
+install_release() {
+  local rel=$1 t=$SECONDS out="$GRAD_DIR/install-$1.log" url
+  core_name "$rel"
+  curl -fsSL --retry 3 -o "$GRAD_DIR/install-$rel.sh" "https://github.com/$GITHUB_REPOSITORY/releases/download/$rel/install.sh"
+  grep -q "^DEFAULT_RELEASE=$rel\$" "$GRAD_DIR/install-$rel.sh" || die "$rel's install.sh is not baked for $rel"
+  log "installing $rel with its own installer (sha256 $(sha256sum "$GRAD_DIR/install-$rel.sh" | cut -c1-16)…)"
+  # As a new user runs it: the published file through sh; the key and owner email from the environment (the installer keeps the
+  # key out of argv). Local exposure: a runner or a throwaway VM has no tailnet and no inbound route.
+  # The key reaches sudo through the environment it preserves by name, never argv (sudo's log records the command line).
+  local rc=0
+  OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" \
+    sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME \
+    timeout 2400 sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1 || rc=$?
+  if [ "$rc" = 124 ]; then unjudged "${PHASE}_installed" "$rel's installer didn't finish in 40 minutes"
+  elif [ "$rc" = 0 ]; then
+    url=$(sed -n 's/^AIDENHQ_SETUP_URL=//p' "$out" | tail -n 1)
+    if [ -n "$url" ]; then
+      printf '%s\n' "$url" >"$GRAD_DIR/setup-url"; chmod 0600 "$GRAD_DIR/setup-url"
+      rec "${PHASE}_installed" true "$rel installed; board $(sed -n 's/^AIDENHQ_BOARD_URL=//p' "$out" | tail -n 1)"
+    else rec "${PHASE}_installed" false "$rel's installer exited 0 but printed no AIDENHQ_SETUP_URL"; fi
+  else
+    rec "${PHASE}_installed" false "$rel's installer failed: $(grep -v '^AIDENHQ_PROGRESS' "$out" | tail -n 3 | tr '\n' ' ')"
+  fi
+  sed 's/token=[A-Za-z0-9_-]*/token=…/g' "$out" | grep -v -i 'recovery key' || true
+  timing "${PHASE}_install_${rel//./_}" $((SECONDS - t))
+  jq -e '.ok' "$GRAD_DIR/checks/${PHASE}_installed.json" >/dev/null
+}
+
+health() { # release [check name]
+  local rel=$1 name=${2:-${PHASE}_healthy} st running phase m bad="" n=0 board end
+  core_name "$rel"
+  m=$(manifest "$rel")
+  # The updater settles after its run; give it up to 5 minutes to say good.
+  end=$((SECONDS + 300))
+  while :; do
+    st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
+    running=$(jq -r '.running // ""' <<<"$st"); phase=$(jq -r '.phase // ""' <<<"$st")
+    { [ "$running" = "$rel" ] && [ "$phase" = good ]; } || [ "$SECONDS" -ge "$end" ] && break
+    sleep 5
+  done
+  [ "$running" = "$rel" ] && [ "$phase" = good ] || { rec "$name" false "the updater says ${running:-nothing} in phase ${phase:-unknown}, not $rel good"; return 1; }
+  # Every container of the install (compose project labels) runs an image its manifest names, by digest.
+  while read -r cname image; do
+    n=$((n + 1))
+    jq -e --arg i "$image" '[.images[]] | index($i) != null' "$m" >/dev/null || bad="$bad $cname=$image"
+  done < <(sudo docker ps -q --filter label=com.docker.compose.project | xargs -r sudo docker inspect --format '{{.Name}} {{.Config.Image}}')
+  [ "$n" -gt 0 ] || { rec "$name" false "no AidenHQ container is running"; return 1; }
+  [ -z "$bad" ] || { rec "$name" false "images not in $rel's manifest:${bad}"; return 1; }
+  board=$(jq -r '.exposure.url // empty' <<<"$st"); board=${board:-http://127.0.0.1:3121}
+  curl -fsSk -o /dev/null --max-time 20 "$board/api/sign-in" || { rec "$name" false "the board at $board doesn't answer"; return 1; }
+  rec "$name" true "$rel good; $n containers on its images; the board answers"
+}
+
+update() {
+  local rel=$1 t=$SECONDS out="$GRAD_DIR/update-$1.log"
+  core_name "$rel"
+  local rc=0
+  sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 || rc=$?
+  if [ "$rc" = 0 ]; then rec upgraded true "$(tail -n 1 "$out")"
+  elif [ "$rc" = 124 ]; then unjudged upgraded "the update didn't return in 40 minutes"
+  else rec upgraded false "$(tail -n 3 "$out" | tr '\n' ' ')"; fi
+  cat "$out"
+  timing upgrade $((SECONDS - t))
+  jq -e '.ok' "$GRAD_DIR/checks/upgraded.json" >/dev/null
+}
+
+chat() {
+  local label=$1 t=$SECONDS r
+  r=$(bun "$here/scenario.ts" chat "$label" | tail -n 1) || true
+  if jq -e '.ok == true' <<<"$r" >/dev/null 2>&1; then rec "${PHASE}_chat_${label}" true "$(jq -r .note <<<"$r")"
+  else rec "${PHASE}_chat_${label}" false "$(jq -r '.note // empty' <<<"$r" 2>/dev/null || echo "$r")"; fi
+  timing "${PHASE}_chat_${label}" $((SECONDS - t))
+  jq -e '.ok' "$GRAD_DIR/checks/${PHASE}_chat_${label}.json" >/dev/null
+}
+
+first_run() {
+  [ -s "$GRAD_DIR/setup-url" ] || die "no setup link (the install didn't finish)"
+  if bun "$here/scenario.ts" first-run "$(cat "$GRAD_DIR/setup-url")"; then rec "${PHASE}_first_run" true "owner signed up and signed in"
+  else rec "${PHASE}_first_run" false "first run failed (see the job log)"; return 1; fi
+}
+
+logs() {
+  local dir=${1:?logs <dir>}
+  mkdir -p "$dir"
+  sudo "$UPDATER" status >"$dir/status.json" 2>&1 || true
+  sudo journalctl -u aidenhq-updater --no-pager -n 2000 >"$dir/updater.log" 2>&1 || true
+  sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' >"$dir/containers.txt" 2>&1 || true
+  for c in $(sudo docker ps -a --filter label=com.docker.compose.project --format '{{.Names}}'); do sudo docker logs --tail 500 "$c" >"$dir/$c.log" 2>&1 || true; done
+  cp "$GRAD_DIR"/install-*.log "$GRAD_DIR"/update-*.log "$dir/" 2>/dev/null || true
+  # Secrets never leave: the setup token and the model key are scrubbed from everything collected.
+  sudo chown -R "$(id -u)" "$dir"
+  find "$dir" -type f -exec sed -i -e 's/token=[A-Za-z0-9_-]*/token=…/g' -e 's/sk-or-[A-Za-z0-9_-]*/sk-or-…/g' {} +
+}
+
+case "${1:-}" in
+  prepare) prepare ;;
+  install) install_release "${2:?install <release>}" ;;
+  first-run) first_run ;;
+  health) health "${2:?health <release> [check name]}" "${3:-}" ;;
+  update) update "${2:?update <release>}" ;;
+  chat) chat "${2:?chat <label>}" ;;
+  logs) logs "${2:-}" ;;
+  run)
+    cand=${2:?run <candidate> [<baseline>]} base=${3:-}
+    if [ -z "$base" ]; then
+      PHASE=fresh; install_release "$cand" && first_run && health "$cand" && chat first
+    else
+      PHASE=upgrade; install_release "$base" && first_run && health "$base" baseline_healthy && update "$cand" && health "$cand" && chat after
+    fi ;;
+  *) sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 2 ;;
+esac
