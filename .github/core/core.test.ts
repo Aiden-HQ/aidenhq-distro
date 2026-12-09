@@ -56,12 +56,12 @@ test("release-core.yml: manual dispatch and core tags only, nothing scheduled, n
   expect(text).toContain('[ "$HANDED_OFF" != true ]');
 });
 
-test("release-core.yml builds each official service image (the adapters, the apps gate, the agent computer, monitoring's Prometheus, Alertmanager and Grafana, the server manager's SSH service, Primer's server, the CI runner) for both platforms and merges the same set into the manifest", () => {
+test("release-core.yml builds each official service image (the adapters, the apps gate, the agent computer, monitoring's Prometheus, Alertmanager and Grafana, the server manager's SSH service, Primer's server and Postgres, the CI runner, Whisper) for both platforms and merges the same set into the manifest", () => {
   const text = readFileSync(join(import.meta.dir, "../workflows/release-core.yml"), "utf8");
   const wf = Bun.YAML.parse(text) as { jobs: Record<string, any> };
   const built: string[] = wf.jobs.service.strategy.matrix.image;
   expect(wf.jobs.service.strategy.matrix.arch).toEqual(["amd64", "arm64"]);
-  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager", "monitoring-grafana", "server-manager-ssh", "primer-server", "ci-runner"]);
+  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager", "monitoring-grafana", "server-manager-ssh", "primer-server", "ci-runner", "voice-whisper", "primer-db"]);
   expect(wf.jobs.merge.needs).toContain("service");
   // The merge step loops over the same images, so no built image is left out of the manifest and none is named that was not built.
   const looped = /for image in ([a-z0-9 -]+); do/.exec(text)?.[1]?.split(" ");
@@ -74,17 +74,22 @@ test("release-core.yml builds each official service image (the adapters, the app
   expect(text).toContain('--push "$ctx"');
   // Monitoring's three keep the public repositories legacy published them in (no new package to make public).
   expect(text).toContain('monitoring-*) ctx="core/modules/monitoring/${IMAGE#monitoring-}" file="$ctx/Dockerfile" repo="ghcr.io/aiden-hq/$IMAGE" ;;');
-  expect(text).toContain('case "$image" in monitoring-*|server-manager-ssh|primer-server|ci-runner) pkg="$image" ;; esac');
+  expect(text).toContain('case "$image" in monitoring-*|server-manager-ssh|primer-server|ci-runner|voice-whisper|primer-db) pkg="$image" ;; esac');
   // The server manager's SSH service, Primer's server and the CI runner keep legacy's public repositories too, each built from its own folder.
   expect(text).toContain('server-manager-ssh) ctx=core/modules/server-manager/service file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/server-manager-ssh ;;');
   expect(text).toContain('primer-server) ctx=core/modules/primer/server file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/primer-server ;;');
   expect(text).toContain('ci-runner) ctx=core/modules/ci/runner file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/ci-runner ;;');
+  // Whisper and Primer's Postgres were hand-pinned until the release built them; their public repositories are unchanged.
+  expect(text).toContain('voice-whisper) ctx=core/modules/voice/whisper file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/voice-whisper ;;');
+  expect(text).toContain('primer-db) ctx=core/modules/primer/db file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/primer-db ;;');
   // A kernel without every Dockerfile fails before anything is built, and every new package must be public before the cut.
-  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/alertmanager/Dockerfile", "core/modules/monitoring/grafana/Dockerfile", "core/modules/server-manager/service/Dockerfile", "core/modules/primer/server/Dockerfile", "core/modules/ci/runner/Dockerfile"]) expect(text).toContain(f);
+  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/alertmanager/Dockerfile", "core/modules/monitoring/grafana/Dockerfile", "core/modules/server-manager/service/Dockerfile", "core/modules/primer/server/Dockerfile", "core/modules/ci/runner/Dockerfile", "core/modules/voice/whisper/Dockerfile", "core/modules/primer/db/Dockerfile"]) expect(text).toContain(f);
   expect(text).toContain("https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest");
   // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.
   expect(text).toContain('pkg="aidenhq-$image"');
   expect(text).toContain('{($k): $ref}');
+  // A product pin for an image the workflow builds is warned about and overridden by the built digest, so the product can drop the pin after this lands.
+  expect(text).toContain('::warning::core/release-pins.json still names images.$image: ignored, this release builds it');
 });
 
 test("nameFor: the day's first cut, then .1, .2, asking about each candidate (sync or async)", async () => {
