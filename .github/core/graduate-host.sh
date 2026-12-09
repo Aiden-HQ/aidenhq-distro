@@ -107,10 +107,10 @@ health() { # release [check name]
   done
   [ "$running" = "$rel" ] && [ "$phase" = good ] || { rec "$name" false "the updater says ${running:-nothing} in phase ${phase:-unknown}, not $rel good"; return 1; }
   # Every container of the install (compose project labels) runs an image its manifest names, by digest.
-  while read -r name image; do
+  while read -r cname image; do
     n=$((n + 1))
-    jq -e --arg i "$image" '[.images[]] | index($i) != null' "$m" >/dev/null || bad="$bad $name=$image"
-  done < <(sudo docker ps --filter label=com.docker.compose.project --format '{{.Names}} {{.Image}}')
+    jq -e --arg i "$image" '[.images[]] | index($i) != null' "$m" >/dev/null || bad="$bad $cname=$image"
+  done < <(sudo docker ps -q --filter label=com.docker.compose.project | xargs -r sudo docker inspect --format '{{.Name}} {{.Config.Image}}')
   [ "$n" -gt 0 ] || { rec "$name" false "no AidenHQ container is running"; return 1; }
   [ -z "$bad" ] || { rec "$name" false "images not in $rel's manifest:${bad}"; return 1; }
   board=$(jq -r '.exposure.url // empty' <<<"$st"); board=${board:-http://127.0.0.1:3121}
@@ -160,7 +160,7 @@ case "${1:-}" in
   prepare) prepare ;;
   install) install_release "${2:?install <release>}" ;;
   first-run) first_run ;;
-  health) health "${2:?health <release>}" ;;
+  health) health "${2:?health <release> [check name]}" "${3:-}" ;;
   update) update "${2:?update <release>}" ;;
   chat) chat "${2:?chat <label>}" ;;
   logs) logs "${2:-}" ;;
