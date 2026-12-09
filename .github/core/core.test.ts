@@ -253,7 +253,7 @@ test("bake fills the installer's three lines once and keeps its last line", () =
 });
 
 /** main as promote.ts sees it: files by path with a blob sha; a write must name the sha it replaces. */
-function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7") {
+function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", descends = true) {
   const m = new Map(Object.entries(files).map(([k, v]) => [k, { text: JSON.stringify(v), sha: "s0" }]));
   const writes: string[] = [];
   const api: Api = {
@@ -264,10 +264,11 @@ function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7") {
       m.set(path, { text, sha: `s${writes.length}` });
     },
     latest: async () => ({ tag_name: latest }),
+    descends: async () => descends,
   };
   return { api, writes, channel: (): Channel => JSON.parse(m.get(CHANNEL)!.text) };
 }
-const cutOf = (release: string, min_from: string | null = null) => ({ [manifestPath(release)]: { release, min_from } });
+const cutOf = (release: string, min_from: string | null = null) => ({ [manifestPath(release)]: { release, min_from, kernel: KERNEL } });
 const PASS = (release: string) => ({ release, passed: true as const });
 
 test("promote writes only the channel: the release becomes newest and the release it needs first becomes a stop", async () => {
@@ -278,6 +279,12 @@ test("promote writes only the channel: the release becomes newest and the releas
   expect(r.channel()).toEqual({ newest: "core-2026.12.20", stops: ["core-2026.12.8.12"] });
   expect(r.writes).toEqual([CHANNEL, CHANNEL]);
   await expect(assertLatestLegacy(r.api)).resolves.toBe("v2026.12.5.7");
+});
+
+test("promote refuses a release whose kernel does not descend from the channel's newest", async () => {
+  const r = mainRepo({ [CHANNEL]: { newest: "core-2026.12.8.12", stops: [] }, ...cutOf("core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.8.12") }, "v2026.12.5.7", false);
+  await expect(promote("core-2026.12.20", PASS("core-2026.12.20"), r.api)).rejects.toThrow(/does not descend from core-2026.12.8.12/);
+  expect(r.writes).toEqual([]);
 });
 
 test("the channel never moves back, never skips a stop, and keeps every stop", () => {

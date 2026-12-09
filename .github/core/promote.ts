@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { CHANNEL, CORE_NAME, compareCore, manifestPath } from "./names.ts";
 import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
+import { PRODUCT } from "./cut.ts";
 
 export type Channel = { newest: string | null; stops: string[] };
 /** What a graduation run reports: the release it tested and an explicit verdict. graduate-core writes it. */
@@ -40,18 +41,32 @@ export interface Api {
   /** Write a file on main, only if it is still at `sha` (null: a new file). */
   write(path: string, text: string, sha: string | null, message: string): Promise<void>;
   latest(): Promise<{ tag_name: string } | null>;
+  /** Product commit `to` is `from` or descends from it. */
+  descends(from: string, to: string): Promise<boolean>;
 }
 
-export async function promote(tag: string, result: Result, api: Pick<Api, "read" | "write">): Promise<Channel> {
+type Cut = { release: string; min_from: string | null; kernel: string };
+const cutOn = async (api: Pick<Api, "read">, tag: string): Promise<Cut> => {
+  const file = await api.read(manifestPath(tag));
+  if (!file) throw new Error(`${tag} was never cut: main has no ${manifestPath(tag)}`);
+  const m = JSON.parse(file.text) as Cut;
+  if (m.release !== tag) throw new Error(`${manifestPath(tag)} names ${m.release}`);
+  return m;
+};
+
+export async function promote(tag: string, result: Result, api: Pick<Api, "read" | "write" | "descends">): Promise<Channel> {
   if (!CORE_NAME.test(tag)) throw new Error(`${tag} is not a core release`);
   if (result?.release !== tag) throw new Error(`the result names ${String(result?.release)}, not ${tag}: refused`);
   if (result.passed !== true) throw new Error(`the result for ${tag} is not a passing graduation verdict: refused`);
-  const file = await api.read(manifestPath(tag));
-  if (!file) throw new Error(`${tag} was never cut: main has no ${manifestPath(tag)}`);
-  const m = JSON.parse(file.text) as { release: string; min_from: string | null };
-  if (m.release !== tag) throw new Error(`${manifestPath(tag)} names ${m.release}`);
+  const m = await cutOn(api, tag);
   const now = await api.read(CHANNEL);
-  const next = promoted(now ? parseChannel(now.text) : { newest: null, stops: [] }, m);
+  const c = now ? parseChannel(now.text) : { newest: null, stops: [] };
+  const next = promoted(c, m);
+  // Updaters order releases by name: an installed one must never take an older kernel for a newer name.
+  if (c.newest) {
+    const was = await cutOn(api, c.newest);
+    if (!(await api.descends(was.kernel, m.kernel))) throw new Error(`${tag}'s kernel ${m.kernel.slice(0, 12)} does not descend from ${c.newest}'s ${was.kernel.slice(0, 12)}`);
+  }
   await api.write(CHANNEL, channelText(next), now?.sha ?? null, `chore(release): promote ${tag} to stable`);
   return next;
 }
@@ -79,6 +94,13 @@ function ghApi(repo: string, token: string): Api {
       await call(`contents/${path}`, { method: "PUT", body: JSON.stringify({ message, content: Buffer.from(text).toString("base64"), branch: "main", ...(sha ? { sha } : {}) }) });
     },
     latest: () => call("releases/latest", {}, true),
+    async descends(from, to) {
+      // The product is public, and the releases App's token is for this repository only.
+      const r = await fetch(`https://api.github.com/repos/${PRODUCT}/compare/${from}...${to}`, { headers: { accept: "application/vnd.github+json", "user-agent": "aidenhq-promote-core" }, signal: AbortSignal.timeout(30_000) });
+      if (!r.ok) throw new Error(`compare ${from.slice(0, 12)}...${to.slice(0, 12)}: ${r.status}`);
+      const c = (await r.json()) as { status?: string };
+      return c.status === "ahead" || c.status === "identical";
+    },
   };
 }
 

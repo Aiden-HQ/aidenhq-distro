@@ -344,11 +344,12 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   on). Promotion ([`.github/core/promote.ts`](.github/core/promote.ts), from `graduate-core.yml`; it needs a result naming
   the tag with `passed: true`) is its only writer:
   - It makes the release `newest`, and the release's `min_from` joins `stops`.
-  - It refuses a release older than `newest`, and one whose `min_from` the channel does not list yet (promote that one first).
+  - It refuses a release older than `newest`, one whose `min_from` the channel does not list yet (promote that one first),
+    and one whose kernel does not descend from `newest`'s.
   - It never touches GitHub's pre-release flag or "latest". Core releases stay pre-releases on GitHub, so an updater from
     before the channel never takes one by itself, and latest stays legacy.
-- **Retention:** a stop's release, assets and images are kept forever (product rule `[R:core.release-stops]`). Pre-release
-  cuts that are not stops may be pruned.
+- **Retention** (product rule `[R:core.release-stops]`): every release the channel lists keeps its release, assets (the
+  `<name>.json` asset marks it published for the updater) and images, and a stop keeps them forever. Other cuts may be pruned.
 - **Kept for updaters from before the channel:** they check the `tested` stamp, the tag run's `verify`/`publish`/`latest`
   jobs, `ci-required` on the kernel and product ancestry on an explicit update. Keep them until every such install has
   moved onto a release with the channel updater.
