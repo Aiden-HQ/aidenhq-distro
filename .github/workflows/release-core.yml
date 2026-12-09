@@ -3,7 +3,7 @@
 # latest and would be handed a release they cannot install. Phase 9 switches the line; until then this is manual only.
 #   Stage 1 (Run workflow on main, kernel = a product main sha): check the kernel, build the aidenhq image and each official service
 #   image (the foreign-runtime adapters, the apps gate and the agent computer) for amd64 and arm64, and
-#   the updater binaries, write core/releases/core-<name>.json, put it on main through the releases App, tag it, and dispatch
+#   the updater binaries, run the product's release tiers (sandbox and release image, tiers.yml) on the kernel, write core/releases/core-<name>.json, put it on main through the releases App, tag it, and dispatch
 #   stage 2 on the tag (a tag pushed with GITHUB_TOKEN starts no workflow; a dispatch does). The updater binaries wait as assets of
 #   a DRAFT release until stage 2.
 #   Stage 2 (the tag): the tag is on main and its file is the cut file, the kernel is still green on product main, every image is
@@ -295,8 +295,20 @@ jobs:
           path: out
           retention-days: 1
 
+  # The product's release tiers on the kernel this cut releases, beside the image builds: the sandbox on real Docker and the
+  # release image's worker boundary (Aiden-HQ/AidenHQ .github/workflows/tiers.yml, which product CI runs only for their own
+  # paths and nightly). The file comes from the product's main, the code under test from `kernel`; no secret is passed, and the
+  # tested code gets a read-only token it never sees. Nothing is cut until they pass.
+  tiers:
+    needs: decide
+    permissions:
+      contents: read
+    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@main
+    with:
+      sha: ${{ inputs.kernel }}
+
   cut:
-    needs: [decide, merge, updater]
+    needs: [decide, merge, updater, tiers]
     outputs:
       handed_off: ${{ steps.handoff.outputs.handed_off }}
     # The App's secrets live in this environment, which only main can use.
@@ -471,7 +483,7 @@ jobs:
   # A run that failed before publishing leaves no draft and no tag behind (the name is used up: its file is on main). One that failed
   # after publishing leaves the pre-release and says that.
   alert:
-    needs: [decide, image, merge, updater, cut, verify, publish, latest]
+    needs: [decide, image, merge, updater, tiers, cut, verify, publish, latest]
     if: failure() || cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
