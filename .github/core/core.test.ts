@@ -10,6 +10,7 @@ import { type CutDeps, type CutInputs, cut, kernelOk, writeManifest } from "./cu
 import { CORE_NAME, checkpointIn, compareCore, manifestPath, nameFor } from "./names.ts";
 import { type Api, assertLatestLegacy, promote } from "./promote.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
+import { EXPECTED, baselineOf, candidateOf, judgedFailed, verdict } from "./graduate.ts";
 
 const h = (c: string, n = 64) => c.repeat(n);
 const KERNEL = h("1", 40);
@@ -354,4 +355,42 @@ test("the latest repair pages through every release to find the newest graduated
   const m = mock(rows, "v2026.12.5.7", "core-2026.12.20");
   await expect(promote("core-2026.12.20", { release: "core-2026.12.20", passed: true }, m.api)).rejects.toThrow(/reset to v2026.12.5.7/);
   expect(m.latest()).toBe("v2026.12.5.7");
+});
+
+// ---- graduate-core: what it tests and what it may promote
+const R = (tag: string, o: { draft?: boolean; prerelease?: boolean; body?: string } = {}) => ({ id: 1, tag_name: tag, draft: false, prerelease: true, ...o });
+
+test("graduate-core picks the newest pending core pre-release: not a draft, not rejected, newer than every graduated one, never a legacy name", () => {
+  const rels = [R("v2026.12.9", { prerelease: false }), R("2026.12.10"), R("core-2026.12.9.8", { prerelease: false }), R("core-2026.12.9.7"),
+    R("core-2026.12.9.11"), R("core-2026.12.9.12", { body: "notes\n\ngraduation: failed https://x" }), R("core-2026.12.9.13", { draft: true })];
+  expect(candidateOf(rels)).toBe("core-2026.12.9.11");
+  expect(candidateOf([R("core-2026.12.9.8", { prerelease: false }), R("core-2026.12.9.7")])).toBeNull();
+});
+
+test("graduate-core's baseline: the newest graduated core release before the candidate that min_from allows; else the newest published one (first cut)", () => {
+  const rels = [R("core-2026.12.8.12"), R("core-2026.12.9.2", { prerelease: false }), R("core-2026.12.9.11"), R("core-2026.12.9.12"), R("core-2026.12.9.5", { draft: true }), R("v2026.12.9", { prerelease: false })];
+  expect(baselineOf(rels, "core-2026.12.9.12", { release: "core-2026.12.9.12", min_from: "core-2026.12.8.12" })).toEqual({ baseline: "core-2026.12.9.2", first_cut: false });
+  // A graduated release older than min_from can't reach the candidate directly: the newest one that can is used.
+  expect(baselineOf(rels, "core-2026.12.9.12", { release: "core-2026.12.9.12", min_from: "core-2026.12.9.3" })).toEqual({ baseline: "core-2026.12.9.11", first_cut: true });
+  expect(baselineOf([R("core-2026.12.9.12")], "core-2026.12.9.12", { release: "core-2026.12.9.12" })).toBeNull();
+});
+
+test("graduate-core's verdict passes only when every expected check ran and said yes; only a candidate check that said no rejects", () => {
+  const all = Object.fromEntries(EXPECTED.map((n) => [n, { ok: true, note: "" }]));
+  expect(verdict("core-2026.12.9.12", all, EXPECTED).passed).toBe(true);
+  const { fresh_chat_first: _, ...missing } = all;
+  expect(verdict("core-2026.12.9.12", missing, EXPECTED)).toMatchObject({ passed: false, failures: ["fresh_chat_first: missing"] });
+  expect(verdict("core-2026.12.9.12", { ...all, upgraded: { ok: null, note: "harness" } }, EXPECTED).passed).toBe(false);
+  expect(judgedFailed({ ...all, upgraded: { ok: false, note: "no" } })).toBe(true);
+  expect(judgedFailed({ ...all, baseline_healthy: { ok: false, note: "the baseline's own" } })).toBe(false);
+  expect(judgedFailed({ ...all, upgraded: { ok: null, note: "harness" } })).toBe(false);
+});
+
+test("graduate-core.yml: dispatch only, the test jobs hold no token, and promotion goes through promote.ts", () => {
+  const y = readFileSync(join(import.meta.dir, "../workflows/graduate-core.yml"), "utf8");
+  expect(y).not.toMatch(/^\s+schedule:/m);
+  expect(y).not.toMatch(/^\s+pull_request_target:/m);
+  expect(y).toMatch(/\n  test:[\s\S]*?\n    permissions: \{\}\n/);
+  expect(y).toContain("bun .github/core/promote.ts");
+  expect(y).not.toMatch(/make_latest:\s*"?true/);
 });
