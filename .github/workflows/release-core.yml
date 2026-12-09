@@ -297,13 +297,13 @@ jobs:
 
   # The product's release tiers on the kernel this cut releases, beside the image builds: the sandbox on real Docker and the
   # release image's worker boundary (Aiden-HQ/AidenHQ .github/workflows/tiers.yml, which product CI runs only for their own
-  # paths and nightly). The file comes from the product's main, the code under test from `kernel`; no secret is passed, and the
-  # tested code gets a read-only token it never sees. Nothing is cut until they pass.
+  # paths and nightly). The file is pinned to a product commit (bump it when tiers.yml changes), the code under test is `kernel`;
+  # no secret is passed, and the tested code gets a read-only token it never sees. Nothing is cut until they pass.
   tiers:
     needs: decide
     permissions:
       contents: read
-    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@main
+    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@26c8d93b24f73c73c2b9674439936b8a914e202a # product main, 2026-12-09 (#3775)
     with:
       sha: ${{ inputs.kernel }}
 
