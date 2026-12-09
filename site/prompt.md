@@ -123,7 +123,17 @@ ssh <target> 'grep -E "^AIDENHQ_(EXPOSURE|BOARD_URL|SETUP_URL|SSH_TUNNEL)=" ~/ai
   Replace its host with the address you SSH to; keep the user and every local port as printed (3121 the board, 3120
   sign-in, 3130 the owner's apps: each is part of its address, so a different local port doesn't work).
 
-Then check the services as the service user, over the same connection. `<run>` is `ssh <target> 'sh -s'` when you
+Then check the services. On a server that has `/usr/local/lib/aidenhq/aidenhq-updater` (the new core; on a Mac, inside the VM
+through `limactl shell aidenhq`):
+
+```sh
+ssh <target> 'sudo /usr/local/lib/aidenhq/aidenhq-updater status; sudo docker compose -p aidenhq ps --format "{{.Service}} {{.State}}"'
+```
+
+Expect `"phase": "good"` with `"running"` naming a release, no entry under `"alerts"`, and every service `running`. Then skip
+to the cleanup at the end of this step.
+
+Otherwise check them as the service user, over the same connection. `<run>` is `ssh <target> 'sh -s'` when you
 connect as that user, `ssh <target> 'sudo -iu <svc> sh -s'` on a root install (`<svc>` is the dry run's `service user:`),
 and `limactl shell aidenhq sh -s` on a Mac (`~/.aidenhq/lima/bin/limactl` when `limactl` isn't on PATH):
 
@@ -140,7 +150,7 @@ Expect `ok`, JSON with `"status":"ok"`, two `active` (`aidenhq-kernel` runs the 
 `aidenhq-computers` the agent computers) and every service `running`. On a fresh install the health JSON may also show
 `"deploymentExposure":"private"` (Paperclip's own setting; `AIDENHQ_EXPOSURE` is how the board is reached) and a
 `database_backup_missing` warning (the first backup runs later): both are expected. Otherwise never report success:
-name the failed check. Once everything passes, delete `~/aidenhq-install-run.sh` and `~/aidenhq-install.out` (it holds the
+name the failed check. Once everything passes (either install), delete `~/aidenhq-install-run.sh` and `~/aidenhq-install.out` (it holds the
 one-use setup link) from where step 5 wrote them (the SSH target, or this machine for a local or Mac install), keeping
 `~/aidenhq-install.sh` for a later uninstall.
 

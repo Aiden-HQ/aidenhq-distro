@@ -1,41 +1,30 @@
 // New-core graduation's decisions (graduate-core.yml; README "New-core graduation"). Never runs a release's code.
-//   bun .github/core/graduate.ts select [<tag>]     the candidate (the given tag, else the newest pending core pre-release) and the
-//                                                    baseline it is updated from; outputs for the workflow (GITHUB_OUTPUT)
-//   bun .github/core/graduate.ts result <dir> <tag> the checks two test jobs wrote, as the one result.json promote.ts takes
+//   bun .github/core/graduate.ts select <tag> [<baseline>]   the candidate and the baseline it is updated from; outputs for the
+//                                                             workflow (GITHUB_OUTPUT)
+//   bun .github/core/graduate.ts result <dir> <tag>   the checks two test jobs wrote, as the one result.json promote.ts takes
 //   bun .github/core/graduate.ts reject <tag> <run url>   mark a candidate whose checks said no (`graduation: failed <run>`)
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY.
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CORE_NAME, compareCore } from "./names.ts";
+import { CHANNEL, CORE_NAME, compareCore, manifestPath } from "./names.ts";
+import { type Channel, parseChannel, unreachable } from "./promote.ts";
 
 export type Rel = { id: number; tag_name: string; draft: boolean; prerelease: boolean; body?: string | null };
-export type Manifest = { release: string; min_from?: string | null; upgrade?: string };
+export type Manifest = { release: string; min_from: string | null; upgrade?: string };
 export const REJECTED = /^graduation: failed /m;
 
-/** The newest pending candidate: a published core pre-release newer than every graduated core release, not rejected. */
-export function candidateOf(rels: Rel[]): string | null {
-  const core = rels.filter((r) => !r.draft && CORE_NAME.test(r.tag_name));
-  const graduated = core.filter((r) => !r.prerelease).map((r) => r.tag_name).sort(compareCore).at(-1);
-  const pending = core.filter((r) => r.prerelease && !REJECTED.test(r.body ?? "") && (!graduated || compareCore(r.tag_name, graduated) > 0));
-  return pending.map((r) => r.tag_name).sort(compareCore).at(-1) ?? null;
-}
-
-/** What the candidate is updated from: the newest graduated core release before it that its `min_from` allows. Before any core
- * release has graduated (the first graduation), the newest published, not rejected, core release before it that `min_from` allows.
- * Null: nothing to update from, including when graduated releases exist but none can reach the candidate directly (its users
- * could not update to it: never promoted on a pre-release path instead). */
-export function baselineOf(rels: Rel[], tag: string, m: Manifest): { baseline: string; first_cut: boolean } | null {
-  const floor = m.min_from ?? null;
-  const core = rels.filter((r) => !r.draft && CORE_NAME.test(r.tag_name) && compareCore(r.tag_name, tag) < 0);
-  const ok = (r: Rel) => !floor || compareCore(r.tag_name, floor) >= 0;
-  const newest = (rs: Rel[]) => rs.map((r) => r.tag_name).sort(compareCore).at(-1);
-  const graduated = core.filter((r) => !r.prerelease);
-  if (graduated.length) {
-    const g = newest(graduated.filter(ok));
-    return g ? { baseline: g, first_cut: false } : null;
+/** What the candidate is updated from: the channel's newest, which every install that can take the candidate has reached. The
+ * first graduation (an empty channel) names its baseline: a cut core release before the candidate that its `min_from` allows. */
+export function baselineOf(c: Channel, m: Manifest, given?: string): string {
+  const why = unreachable(c, m);
+  if (why) throw new Error(why);
+  if (c.newest) {
+    if (given && given !== c.newest) throw new Error(`the baseline is the channel's newest, ${c.newest}, not ${given}`);
+    return c.newest;
   }
-  const p = newest(core.filter((r) => ok(r) && !REJECTED.test(r.body ?? "")));
-  return p ? { baseline: p, first_cut: true } : null;
+  if (!given) throw new Error(`nothing is promoted yet: name the baseline ${m.release} is updated from`);
+  if (!CORE_NAME.test(given) || compareCore(given, m.release) >= 0 || (m.min_from && compareCore(given, m.min_from) < 0)) throw new Error(`${given} is not a core release before ${m.release} that its min_from (${m.min_from ?? "none"}) allows`);
+  return given;
 }
 
 type Check = { ok: boolean | null; note: string };
@@ -70,21 +59,10 @@ function readChecks(dir: string): Record<string, Check> {
 }
 
 function api(repo: string, token: string) {
-  const call = async (path: string, init: RequestInit = {}) => {
+  return async (path: string, init: RequestInit = {}) => {
     const r = await fetch(`https://api.github.com/repos/${repo}/${path}`, { ...init, headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "user-agent": "aidenhq-graduate-core", ...(init.body ? { "content-type": "application/json" } : {}) }, signal: AbortSignal.timeout(30_000) });
     if (!r.ok) throw new Error(`${init.method ?? "GET"} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
     return r.json();
-  };
-  return {
-    call,
-    async releases(): Promise<Rel[]> {
-      const all: Rel[] = [];
-      for (let page = 1; ; page++) {
-        const rows = (await call(`releases?per_page=100&page=${page}`)) as Rel[];
-        all.push(...rows);
-        if (rows.length < 100) return all;
-      }
-    },
   };
 }
 
@@ -95,24 +73,18 @@ const out = (k: string, v: string) => {
 
 if (import.meta.main) {
   const [cmd, a, b] = process.argv.slice(2);
-  const gh = api(process.env.GITHUB_REPOSITORY ?? "Aiden-HQ/aidenhq-distro", process.env.GITHUB_TOKEN ?? "");
-  if (cmd === "select") {
-    const rels = await gh.releases();
-    const tag = a || candidateOf(rels);
-    if (!tag) { out("found", "false"); console.log("no pending core release"); process.exit(0); }
-    if (!CORE_NAME.test(tag)) throw new Error(`${tag} is not a core release`);
-    const rel = rels.find((r) => r.tag_name === tag);
-    if (!rel || rel.draft) throw new Error(`${tag} is not a published release`);
-    const m = (await (await fetch(`https://github.com/${process.env.GITHUB_REPOSITORY ?? "Aiden-HQ/aidenhq-distro"}/releases/download/${tag}/${tag}.json`, { signal: AbortSignal.timeout(30_000) })).json()) as Manifest;
-    if (m.release !== tag) throw new Error(`${tag}.json names ${m.release}`);
-    const base = baselineOf(rels, tag, m);
-    if (!base) throw new Error(`no core release before ${tag} that its min_from (${m.min_from ?? "none"}) allows: nothing to update from`);
-    if (m.upgrade === "manual") throw new Error(`${tag} says upgrade: manual; graduate-core tests the updater's own move only: graduate it by hand after its installer rerun is tested`);
-    out("found", "true");
-    out("tag", tag);
-    out("baseline", base.baseline);
-    out("first_cut", String(base.first_cut));
-    out("graduated_already", String(!rel.prerelease));
+  const call = api(process.env.GITHUB_REPOSITORY ?? "Aiden-HQ/aidenhq-distro", process.env.GITHUB_TOKEN ?? "");
+  if (cmd === "select" && a) {
+    // Never picked by itself: a person names the release, so a rehearsal or a stray cut is never graduated.
+    if (!CORE_NAME.test(a)) throw new Error(`${a} is not a core release`);
+    const rel = (await call(`releases/tags/${encodeURIComponent(a)}`)) as Rel;
+    if (rel.draft) throw new Error(`${a} is not a published release`);
+    if (REJECTED.test(rel.body ?? "")) throw new Error(`${a} is marked \`graduation: failed\`: delete that line from its notes to try it again`);
+    const m = JSON.parse(readFileSync(manifestPath(a), "utf8")) as Manifest;
+    if (m.upgrade === "manual") throw new Error(`${a} says upgrade: manual; graduate-core tests the updater's own move only: graduate it by hand after its installer rerun is tested`);
+    const baseline = baselineOf(parseChannel(readFileSync(CHANNEL, "utf8")), m, b || undefined);
+    out("tag", a);
+    out("baseline", baseline);
   } else if (cmd === "result" && a && b) {
     const r = verdict(b, readChecks(a), EXPECTED);
     // promote.ts reads `release` and `passed: true`; the rest is the record.
@@ -121,12 +93,12 @@ if (import.meta.main) {
     out("passed", String(r.passed));
     out("judged_failed", String(judgedFailed(r.checks)));
   } else if (cmd === "reject" && a && b) {
-    const rel = (await gh.call(`releases/tags/${encodeURIComponent(a)}`)) as Rel;
-    if (!rel.prerelease || REJECTED.test(rel.body ?? "")) { console.log(`${a}: nothing to mark`); process.exit(0); }
-    await gh.call(`releases/${rel.id}`, { method: "PATCH", body: JSON.stringify({ body: `${rel.body ?? ""}\n\ngraduation: failed ${b}`, make_latest: "false" }) });
+    const rel = (await call(`releases/tags/${encodeURIComponent(a)}`)) as Rel;
+    if (REJECTED.test(rel.body ?? "")) { console.log(`${a}: already marked`); process.exit(0); }
+    await call(`releases/${rel.id}`, { method: "PATCH", body: JSON.stringify({ body: `${rel.body ?? ""}\n\ngraduation: failed ${b}`, make_latest: "false" }) });
     console.log(`${a} marked rejected`);
   } else {
-    console.error("usage: graduate.ts select [<tag>] | result <dir> <tag> | reject <tag> <run url>");
+    console.error("usage: graduate.ts select <tag> [<baseline>] | result <dir> <tag> | reject <tag> <run url>");
     process.exit(2);
   }
 }

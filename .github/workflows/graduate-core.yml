@@ -1,24 +1,27 @@
 # New-core graduation (README "New-core graduation"). release-core.yml publishes every core cut as a pre-release; this workflow
-# tests one as a new user and an existing core install meet it, and only then promotes it (pre-release → release, never GitHub's
-# "latest": promote.ts asserts latest stays a legacy release). get.aidenhq.ai serves the newest promoted core release.
-#   select   (contents: read) the candidate: the dispatched tag, else the newest pending core pre-release (newer than every
-#            graduated core release, not marked `graduation: failed`), and its baseline: the newest graduated core release its
-#            `min_from` allows, else (the first graduation) the newest published one.
+# tests the one a person names as a new user and an existing core install meet it, and only then promotes it: promote.ts makes
+# it the stable channel's newest (core/stable.json on main), the one file installed core updaters read. GitHub's pre-release
+# flag and "latest" are never touched.
+#   select   (contents: read) the named candidate (published, not marked `graduation: failed`, not a manual upgrade, reachable
+#            from the channel) and its baseline: the channel's newest, or for the first graduation the baseline input.
 #   fresh    (no token) a fresh GitHub-hosted Ubuntu 24.04: the candidate's own install.sh, first run, health, a chat reply.
 #   upgrade  (no token) another: the baseline's install.sh, first run, health, the installed updater's move to the candidate,
 #            health on the candidate, a chat reply. Both run side by side; each hands back only its checks and timings.
 #   result   every expected check ran and said yes → result.json {release, passed: true, …}.
-#   promote  (contents: write) promote.ts with that result; it refuses any other tag or verdict and repairs latest if it moved.
-#   reject   (contents: write) only when a check ran and said no: the candidate's notes get `graduation: failed <run>` so select
-#            skips it. A harness failure (a step cut short, a missing check) marks nothing and the next run tries it again.
-# Dispatch only (Actions > graduate-core > Run workflow, optionally a tag); from main; one run at a time. No pull_request_target:
-# a release's code runs only in the test jobs, which hold no token; their only secret is GRADUATE_OPENROUTER_KEY (spend-capped).
+#   promote  (the releases App) promote.ts with that result writes the channel on main; it refuses any other tag or verdict.
+#   reject   (contents: write) only when a check ran and said no: the candidate's notes get `graduation: failed <run>`, so it is
+#            refused until that line is deleted. A harness failure (a step cut short, a missing check) marks nothing.
+# Dispatch only (Actions > graduate-core > Run workflow, with a tag); from main; one run at a time. No pull_request_target: a
+# release's code runs only in the test jobs, which hold no token; their only secret is GRADUATE_OPENROUTER_KEY (spend-capped).
 name: graduate-core
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "A core release to graduate (core-…); empty: the newest pending one"
+        description: "The core release to graduate (core-…)"
+        required: true
+      baseline:
+        description: "Only before anything is promoted: the core release the candidate is updated from (empty: the channel's newest)"
         required: false
         default: ""
 permissions: {}
@@ -33,10 +36,8 @@ jobs:
     permissions:
       contents: read
     outputs:
-      found: ${{ steps.pick.outputs.found }}
       tag: ${{ steps.pick.outputs.tag }}
       baseline: ${{ steps.pick.outputs.baseline }}
-      first_cut: ${{ steps.pick.outputs.first_cut }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,8 +48,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          BASELINE: ${{ inputs.baseline }}
         run: |
-          bun .github/core/graduate.ts select "$TAG"
+          bun .github/core/graduate.ts select "$TAG" "$BASELINE"
           {
             echo "Candidate: $(grep -h '^tag=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)"
             echo "Baseline: $(grep -h '^baseline=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)"
@@ -56,7 +58,6 @@ jobs:
 
   test:
     needs: select
-    if: needs.select.outputs.found == 'true'
     name: test (${{ matrix.phase }})
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -126,7 +127,7 @@ jobs:
 
   result:
     needs: [select, test]
-    if: ${{ always() && needs.select.outputs.found == 'true' }}
+    if: ${{ always() && needs.select.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -160,11 +161,12 @@ jobs:
   promote:
     needs: [select, test, result]
     if: needs.test.result == 'success' && needs.result.outputs.passed == 'true'
+    # The releases App writes main; its secrets live in this environment, which only main can use.
+    environment: releases
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
-      issues: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -175,8 +177,14 @@ jobs:
         with:
           name: result
           path: ${{ runner.temp }}/result
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.PRODUCT_RELEASE_APP_ID }}
+          private-key: ${{ secrets.PRODUCT_RELEASE_APP_KEY }}
+          permission-contents: write
       - env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
           TAG: ${{ needs.select.outputs.tag }}
         run: bun .github/core/promote.ts "$TAG" "$RUNNER_TEMP/result/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
 

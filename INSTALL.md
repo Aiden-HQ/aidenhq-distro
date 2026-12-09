@@ -1,48 +1,38 @@
 # Install AidenHQ
 
-On an Ubuntu 24.04 server or VM with SSH access, or a Mac:
+On a Linux server or VM with SSH access:
 
 ```sh
 curl -fsSL https://get.aidenhq.ai | sh
 ```
 
-`get.aidenhq.ai` is a Cloudflare Worker (`web/worker.js`) that serves the `install.sh` of the newest graduated **core** release
-(a `core-*` release that installed fresh and took an update from the previous core release in graduation; README
-"New-core graduation", "get.aidenhq.ai"), as `text/plain`, with that release's manifest digest baked in. To read it first:
+It checks the machine, asks for your email (the board's owner account), fetches and verifies the release, runs the
+product's unattended setup (which installs the host packages and starts AidenHQ) and prints one link (plus the machine-readable `AIDENHQ_SETUP_URL=` line, `AIDENHQ_EXPOSURE=` with the mode the install ended in, `AIDENHQ_BOARD_URL=` with the board's address (`/mcp` on it is the owner MCP), and `AIDENHQ_SSH_TUNNEL=` in local mode, for scripts and agents). Along the way it prints `AIDENHQ_PROGRESS=<n>/<total> <percent>% <step> ~<minutes left>` lines (the percent never goes down and reaches 100 just before the link; the weights are estimates in one table at the top of `install.sh`). Everything after
+that happens in your browser: your password and authenticator, then Home's Get started card (your model, your first teammate, your channels). The vault recovery key stays in the root-only file `/root/aidenhq-vault-recovery.txt` on the server; the browser never shows it.
+
+`get.aidenhq.ai` is a Cloudflare Worker (`web/worker.js`) that serves the latest graduated release's `install.sh` (its release file's digest baked in) as `text/plain`: exactly the asset GitHub published once the release passed its install-and-test and then graduated (a test instance upgraded to it and passed its checks; README "get.aidenhq.ai", "Release graduation"). To read the script before running it:
 
 ```sh
 curl -fsSLo install.sh https://get.aidenhq.ai && less install.sh && sh install.sh
 ```
 
-It checks the host, fetches the release manifest and the updater binary for this CPU, verifies both by sha256, installs the
-updater and hands the install to it (host packages, the vault, the images by digest, the services). It asks nothing: it ends
-with one setup link (and the machine-readable `AIDENHQ_SETUP_URL=`, `AIDENHQ_EXPOSURE=`, `AIDENHQ_BOARD_URL=` and, in local
-mode, `AIDENHQ_SSH_TUNNEL=` lines, after `AIDENHQ_PROGRESS=<n>/<total> <percent>% <step>` lines). The link opens first run in
-your browser: your email, password and authenticator, and your OpenRouter key when the install wasn't given one. The vault
-recovery key stays in the root-only file `/root/aidenhq-core-vault-recovery.txt`; the browser never shows it.
+## New core (pre-release)
 
-- **Ubuntu 24.04 (noble) only** on a server; a Mac gets an Ubuntu 24.04 VM (Lima) and the same installer runs inside it.
-- **Options:** `--exposure auto|local|public|tailscale|cloudflare`, `--domain`, `--no-tailscale`, `--dry-run`, `--release <core-…>`
-  (`--help` lists them all). Pass them with `sh -s --`, for example `curl -fsSL https://get.aidenhq.ai | sh -s -- --dry-run`.
-- **Local exposure.** With `--exposure local` (or no Tailscale and no public address) the board listens on the server only: keep
-  the `AIDENHQ_SSH_TUNNEL=` tunnel the installer prints open on your laptop and open the setup link through it.
-- **Secrets.** `OPENROUTER_KEY` (the model key) and `TS_AUTHKEY` (joins the host to your tailnet) go to the updater through
-  root-only files in `/run`, written over a pipe and deleted afterwards, never argv.
-- **After the install:** `--link` prints a new one-time setup link; `--reset <email>` ends that owner's sessions and lifts a
-  lockout, printing a recovery link; `--uninstall` stops AidenHQ and keeps its data and vault.
-- **A specific core release**, graduated or not: its own asset URL, e.g.
-  `curl -fsSL https://github.com/Aiden-HQ/aidenhq-distro/releases/download/core-2026.12.9.12/install.sh | sh`.
+The rebuilt core ships on its own release line, as `core-*` pre-releases that `get.aidenhq.ai` does not serve yet (it switches to the stable channel's newest core release in one step: README "get.aidenhq.ai"). Install one from a core release's own asset URL, naming a published tag from the [releases](https://github.com/Aiden-HQ/aidenhq-distro/releases), for example `core-2026.12.7`:
 
-## Legacy installer
+```sh
+curl -fsSL https://github.com/Aiden-HQ/aidenhq-distro/releases/download/core-2026.12.7/install.sh | sh
+```
 
-The sections below describe the legacy line's installer (`install.sh` in this repository, served at each legacy release's own
-asset URL, `https://github.com/Aiden-HQ/aidenhq-distro/releases/latest/download/install.sh`), which existing legacy installs
-keep using until they move onto the core through the cutover release. On a legacy server, get.aidenhq.ai's core installer refuses
-and prints the cutover command.
+- **Ubuntu 24.04 (noble) only.** The core installer refuses any other codename, so Ubuntu 22.04, 26.04 and Debian are not yet supported on this line (the legacy installer below still is).
+- It checks the host, verifies the release manifest and the updater binary by sha256, installs the updater and hands the install to it. From then on the install updates itself only to releases the stable channel (`core/stable.json`) names; graduation promotes them there, and GitHub's pre-release flag stays on every core release.
+- **Local exposure.** With `--exposure local` (or no Tailscale and no public address) the board listens on the server only, so keep the `AIDENHQ_SSH_TUNNEL=` tunnel the installer prints open on your laptop and open the setup link through it, as the legacy installer does.
+- **Secrets.** `OPENROUTER_KEY` (the model key; the first-run page asks when unset) and `TS_AUTHKEY` (joins a host that is not on a tailnet, so `auto` picks `tailscale`; ignored with `--no-tailscale`) go to the updater through root-only files in `/run`, written over a pipe and deleted afterwards, never argv.
+- **After the install:** `--link` prints a new one-time setup link; `--reset <email>` ends that owner's sessions and lifts a lockout, printing a recovery link.
 
 ## What you need
 
-The legacy installer accepts a wider OS matrix than the core installer get.aidenhq.ai serves.
+The legacy installer (`get.aidenhq.ai`) accepts a wider OS matrix than the new core.
 
 | | Minimum (refused below) | Recommended |
 |---|---|---|
