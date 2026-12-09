@@ -190,6 +190,13 @@ test("the checkpoint: marked once, then every later release is cut with it as mi
   expect(checkpointProblem({ release: "core-2026.12.20.1", min_from: null }, CP)).toMatch(/follows the checkpoint/);
 });
 
+test("legacy: the legacy product a cutover release imports is written only when named, and only as a full sha", async () => {
+  const sha = "a".repeat(40);
+  expect((await cut(inputs({ legacy: sha }), deps())).legacy).toBe(sha);
+  for (const none of [undefined, null, ""]) expect("legacy" in (await cut(inputs({ legacy: none }), deps()))).toBe(false);
+  await expect(cut(inputs({ legacy: "main" }), deps())).rejects.toThrow(/legacy is a full 40-hex product sha/);
+});
+
 test("checkpointIn reads the newest marked manifest of a checkout, ignoring the rest", async () => {
   const dir = mkdtempSync(join(tmpdir(), "core-floor-"));
   try {

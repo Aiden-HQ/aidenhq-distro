@@ -324,6 +324,7 @@ jobs:
       UPGRADE: ${{ inputs.upgrade }}
       MIN_FROM: ${{ inputs.min_from }}
       CHECKPOINT: ${{ inputs.checkpoint }}
+      LEGACY_SHA: ${{ inputs.legacy_sha }}
       NOTES: ${{ inputs.notes }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
@@ -342,9 +343,9 @@ jobs:
           path: ${{ runner.temp }}/in
       - name: The manifest (cut.ts re-checks the kernel, the updater digests and the schema)
         run: |
-          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg min_from "$MIN_FROM" --arg checkpoint "$CHECKPOINT" --arg notes "$NOTES" \
+          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg min_from "$MIN_FROM" --arg checkpoint "$CHECKPOINT" --arg legacy "$LEGACY_SHA" --arg notes "$NOTES" \
             --slurpfile i "$RUNNER_TEMP/in/image-inputs.json" --slurpfile u "$RUNNER_TEMP/in/updater.json" \
-            '{release: $release, kernel: $kernel, upgrade: $upgrade, min_from: (if $min_from == "" then null else $min_from end), checkpoint: ($checkpoint == "true"),
+            '{release: $release, kernel: $kernel, upgrade: $upgrade, min_from: (if $min_from == "" then null else $min_from end), checkpoint: ($checkpoint == "true"), legacy: (if $legacy == "" then null else $legacy end),
               notes: ($notes | split("\n") | map(select(length > 0))), images: $i[0].images, foreign: $i[0].foreign, schema: $i[0].schema, updater: $u[0]}' > "$RUNNER_TEMP/inputs.json"
           bun .github/core/cut.ts manifest "$RUNNER_TEMP/inputs.json" "$PWD"
           [ -z "$(git status --porcelain -uall | grep -vxF "?? core/releases/$REL.json" || true)" ] || { echo "::error::cut wrote something besides core/releases/$REL.json"; exit 1; }

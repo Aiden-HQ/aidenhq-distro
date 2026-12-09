@@ -12,6 +12,8 @@ export type CoreManifest = {
   updater: Record<string, string>; schema: number; min_from: string | null; upgrade: "auto" | "manual"; notes: string[];
   /** Only ever `true`: this release ships the legacy cutover. Every later release is cut with it as its `min_from`. */
   checkpoint?: true;
+  /** The legacy product sha this release's importer reads (`legacy_sha`): a legacy install whose product is exactly this sha cuts over to it. */
+  legacy?: string;
 };
 
 /** Throws on the first thing wrong; returns the manifest typed. `tested` is not part of a cut manifest (see tag.ts). */
@@ -33,6 +35,7 @@ export function validateManifest(m: unknown): CoreManifest {
   if (x.upgrade !== "auto" && x.upgrade !== "manual") throw new Error(`upgrade must be auto or manual, not ${String(x.upgrade)}`);
   if (x.min_from !== null && (typeof x.min_from !== "string" || !CORE_NAME.test(x.min_from) || compareCore(x.min_from, x.release) >= 0)) throw new Error("min_from must be null or a core release strictly earlier than this one");
   if (x.checkpoint !== undefined && x.checkpoint !== true) throw new Error("checkpoint is true or absent");
+  if (x.legacy !== undefined && (typeof x.legacy !== "string" || !SHA40.test(x.legacy))) throw new Error("legacy is a full 40-hex product sha or absent");
   if (!Array.isArray(x.notes) || x.notes.some((n) => typeof n !== "string")) throw new Error("notes must be a list of strings");
   return x as CoreManifest;
 }
