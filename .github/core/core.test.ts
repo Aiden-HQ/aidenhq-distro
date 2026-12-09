@@ -370,8 +370,11 @@ test("graduate-core picks the newest pending core pre-release: not a draft, not 
 test("graduate-core's baseline: the newest graduated core release before the candidate that min_from allows; else the newest published one (first cut)", () => {
   const rels = [R("core-2026.12.8.12"), R("core-2026.12.9.2", { prerelease: false }), R("core-2026.12.9.11"), R("core-2026.12.9.12"), R("core-2026.12.9.5", { draft: true }), R("v2026.12.9", { prerelease: false })];
   expect(baselineOf(rels, "core-2026.12.9.12", { release: "core-2026.12.9.12", min_from: "core-2026.12.8.12" })).toEqual({ baseline: "core-2026.12.9.2", first_cut: false });
-  // A graduated release older than min_from can't reach the candidate directly: the newest one that can is used.
-  expect(baselineOf(rels, "core-2026.12.9.12", { release: "core-2026.12.9.12", min_from: "core-2026.12.9.3" })).toEqual({ baseline: "core-2026.12.9.11", first_cut: true });
+  // Graduated releases exist but none reaches the candidate directly: no baseline (its users couldn't update to it).
+  expect(baselineOf(rels, "core-2026.12.9.12", { release: "core-2026.12.9.12", min_from: "core-2026.12.9.3" })).toBeNull();
+  // Before any graduation: the newest published core release, skipping a rejected one.
+  const pre = [R("core-2026.12.8.12"), R("core-2026.12.9.10"), R("core-2026.12.9.11", { body: "graduation: failed https://x" }), R("core-2026.12.9.12")];
+  expect(baselineOf(pre, "core-2026.12.9.12", { release: "core-2026.12.9.12", min_from: "core-2026.12.8.12" })).toEqual({ baseline: "core-2026.12.9.10", first_cut: true });
   expect(baselineOf([R("core-2026.12.9.12")], "core-2026.12.9.12", { release: "core-2026.12.9.12" })).toBeNull();
 });
 

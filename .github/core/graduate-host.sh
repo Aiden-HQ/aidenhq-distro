@@ -30,6 +30,12 @@ rec() { # name true|false [note]
   jq -nc --argjson ok "$([ "$2" = true ] && echo true || echo false)" --arg note "${3:-}" '{ok: $ok, note: ($note | gsub("[\r\n]+"; " ") | .[0:280])}' >"$GRAD_DIR/checks/$1.json"
   log "$([ "$2" = true ] && echo 'ok  ' || echo FAIL) $1${3:+: $3}"
 }
+# A check the harness cut short: recorded unjudged (ok null), so it blocks promotion without rejecting the candidate.
+unjudged() { # name note
+  mkdir -p "$GRAD_DIR/checks"
+  jq -nc --arg note "harness: $2" '{ok: null, note: $note}' >"$GRAD_DIR/checks/$1.json"
+  log "HARNESS $1: $2"
+}
 timing() { mkdir -p "$GRAD_DIR/timings"; echo "$2" >"$GRAD_DIR/timings/$1.json"; log "timing: $1 $2s"; }
 gb() { df -Pk "$1" | awk 'NR==2 { print int($4 / 1048576) }'; }
 core_name() { [[ "$1" =~ ^core-[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]+)?$ ]] || die "'$1' is not a core release"; }
@@ -78,8 +84,13 @@ install_release() {
   log "installing $rel with its own installer (sha256 $(sha256sum "$GRAD_DIR/install-$rel.sh" | cut -c1-16)…)"
   # As a new user runs it: the published file through sh; the key and owner email from the environment (the installer keeps the
   # key out of argv). Local exposure: a runner or a throwaway VM has no tailnet and no inbound route.
-  if sudo env OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" \
-    timeout 2400 sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1; then
+  # The key reaches sudo through the environment it preserves by name, never argv (sudo's log records the command line).
+  local rc=0
+  OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" \
+    sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME \
+    timeout 2400 sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1 || rc=$?
+  if [ "$rc" = 124 ]; then unjudged "${PHASE}_installed" "$rel's installer didn't finish in 40 minutes"
+  elif [ "$rc" = 0 ]; then
     url=$(sed -n 's/^AIDENHQ_SETUP_URL=//p' "$out" | tail -n 1)
     if [ -n "$url" ]; then
       printf '%s\n' "$url" >"$GRAD_DIR/setup-url"; chmod 0600 "$GRAD_DIR/setup-url"
@@ -121,7 +132,10 @@ health() { # release [check name]
 update() {
   local rel=$1 t=$SECONDS out="$GRAD_DIR/update-$1.log"
   core_name "$rel"
-  if sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1; then rec upgraded true "$(tail -n 1 "$out")"
+  local rc=0
+  sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 || rc=$?
+  if [ "$rc" = 0 ]; then rec upgraded true "$(tail -n 1 "$out")"
+  elif [ "$rc" = 124 ]; then unjudged upgraded "the update didn't return in 40 minutes"
   else rec upgraded false "$(tail -n 3 "$out" | tr '\n' ' ')"; fi
   cat "$out"
   timing upgrade $((SECONDS - t))

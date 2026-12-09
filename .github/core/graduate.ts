@@ -20,15 +20,21 @@ export function candidateOf(rels: Rel[]): string | null {
   return pending.map((r) => r.tag_name).sort(compareCore).at(-1) ?? null;
 }
 
-/** What the candidate is updated from: the newest graduated core release before it that its `min_from` allows; with none yet
- * (the first graduation), the newest published core release before it that `min_from` allows. Null: nothing to update from. */
+/** What the candidate is updated from: the newest graduated core release before it that its `min_from` allows. Before any core
+ * release has graduated (the first graduation), the newest published, not rejected, core release before it that `min_from` allows.
+ * Null: nothing to update from, including when graduated releases exist but none can reach the candidate directly (its users
+ * could not update to it: never promoted on a pre-release path instead). */
 export function baselineOf(rels: Rel[], tag: string, m: Manifest): { baseline: string; first_cut: boolean } | null {
   const floor = m.min_from ?? null;
-  const ok = (r: Rel) => !r.draft && CORE_NAME.test(r.tag_name) && compareCore(r.tag_name, tag) < 0 && (!floor || compareCore(r.tag_name, floor) >= 0);
+  const core = rels.filter((r) => !r.draft && CORE_NAME.test(r.tag_name) && compareCore(r.tag_name, tag) < 0);
+  const ok = (r: Rel) => !floor || compareCore(r.tag_name, floor) >= 0;
   const newest = (rs: Rel[]) => rs.map((r) => r.tag_name).sort(compareCore).at(-1);
-  const g = newest(rels.filter((r) => ok(r) && !r.prerelease));
-  if (g) return { baseline: g, first_cut: false };
-  const p = newest(rels.filter(ok));
+  const graduated = core.filter((r) => !r.prerelease);
+  if (graduated.length) {
+    const g = newest(graduated.filter(ok));
+    return g ? { baseline: g, first_cut: false } : null;
+  }
+  const p = newest(core.filter((r) => ok(r) && !REJECTED.test(r.body ?? "")));
   return p ? { baseline: p, first_cut: true } : null;
 }
 

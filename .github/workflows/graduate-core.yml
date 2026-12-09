@@ -77,7 +77,11 @@ jobs:
         run: sh .github/release/install-bun.sh
       - name: Scratch and disk
         timeout-minutes: 15
+        env:
+          KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
         run: |
+          # A missing model key is this workflow's configuration, never the candidate's: fail before any check is recorded.
+          [ -n "$KEY" ] || { echo "::error::GRADUATE_OPENROUTER_KEY isn't set: first run and the chat need it"; exit 1; }
           mkdir -m 0700 "$RUNNER_TEMP/grad"
           echo "GRAD_DIR=$RUNNER_TEMP/grad" >> "$GITHUB_ENV"
           bash .github/core/graduate-host.sh prepare
