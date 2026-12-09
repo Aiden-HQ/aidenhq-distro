@@ -187,6 +187,7 @@ jobs:
       - shell: bash
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          PRODUCT_READ_TOKEN: ${{ github.token }}
           TAG: ${{ needs.select.outputs.tag }}
         run: bun .github/core/promote.ts "$TAG" "$RUNNER_TEMP/result/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
 

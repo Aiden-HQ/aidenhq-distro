@@ -98,8 +98,8 @@ async function owner(s: Session, method: string, path: string, body?: unknown) {
   return r;
 }
 
-/** A new chat with Aiden that must get a reply: two attempts, 10 minutes each. A reply is an agent's comment after the ask from
- * an attempt that ended done: a failed attempt posts a failure reply too (a model refusal, a lost sign-in). */
+/** A new chat with Aiden that must get a reply: two attempts, 10 minutes each. A reply is an agent's comment after the ask written
+ * by an attempt that ended done: a failed attempt posts a failure reply too (a model refusal, a lost sign-in). */
 export async function chat(label: string): Promise<{ ok: boolean; note: string }> {
   want(existsSync(FILE), "no owner session (first run didn't finish)");
   const s = load();
@@ -112,10 +112,10 @@ export async function chat(label: string): Promise<{ ok: boolean; note: string }
     log(`chat ${identifier} sent (${label}, attempt ${attempt})`);
     for (const until = since + 10 * MIN; Date.now() < until; await sleep(3000)) {
       const r = await owner(s, "GET", `/api/tasks/${task}`).catch((e: Error) => ({ status: 0, json: { why: e.message } }));
-      const comments: { kind: string; author: { kind: string }; createdAt: string; body: string }[] = r.json?.comments ?? [];
-      const reply = comments.find((c) => c.author?.kind === "agent" && c.kind === "comment" && Date.parse(c.createdAt) >= since - 5000);
-      const done = ((r.json?.attempts ?? []) as { state?: string }[]).some((a) => a.state === "done");
-      if (reply && done) return { ok: true, note: `${identifier} replied` };
+      const comments: { kind: string; author: { kind: string }; createdAt: string; body: string; ran?: { id: string } }[] = r.json?.comments ?? [];
+      const done = new Set(((r.json?.attempts ?? []) as { id: string; state?: string }[]).filter((a) => a.state === "done").map((a) => a.id));
+      const reply = comments.find((c) => c.author?.kind === "agent" && c.kind === "comment" && Date.parse(c.createdAt) >= since - 5000 && c.ran && done.has(c.ran.id));
+      if (reply) return { ok: true, note: `${identifier} replied` };
       last = `${identifier}: status ${r.json?.status ?? r.status}, ${comments.length} comments, attempts ${(r.json?.attempts ?? []).map((a: { state?: string }) => a.state).join(",") || "none"}`;
     }
   }

@@ -1,7 +1,7 @@
 // Promote a graduated core release (README "New-core releases"): the stable channel, core/stable.json on main, is the only thing
 // it writes. Installed core updaters read only that file; GitHub's pre-release flag and "latest" are never touched, so updaters
 // from before the channel (and every legacy updater, which reads latest) never take a core release by themselves.
-//   bun .github/core/promote.ts <tag> <result.json>     (GITHUB_TOKEN: the releases App's, GITHUB_REPOSITORY)
+//   bun .github/core/promote.ts <tag> <result.json>     (GITHUB_TOKEN: the releases App's; PRODUCT_READ_TOKEN; GITHUB_REPOSITORY)
 //   bun .github/core/promote.ts assert-latest            latest is still a legacy name (release-core.yml's latest job)
 import { readFileSync } from "node:fs";
 import { CHANNEL, CORE_NAME, compareCore, manifestPath } from "./names.ts";
@@ -13,19 +13,21 @@ export type Channel = { newest: string | null; stops: string[] };
  * graduate-core writes it. */
 export type Result = { release: string; passed: true; baseline?: string };
 
-/** Why `m` can't be promoted onto `c` (null: it can). A host takes a release only from its `min_from` on, so that release must
- * be promoted already, and the channel only moves forward. */
+/** Why `m` can't be promoted onto `c` (null: it can). A host takes a release only from its `min_from` on, so once the channel has
+ * a release, that one must be promoted already; and the channel only moves forward. The first promotion may need a release the
+ * channel never listed (the legacy checkpoint): no install that follows the channel can be below it. */
 export function unreachable(c: Channel, m: { release: string; min_from: string | null }): string | null {
-  if (c.newest && compareCore(m.release, c.newest) <= 0) return `${m.release} is not newer than the channel's newest, ${c.newest}`;
+  if (!c.newest) return null;
+  if (compareCore(m.release, c.newest) <= 0) return `${m.release} is not newer than the channel's newest, ${c.newest}`;
   if (m.min_from && m.min_from !== c.newest && !c.stops.includes(m.min_from)) return `${m.release} needs ${m.min_from} first, which is not promoted: promote it first`;
   return null;
 }
 
-/** The channel after promoting `m`: it is the newest, and the release it needs first joins the stops. */
+/** The channel after promoting `m`: it is the newest, and the promoted release it needs first joins the stops. */
 export function promoted(c: Channel, m: { release: string; min_from: string | null }): Channel {
   const why = unreachable(c, m);
   if (why) throw new Error(why);
-  const stops = m.min_from && !c.stops.includes(m.min_from) ? [...c.stops, m.min_from] : c.stops;
+  const stops = c.newest && m.min_from && !c.stops.includes(m.min_from) ? [...c.stops, m.min_from] : c.stops;
   return { newest: m.release, stops: [...stops].sort(compareCore) };
 }
 
@@ -98,8 +100,9 @@ function ghApi(repo: string, token: string): Api {
     },
     latest: () => call("releases/latest", {}, true),
     async descends(from, to) {
-      // The product is public, and the releases App's token is for this repository only.
-      const r = await fetch(`https://api.github.com/repos/${PRODUCT}/compare/${from}...${to}`, { headers: { accept: "application/vnd.github+json", "user-agent": "aidenhq-promote-core" }, signal: AbortSignal.timeout(30_000) });
+      // The product is public: the workflow's own token reads it (the releases App's is for this repository only).
+      const read = process.env.PRODUCT_READ_TOKEN;
+      const r = await fetch(`https://api.github.com/repos/${PRODUCT}/compare/${from}...${to}`, { headers: { accept: "application/vnd.github+json", "user-agent": "aidenhq-promote-core", ...(read ? { authorization: `Bearer ${read}` } : {}) }, signal: AbortSignal.timeout(30_000) });
       if (!r.ok) throw new Error(`compare ${from.slice(0, 12)}...${to.slice(0, 12)}: ${r.status}`);
       const c = (await r.json()) as { status?: string };
       return c.status === "ahead" || c.status === "identical";

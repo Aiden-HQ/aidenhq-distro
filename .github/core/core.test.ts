@@ -272,12 +272,14 @@ const cutOf = (release: string, min_from: string | null = null) => ({ [manifestP
 const PASS = (release: string, baseline?: string) => ({ release, passed: true as const, ...(baseline ? { baseline } : {}) });
 
 test("promote writes only the channel: the release becomes newest and the release it needs first becomes a stop", async () => {
-  const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.8.12") });
-  await promote("core-2026.12.8.12", PASS("core-2026.12.8.12"), r.api);
-  expect(r.channel()).toEqual({ newest: "core-2026.12.8.12", stops: [] });
-  await promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api);
-  expect(r.channel()).toEqual({ newest: "core-2026.12.20", stops: ["core-2026.12.8.12"] });
-  expect(r.writes).toEqual([CHANNEL, CHANNEL]);
+  const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.9.14", "core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.9.14"), ...cutOf("core-2026.12.21", "core-2026.12.9.14") });
+  await promote("core-2026.12.9.14", PASS("core-2026.12.9.14", "core-2026.12.9.12"), r.api);
+  expect(r.channel()).toEqual({ newest: "core-2026.12.9.14", stops: [] });
+  await promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.9.14"), r.api);
+  expect(r.channel()).toEqual({ newest: "core-2026.12.20", stops: ["core-2026.12.9.14"] });
+  await promote("core-2026.12.21", PASS("core-2026.12.21", "core-2026.12.20"), r.api);
+  expect(r.channel()).toEqual({ newest: "core-2026.12.21", stops: ["core-2026.12.9.14"] });
+  expect(r.writes).toEqual([CHANNEL, CHANNEL, CHANNEL]);
   await expect(assertLatestLegacy(r.api)).resolves.toBe("v2026.12.5.7");
 });
 
@@ -300,7 +302,8 @@ test("the channel never moves back, never skips a stop, and keeps every stop", (
   expect(() => promoted(c, { release: "core-2026.12.19", min_from: null })).toThrow(/not newer/);
   expect(() => promoted(c, { release: "core-2026.12.20", min_from: null })).toThrow(/not newer/);
   expect(() => promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.25" })).toThrow(/needs core-2026.12.25 first/);
-  expect(() => promoted({ newest: null, stops: [] }, { release: "core-2026.12.20", min_from: "core-2026.12.8.12" })).toThrow(/promote it first/);
+  // The first promotion may need the legacy checkpoint, which the channel never lists: no channel-following install is below it.
+  expect(promoted({ newest: null, stops: [] }, { release: "core-2026.12.20", min_from: "core-2026.12.8.12" })).toEqual({ newest: "core-2026.12.20", stops: [] });
   expect(promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.20" })).toEqual({ newest: "core-2026.12.30", stops: ["core-2026.12.8.12", "core-2026.12.20"] });
   expect(promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.8.12" })).toEqual({ newest: "core-2026.12.30", stops: ["core-2026.12.8.12"] });
 });
@@ -360,6 +363,9 @@ test("graduate-core's baseline is the channel's newest; the first graduation nam
   const c: Channel = { newest: "core-2026.12.9.2", stops: ["core-2026.12.8.12"] };
   expect(baselineOf(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.8.12" })).toBe("core-2026.12.9.2");
   expect(() => baselineOf(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.9.3" })).toThrow(/promote it first/);
+  // The real first graduation: every cut after the checkpoint needs it, and the channel is empty.
+  const first = (f: string) => JSON.parse(readFileSync(join(import.meta.dir, "../../core/releases", f), "utf8")) as { release: string; min_from: string | null };
+  expect(baselineOf({ newest: null, stops: [] }, first("core-2026.12.9.12.json"), "core-2026.12.8.12")).toBe("core-2026.12.8.12");
   expect(() => baselineOf(c, { release: "core-2026.12.9.1", min_from: null })).toThrow(/not newer/);
   expect(() => baselineOf(c, { release: "core-2026.12.9.12", min_from: null }, "core-2026.12.8.12")).toThrow(/channel's newest/);
   const empty: Channel = { newest: null, stops: [] };
