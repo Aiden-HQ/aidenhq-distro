@@ -1,7 +1,7 @@
 // The new-core release line's names (README "New-core releases"). Tags are `core-<YYYY.M.D[.N]>`; a legacy tool must never
 // match one: the legacy NAME (.github/release/nightly.mjs, the product's scripts/compiler/release.ts) is anchored at a digit
 // or `v`, and release.yml's tag filter starts with `20` or `v20`.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const CORE_NAME = /^core-\d{4}\.\d{1,2}\.\d{1,2}(\.\d+)?$/;
@@ -33,15 +33,19 @@ export const manifestPath = (tag: string): string => {
   return `${CORE_MANIFEST_DIR}/${tag}.json`;
 };
 
-/** The newest release in `dir` (a checkout's core/releases) whose manifest says `"checkpoint": true`, or null; with `before`, only those
- * strictly earlier than it. This is the one place a checkpoint is declared: the release that ships the cutover marks itself, and every
- * later release is cut with it as `min_from`. */
-export function checkpointIn(dir: string, before?: string): string | null {
-  let floor: string | null = null;
+/** The newest required stop in the checkout `root` (strictly earlier than `before`, when given), or null: a release whose manifest
+ * says `"checkpoint": true` (the one flag an author sets, on a release that ships a cutover or a baseline squash), or a stop the stable
+ * channel lists (core/stable.json: where a stop is recorded for a release cut before the flag was honoured, since a published manifest
+ * is never edited). Every release after it is cut with it as `min_from`: this is the only place `min_from` comes from. */
+export function stopIn(root: string, before?: string): string | null {
+  const dir = join(root, CORE_MANIFEST_DIR);
+  const found: string[] = [];
   for (const f of readdirSync(dir)) {
     if (!f.endsWith(".json")) continue;
     const m = JSON.parse(readFileSync(join(dir, f), "utf8")) as { release?: string; checkpoint?: unknown };
-    if (m.checkpoint === true && typeof m.release === "string" && CORE_NAME.test(m.release) && (before === undefined || compareCore(m.release, before) < 0) && (floor === null || compareCore(m.release, floor) > 0)) floor = m.release;
+    if (m.checkpoint === true && typeof m.release === "string") found.push(m.release);
   }
-  return floor;
+  const channel = join(root, CHANNEL);
+  if (existsSync(channel)) found.push(...((JSON.parse(readFileSync(channel, "utf8")) as { stops?: string[] }).stops ?? []));
+  return found.filter((r) => CORE_NAME.test(r) && (before === undefined || compareCore(r, before) < 0)).sort(compareCore).at(-1) ?? null;
 }

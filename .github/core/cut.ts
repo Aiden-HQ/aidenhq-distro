@@ -6,15 +6,13 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { type CoreManifest, checkpointProblem, validateManifest } from "./manifest.ts";
-import { CORE_MANIFEST_DIR, checkpointIn, manifestPath, nameFor } from "./names.ts";
+import { CORE_MANIFEST_DIR, manifestPath, nameFor, stopIn } from "./names.ts";
 
 export const PRODUCT = "Aiden-HQ/AidenHQ", DISTRO = "Aiden-HQ/aidenhq-distro", CHECK = "ci-required";
 
 export type CutInputs = {
   release: string; kernel: string; upgrade?: "auto" | "manual"; notes?: string[];
-  /** Unset: the newest checkpoint, when there is one. */
-  min_from?: string | null;
-  /** This release ships the legacy cutover: it becomes the checkpoint every later release declares. */
+  /** This release ships a cutover or a baseline squash: it becomes the stop every later release declares as its `min_from`. */
   checkpoint?: boolean;
   /** The legacy product sha the image's importer reads (`legacy_sha`); unset or empty: the release carries no cutover. */
   legacy?: string | null;
@@ -26,7 +24,7 @@ export type CutInputs = {
   schema: number;
 };
 export type CutDeps = {
-  /** The newest release already marked a checkpoint (core/releases), or null. */
+  /** The newest required stop (a checkpoint-marked manifest or a stop of the stable channel), or null. */
   checkpoint(): string | null;
   /** A published (not draft) release of that name exists: a cut that failed after its manifest landed leaves a checkpoint nobody can install. */
   published(release: string): Promise<boolean>;
@@ -43,7 +41,7 @@ export async function cut(inputs: CutInputs, deps: CutDeps): Promise<CoreManifes
   // The shape first (the same validator the tag stage runs), then what needs the network.
   const m = validateManifest({
     release: inputs.release, format: 1, kernel: inputs.kernel, images: inputs.images, foreign: inputs.foreign ?? {},
-    updater: inputs.updater, schema: inputs.schema, min_from: inputs.min_from ?? floor, upgrade: inputs.upgrade ?? "auto", notes: inputs.notes ?? [],
+    updater: inputs.updater, schema: inputs.schema, min_from: floor, upgrade: inputs.upgrade ?? "auto", notes: inputs.notes ?? [],
     ...(inputs.checkpoint ? { checkpoint: true } : {}),
     ...(inputs.legacy ? { legacy: inputs.legacy } : {}),
   });
@@ -114,7 +112,7 @@ if (import.meta.main) {
     await kernelOk(ghGet, a);
     console.log(`${a} is on ${PRODUCT} main with ${CHECK} green`);
   } else if (cmd === "manifest" && a && b) {
-    const m = await cut(JSON.parse(readFileSync(a, "utf8")), { checkpoint: () => checkpointIn(resolve(b, CORE_MANIFEST_DIR)), published: async (r) => { const rel = await ghGet(`repos/${DISTRO}/releases/tags/${r}`, { allow404: true }); return !!rel && rel.draft === false; }, kernelOk: (s) => kernelOk(ghGet, s), packagedSchema: dockerSchema });
+    const m = await cut(JSON.parse(readFileSync(a, "utf8")), { checkpoint: () => stopIn(b), published: async (r) => { const rel = await ghGet(`repos/${DISTRO}/releases/tags/${r}`, { allow404: true }); return !!rel && rel.draft === false; }, kernelOk: (s) => kernelOk(ghGet, s), packagedSchema: dockerSchema });
     console.log(writeManifest(m, b, existsSync));
   } else {
     console.error("usage: cut.ts name | check-kernel <sha> | manifest <inputs.json> <root>");
