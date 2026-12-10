@@ -2,12 +2,13 @@
 //   bun .github/core/graduate.ts select <tag> [<baseline>]   the candidate and the baseline it is updated from; outputs for the
 //                                                             workflow (GITHUB_OUTPUT)
 //   bun .github/core/graduate.ts result <dir> <tag> <baseline>   the checks two test jobs wrote, as the one result.json promote.ts takes
+//   bun .github/core/graduate.ts rebuild                  the weekly security rebuild: the stable newest's kernel and legacy sha, or `skip`
 //   bun .github/core/graduate.ts reject <tag> <run url>   mark a candidate whose checks said no (`graduation: failed <run>`)
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY.
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHANNEL, CORE_NAME, compareCore, manifestPath } from "./names.ts";
-import { type Channel, parseChannel, unreachable } from "./promote.ts";
+import { type Channel, parseChannel, plan, unreachable } from "./promote.ts";
 
 export type Rel = { id: number; tag_name: string; draft: boolean; prerelease: boolean; body?: string | null };
 export type Manifest = { release: string; min_from: string | null; upgrade?: string; checkpoint?: true };
@@ -27,6 +28,16 @@ export function baselineOf(c: Channel, m: Manifest, minFrom: Record<string, stri
   return given;
 }
 
+/** The oldest host the channel serves once `m` is promoted (the lowest release a listed one needs, or the channel's newest when none
+ * needs an earlier one) and the releases it takes, in order, to arrive at `m`: stop selection, as the updater applies it. A candidate
+ * it equals gives no route; the first graduation (an empty channel) has no older host than its baseline. */
+export function oldestStart(c: Channel, m: Manifest, minFrom: Record<string, string | null>): { oldest: string; route: string[] } | null {
+  if (!c.newest) return null;
+  const { starts, route } = plan(c, m, minFrom);
+  const oldest = starts.find((r) => compareCore(r, m.release) < 0);
+  return oldest ? { oldest, route: route(oldest) } : null;
+}
+
 type Check = { ok: boolean | null; note: string };
 /** The verdict over every check the test jobs wrote: passed only when each one ran and said yes and every expected one is there. */
 export function verdict(tag: string, baseline: string, checks: Record<string, Check>, expected: string[]): { release: string; baseline: string; passed: boolean; failures: string[]; checks: Record<string, Check> } {
@@ -37,10 +48,13 @@ export function verdict(tag: string, baseline: string, checks: Record<string, Ch
 // The checks a pass needs: the candidate installed fresh, its first run, health and a chat reply; the baseline installed and
 // healthy, the update, the candidate healthy after it and a chat reply on it.
 export const EXPECTED = ["fresh_installed", "fresh_first_run", "fresh_healthy", "fresh_chat_first", "upgrade_installed", "upgrade_first_run", "baseline_healthy", "upgraded", "upgrade_healthy", "upgrade_chat_after"];
+// The oldest supported start (its own phase when the channel has one older than the baseline): installed and seeded with data, taken
+// to the candidate stop by stop with the updater killed at `migrated` on each, and the data and a chat still there.
+export const EXPECTED_OLDEST = ["oldest_installed", "oldest_first_run", "oldest_healthy", "oldest_seeded", "oldest_updated", "oldest_updated_healthy", "oldest_data", "oldest_chat_after"];
 
 // The baseline's own checks (its install, first run and health before the move): a failure there is the baseline's or the
 // runner's, never the candidate's.
-const BASELINE_CHECKS = new Set(["upgrade_installed", "upgrade_first_run", "baseline_healthy"]);
+const BASELINE_CHECKS = new Set(["upgrade_installed", "upgrade_first_run", "baseline_healthy", "oldest_installed", "oldest_first_run", "oldest_healthy", "oldest_seeded"]);
 /** Only a candidate check that ran and said no rejects it; a missing or unjudged one, or the baseline's, is retried. */
 export const judgedFailed = (checks: Record<string, Check>): boolean => Object.entries(checks).some(([n, c]) => c.ok === false && !BASELINE_CHECKS.has(n));
 
@@ -83,17 +97,38 @@ if (import.meta.main) {
     const m = JSON.parse(readFileSync(manifestPath(a), "utf8")) as Manifest;
     if (m.upgrade === "manual") throw new Error(`${a} says upgrade: manual; graduate-core tests the updater's own move only: graduate it by hand after its installer rerun is tested`);
     const channel = parseChannel(readFileSync(CHANNEL, "utf8"));
+    // A tag the channel already has, or is past, needs nothing (the dispatch after a release cut may run again): no jobs follow.
+    if (channel.newest && compareCore(a, channel.newest) <= 0) {
+      console.log(`${a} is not newer than the channel's newest, ${channel.newest}: nothing to graduate`);
+      out("tag", "");
+      process.exit(0);
+    }
     const minFrom = Object.fromEntries([...new Set([...(channel.newest ? [channel.newest] : []), ...channel.stops, ...(m.min_from ? [m.min_from] : [])])].map((r) => [r, (JSON.parse(readFileSync(manifestPath(r), "utf8")) as Manifest).min_from]));
     const baseline = baselineOf(channel, m, minFrom, b || undefined);
+    const old = oldestStart(channel, m, minFrom);
     out("tag", a);
     out("baseline", baseline);
+    // The oldest supported start and its stops; the same release as the baseline still runs (data, kill, a second route).
+    out("oldest", old?.oldest ?? baseline);
+    out("route", (old?.route ?? [a]).join(" "));
   } else if (cmd === "result" && a && b && c) {
-    const r = verdict(b, c, readChecks(a), EXPECTED);
+    const r = verdict(b, c, readChecks(a), [...EXPECTED, ...EXPECTED_OLDEST]);
     // promote.ts reads `release`, `baseline` and `passed: true`; the rest is the record.
     writeFileSync("result.json", `${JSON.stringify(r, null, 2)}\n`);
     console.log(JSON.stringify(r, null, 2));
     out("passed", String(r.passed));
     out("judged_failed", String(judgedFailed(r.checks)));
+  } else if (cmd === "rebuild") {
+    // The same product code, rebuilt on this week's distro security upgrades, cut as a new release and graduated like any other. Not
+    // while a newer cut waits (its name would be older than the rebuild's, and the channel only moves forward).
+    const c = parseChannel(readFileSync(CHANNEL, "utf8"));
+    const cuts = readdirSync("core/releases").map((f) => f.replace(/\.json$/, "")).filter((r) => CORE_NAME.test(r));
+    const newer = c.newest ? cuts.find((r) => compareCore(r, c.newest!) > 0) : undefined;
+    if (!c.newest || newer) { out("skip", c.newest ? `${newer} is cut and not promoted yet` : "nothing is promoted yet"); process.exit(0); }
+    const m = JSON.parse(readFileSync(manifestPath(c.newest), "utf8")) as { kernel: string; legacy?: string };
+    out("skip", "");
+    out("kernel", m.kernel);
+    out("legacy", m.legacy ?? "");
   } else if (cmd === "reject" && a && b) {
     const rel = (await call(`releases/tags/${encodeURIComponent(a)}`)) as Rel;
     if (REJECTED.test(rel.body ?? "")) { console.log(`${a}: already marked`); process.exit(0); }

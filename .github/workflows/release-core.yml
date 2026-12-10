@@ -9,7 +9,8 @@
 #   Stage 2 (the tag): the tag is on main and its file is the cut file, the kernel is still green on product main, every image is
 #   in the registry for both platforms; then `tested` = this run's URL is stamped into the asset copy, install.sh is baked, and the
 #   draft becomes a pre-release with make_latest "false"; finally latest is re-read and must still be a legacy name.
-# Nothing here is scheduled and nothing graduates: graduate-core (phase 7 Task 9) promotes through .github/core/promote.ts.
+# Nothing here is scheduled (core-weekly.yml dispatches it). Stage 2's last job dispatches graduate-core on main with this tag, which
+# promotes through .github/core/promote.ts on a pass.
 # Needs the product to carry core/Dockerfile, core/bin/updater.ts and core/release-pins.json at `kernel` (phases 3b and 5); until it
 # does, `decide` fails before anything is built. The `releases` environment holds PRODUCT_RELEASE_APP_ID and PRODUCT_RELEASE_APP_KEY.
 name: release-core
@@ -53,6 +54,7 @@ jobs:
       contents: read
     outputs:
       name: ${{ steps.name.outputs.name }}
+      refresh: ${{ steps.refresh.outputs.refresh }}
     env:
       KERNEL: ${{ inputs.kernel }}
       LEGACY_SHA: ${{ inputs.legacy_sha }}
@@ -79,6 +81,10 @@ jobs:
       - id: name
         run: |
           bun .github/core/cut.ts name
+      # The distro's security upgrades are applied at build time (every image's upgrade layer reads this build argument): a new ISO
+      # week is a new value, so the registry cache cannot serve last week's layer, and the weekly rebuild (core-weekly.yml) takes them.
+      - id: refresh
+        run: echo "refresh=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
   image:
     needs: decide
@@ -96,6 +102,7 @@ jobs:
       KERNEL: ${{ inputs.kernel }}
       LEGACY_SHA: ${{ inputs.legacy_sha }}
       NAME: ${{ needs.decide.outputs.name }}
+      REFRESH: ${{ needs.decide.outputs.refresh }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,7 +126,7 @@ jobs:
         run: |
           docker buildx build --platform "linux/$ARCH" --file core/Dockerfile --provenance=false --sbom=false \
             --label "org.opencontainers.image.revision=$KERNEL" \
-            --build-arg "LEGACY_SHA=$LEGACY_SHA" \
+            --build-arg "LEGACY_SHA=$LEGACY_SHA" --build-arg "SECURITY_REFRESH=$REFRESH" \
             --cache-from "type=registry,ref=ghcr.io/aiden-hq/aidenhq:buildcache-$ARCH" \
             --cache-to "type=registry,ref=ghcr.io/aiden-hq/aidenhq:buildcache-$ARCH,mode=max" \
             --tag "ghcr.io/aiden-hq/aidenhq:$NAME-$ARCH" --push .
@@ -150,6 +157,7 @@ jobs:
     env:
       KERNEL: ${{ inputs.kernel }}
       NAME: ${{ needs.decide.outputs.name }}
+      REFRESH: ${{ needs.decide.outputs.refresh }}
       IMAGE: ${{ matrix.image }}
       ARCH: ${{ matrix.arch }}
     steps:
@@ -184,7 +192,7 @@ jobs:
             *) echo "::error::no Dockerfile for $IMAGE"; exit 1 ;;
           esac
           docker buildx build --platform "linux/$ARCH" --file "$file" --provenance=false --sbom=false \
-            --build-arg "REVISION=$KERNEL" \
+            --build-arg "REVISION=$KERNEL" --build-arg "SECURITY_REFRESH=$REFRESH" \
             --cache-from "type=registry,ref=$repo:buildcache-$ARCH" \
             --cache-to "type=registry,ref=$repo:buildcache-$ARCH,mode=max" \
             --tag "$repo:$NAME-$ARCH" --push "$ctx"
@@ -474,10 +482,28 @@ jobs:
         run: sh .github/release/install-bun.sh
       - run: bun .github/core/promote.ts assert-latest
 
+  # A published release graduates itself: graduate-core runs on main with this exact tag and promotes it on a pass. A dispatch made
+  # twice (this job re-run) is harmless: graduate-core selects nothing for a tag the channel already has.
+  graduate:
+    needs: [publish, latest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
+            | curl -fsS -H @- -X POST "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/graduate-core.yml/dispatches" \
+              -d "$(jq -n --arg t "$TAG" '{ref: "main", inputs: {tag: $t}}')"
+          echo "started graduate-core on main for $TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+
   # A run that failed before publishing leaves no draft and no tag behind (the name is used up: its file is on main). One that failed
   # after publishing leaves the pre-release and says that.
   alert:
-    needs: [decide, image, merge, updater, tiers, cut, verify, publish, latest]
+    needs: [decide, image, merge, updater, tiers, cut, verify, publish, latest, graduate]
     if: failure() || cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
