@@ -8,7 +8,8 @@ import { CORE_MANIFEST_DIR, CORE_NAME, compareCore } from "./names.ts";
 import { PRODUCT, ghGet, kernelOk } from "./cut.ts";
 
 export type Deps = {
-  head(): Promise<string>;
+  /** Product main's newest commits, head first (up to 30; main is squash-only, so this is its first-parent line). */
+  recent(): Promise<string[]>;
   /** Every core release's `release` and `kernel`, from the manifests on main (a failed cut's file stays there too). */
   releases(): { release: string; kernel: string }[];
   /** release-core runs that are queued, waiting or in progress: a manual cut or a tag run counts. */
@@ -19,16 +20,21 @@ export type Deps = {
   subjects(base: string, sha: string): Promise<string[]>;
 };
 
-/** Cut product main's head, or say why not. Never the same kernel twice (an image digest is clobbered by a second build of it). */
+/** Cut the newest commit of product main whose `ci-required` is green (the head is often still in CI), walking back past commits
+ * whose check failed or is pending, and stopping at the first one already cut: nothing newer is ready. Never the same kernel twice
+ * (an image digest is clobbered by a second build of it). */
 export async function decide(d: Deps): Promise<{ skip: string; kernel?: string; notes?: string[] }> {
-  const head = await d.head();
   const all = d.releases().sort((a, b) => compareCore(a.release, b.release));
-  const same = all.find((r) => r.kernel === head);
-  if (same) return { skip: `product main is still at ${head.slice(0, 12)}, already cut as ${same.release}` };
   if ((await d.busy()) > 0) return { skip: "a release-core run is queued or in progress" };
-  try { await d.green(head); } catch (e) { return { skip: (e as Error).message.replace(/\s+/g, " ") }; }
-  const prev = all.at(-1);
-  return { skip: "", kernel: head, notes: noteLines(prev ? await d.subjects(prev.kernel, head) : []) };
+  const waiting: string[] = [];
+  for (const sha of await d.recent()) {
+    const cut = all.find((r) => r.kernel === sha);
+    if (cut) return { skip: `nothing new and green on product main: ${sha.slice(0, 12)} is already cut as ${cut.release}${waiting.length ? ` (${waiting.length} newer commit(s) not green)` : ""}` };
+    try { await d.green(sha); } catch (e) { waiting.push((e as Error).message.replace(/\s+/g, " ")); continue; }
+    const prev = all.at(-1);
+    return { skip: "", kernel: sha, notes: noteLines(prev ? await d.subjects(prev.kernel, sha) : []) };
+  }
+  return { skip: `no ci-required green commit among the newest ${waiting.length} on product main and none already cut${waiting[0] ? `: ${waiting[0]}` : ""}` };
 }
 
 /** One note per merged change: the commit subject without its `(#123)` suffix, merge commits left out, the newest 30. */
@@ -40,7 +46,7 @@ if (import.meta.main) {
   const out = (k: string, v: string) => { console.log(`${k}=${v}`); if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
   if (process.argv[2] !== "decide") { console.error("usage: nightly.ts decide"); process.exit(2); }
   const r = await decide({
-    head: async () => (await ghGet(`repos/${PRODUCT}/commits/main`)).sha as string,
+    recent: async () => ((await ghGet(`repos/${PRODUCT}/commits?sha=main&per_page=30`)) as { sha: string }[]).map((c) => c.sha),
     releases: () => readdirSync(CORE_MANIFEST_DIR).map((f) => f.replace(/\.json$/, "")).filter((n) => CORE_NAME.test(n))
       .map((n) => ({ release: n, kernel: (JSON.parse(readFileSync(`${CORE_MANIFEST_DIR}/${n}.json`, "utf8")) as { kernel: string }).kernel })),
     busy: async () => {

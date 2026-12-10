@@ -344,12 +344,14 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`, then re-reads
   GitHub's latest and fails if it is not a legacy name.
 - **The daily cut.** [`core-nightly.yml`](.github/workflows/core-nightly.yml) runs at 18:00 UTC (and by hand, with `dry_run` to only
-  decide). [`.github/core/nightly.ts`](.github/core/nightly.ts) reads product main's head and skips, with the reason in the step
-  summary, when any core release was already cut from that sha (never the same kernel twice: a second build would clobber its image
-  digests), when a `release-core` run is queued or in progress (a manual cut or a tag run), or unless `ci-required` completed green on
-  that sha. Otherwise it dispatches `release-core.yml` with `kernel` = that sha, `upgrade: auto` and the notes: the product's commit
-  subjects since the newest core release's kernel. Stage 2 then graduates it like any cut. It has no signal for a product `main` that
-  is half-merged across a contract change: hold it with `gh workflow disable core-nightly.yml` while one lands.
+  decide). [`.github/core/nightly.ts`](.github/core/nightly.ts) skips, with the reason in the step summary, while a `release-core` run
+  is queued or in progress (a manual cut or a tag run). Otherwise it walks product main's newest 30 commits, head first, and takes
+  the first whose `ci-required` completed green (the head is often still in CI; a pending or failed commit is walked past). It
+  stops and skips the day on reaching a commit any core release was already cut from (nothing new is ready; never the same kernel
+  twice, since a second build would clobber its image digests). It then dispatches `release-core.yml` with `kernel` = that sha,
+  `upgrade: auto` and the notes: the product's commit subjects between the newest core release's kernel and that sha. Stage 2 then
+  graduates it like any cut. It has no signal for a product `main` that is half-merged across a contract change: hold it with
+  `gh workflow disable core-nightly.yml` while one lands.
 - **The stable channel**, [`core/stable.json`](core/stable.json) on main: `{ "newest": <release> | null, "stops": [<release>, …] }`.
   Installed core updaters take only what it names (the product's `docs/design/core-releases.md`: the channel, the manifest
   read from `core/releases/<name>.json` on main, and the binaries and images it pins are the contract every install depends

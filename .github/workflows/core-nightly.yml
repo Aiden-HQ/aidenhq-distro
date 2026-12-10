@@ -1,5 +1,5 @@
-# The daily new-core cut (README "New-core releases"). Each evening, when product main moved since every core release and its
-# `ci-required` is green, this dispatches release-core.yml with that sha, as a person does by hand: stage 2 then dispatches
+# The daily new-core cut (README "New-core releases"). Each evening, when product main has a commit newer than every core release whose
+# `ci-required` is green (the newest such), this dispatches release-core.yml with that sha, as a person does by hand: stage 2 then dispatches
 # graduate-core, which promotes on a pass. It never cuts a sha twice, and never while a release-core run (a manual cut, or a tag run)
 # is queued or in progress.
 #   bun .github/core/nightly.ts decide   says skip, or the kernel and the notes (the product's merged changes since the last cut)

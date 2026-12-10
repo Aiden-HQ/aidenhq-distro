@@ -495,18 +495,23 @@ test("graduation promotes on a pass only: the promote job needs a passing verdic
   expect(judgedFailed({ oldest_installed: { ok: false, note: "x" }, oldest_seeded: { ok: false, note: "x" } })).toBe(false);
 });
 
-test("the daily cut: never the same kernel twice, never in parallel, only on a green head, notes from the last cut's kernel", async () => {
+test("the daily cut: newest green commit, never the same kernel twice, never in parallel, notes from the last cut's kernel", async () => {
+  const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40), N = "d".repeat(40);
   const d = (o: Partial<NightlyDeps> = {}): NightlyDeps => ({
-    head: async () => "b".repeat(40),
-    releases: () => [{ release: "core-2026.12.10.2", kernel: "a".repeat(40) }, { release: "core-2026.12.9", kernel: "c".repeat(40) }],
+    recent: async () => [N, B, A],
+    releases: () => [{ release: "core-2026.12.10.2", kernel: A }, { release: "core-2026.12.9", kernel: C }],
     busy: async () => 0, green: async () => {},
-    subjects: async (base) => (base === "a".repeat(40) ? ["feat(x): one (#1)", "Merge branch main", "fix(y): two (#2)"] : []),
+    subjects: async (base) => (base === A ? ["feat(x): one (#1)", "Merge branch main", "fix(y): two (#2)"] : []),
     ...o,
   });
-  expect(await decide(d())).toEqual({ skip: "", kernel: "b".repeat(40), notes: ["feat(x): one", "fix(y): two"] });
-  expect((await decide(d({ head: async () => "c".repeat(40) }))).skip).toContain("already cut as core-2026.12.9");
+  expect(await decide(d())).toEqual({ skip: "", kernel: N, notes: ["feat(x): one", "fix(y): two"] });
+  // A head still in CI (or red) is walked past to the newest green commit.
+  expect(await decide(d({ green: async (s) => { if (s === N) throw new Error("ci-required is not green"); } }))).toMatchObject({ kernel: B });
+  // Reaching a commit already cut means nothing newer is ready.
+  expect((await decide(d({ green: async () => { throw new Error("ci-required is not green"); } }))).skip).toContain("already cut as core-2026.12.10.2");
+  expect((await decide(d({ recent: async () => [C, A] }))).skip).toContain("already cut as core-2026.12.9");
   expect((await decide(d({ busy: async () => 1 }))).skip).toContain("in progress");
-  expect((await decide(d({ green: async () => { throw new Error("ci-required is not green"); } }))).skip).toContain("not green");
+  expect((await decide(d({ recent: async () => [N], green: async () => { throw new Error("ci-required is not green"); } }))).skip).toContain("not green");
   expect(noteLines(Array.from({ length: 40 }, (_, i) => `n${i}`))).toHaveLength(30);
   const wf = (f: string) => readFileSync(join(import.meta.dir, "../workflows", f), "utf8");
   const wfy = Bun.YAML.parse(wf("core-nightly.yml")) as { on: { schedule: { cron: string }[] } };
