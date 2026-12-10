@@ -70,7 +70,8 @@ jobs:
     if: needs.select.outputs.tag != ''
     name: test (${{ matrix.phase }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # A two-hop oldest route at its step limits, plus the job's one 65-minute budget waiting for GitHub's API limit (api_room).
+    timeout-minutes: 240
     permissions: {}
     strategy:
       fail-fast: false
@@ -99,7 +100,8 @@ jobs:
           echo "GRAD_DIR=$RUNNER_TEMP/grad" >> "$GITHUB_ENV"
           bash .github/core/graduate-host.sh prepare
       - name: Install (${{ matrix.phase == 'fresh' && 'the candidate' || matrix.phase == 'oldest' && 'the oldest start' || 'the baseline' }}) with its own installer
-        timeout-minutes: 45
+        # 45 minutes of work, plus the job's one budget of 65 minutes waiting for GitHub's API limit (graduate-host.sh api_room).
+        timeout-minutes: 110
         env:
           OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
         run: bash .github/core/graduate-host.sh install "${{ matrix.phase == 'fresh' && needs.select.outputs.tag || matrix.phase == 'oldest' && needs.select.outputs.oldest || needs.select.outputs.baseline }}"
@@ -123,7 +125,8 @@ jobs:
         run: bash .github/core/graduate-host.sh seed
       - name: Take the route to the candidate, killing the updater at migrated
         if: matrix.phase == 'oldest'
-        timeout-minutes: 100
+        # 100 minutes of work, plus the job's one budget of 65 minutes waiting for GitHub's API limit (api_room).
+        timeout-minutes: 165
         run: bash .github/core/graduate-host.sh route $ROUTE && bash .github/core/graduate-host.sh health "$TAG" oldest_updated_healthy && bash .github/core/graduate-host.sh check-seed
       - name: A chat with Aiden gets a reply
         timeout-minutes: 25
