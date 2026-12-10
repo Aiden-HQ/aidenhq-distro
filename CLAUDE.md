@@ -35,7 +35,7 @@ Offline, no token or key needed. Node 24 runs the scripts (the library check run
 
 ```sh
 sh installer/test.sh && dash installer/test.sh   # installer release checks (CI also runs shellcheck on every .sh)
-bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs ./.github/library/check.test.mjs ./.github/core/core.test.ts
+bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/legacy-repair.test.mjs ./.github/release/notes.test.mjs ./.github/library/check.test.mjs ./.github/core/core.test.ts
 sh web/build.sh && bun test ./web/worker.test.mjs   # site build + web/check-site.mjs (tags, links, twins, sitemap)
 ```
 

@@ -23,6 +23,14 @@
 # untested release. Publishing makes a pre-release, never "latest": installs' updaters skip it and get.aidenhq.ai (GitHub's
 # latest, web/worker.js) keeps serving the graduated release. graduate.yml upgrades a test instance to it and only then makes
 # it a full release and latest (README "Release graduation").
+# A plain-name "legacy repair" release is the one deliberate exception to the v naming (README "Nightly releases"): once
+# latest is a v release, a plain tag is accepted only when its release file's kernel is a legacy-line product commit (that
+# commit has kernel/ and no core/, is on product main with ci-required green, descends from the bridge, and already reads v
+# names), the tag is newer than every published plain release, and it publishes as a full release with make_latest "false".
+# Release-following pre-bridge installs take it, while latest
+# stays the v release, the nightly keeps naming v, and it is never sent to graduation. It is tested from the newest full
+# plain release below it whose kernel doesn't read v names (the stranded pre-bridge install): a v updater sorts every v name
+# after every plain one and would refuse it. Every other plain tag once latest is v is still refused.
 # Isolation: the test job's upgrade step is the only one that runs fetched code, and it has no token; publish is a separate
 # job (needs: test), so it lands on a fresh runner that never ran fetched code.
 name: release
@@ -73,14 +81,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           [[ "$TAG" =~ ^v?[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$TAG isn't a release name (2026.11.18, 2026.11.18.1, v2026.12.20)"; exit 1; }
-          # A `v` name only once latest is the bridge (or a `v` release), a plain one only while latest is plain (README "Nightly releases").
-          if [ "${TAG:0:1}" = v ]; then
-            [ "$(node --input-type=module -e 'import { api, tagPrefix } from "./.github/release/nightly.mjs"; process.stdout.write(await tagPrefix(api))')" = v ] \
-              || { echo "::error::$TAG: latest's kernel doesn't read v names yet: no updater could take it"; exit 1; }
-          else
-            latest=$(node --input-type=module -e 'import { api } from "./.github/release/nightly.mjs"; process.stdout.write((await api("repos/Aiden-HQ/aidenhq-distro/releases/latest")).tag_name)')
-            [ "${latest:0:1}" != v ] || { echo "::error::$TAG: releases are named v… since $latest"; exit 1; }
-          fi
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG isn't on main"; exit 1; }
           f="releases/$TAG.json"
           [ -f "$f" ] || { echo "::error::no $f"; exit 1; }
@@ -91,6 +91,16 @@ jobs:
             and ((.notes // []) | type == "array" and all(.[]; type == "string"))
             and ((has("upgrade_from_previous") | not) or .upgrade_from_previous == "manual")' "$f" >/dev/null \
             || { echo "::error::$f has a placeholder or malformed sha, isn't release $TAG, pins modules apart from the product (marketplace/modules), its notes aren't an array of strings, or it sets upgrade_from_previous to anything but \"manual\""; exit 1; }
+          # A `v` name only once latest is the bridge (or a `v` release), a plain one only while latest is plain, except a
+          # deliberate legacy repair: its kernel commit has kernel/ and no core/ (legacy-repair.mjs, README "Nightly releases").
+          if [ "${TAG:0:1}" = v ]; then
+            [ "$(node --input-type=module -e 'import { api, tagPrefix } from "./.github/release/nightly.mjs"; process.stdout.write(await tagPrefix(api))')" = v ] \
+              || { echo "::error::$TAG: latest's kernel doesn't read v names yet: no updater could take it"; exit 1; }
+          else
+            read -r allowed latest repair <<<"$(node .github/release/legacy-repair.mjs check "$TAG")"
+            [ "$allowed" = true ] || { echo "::error::$TAG: releases are named v… since $latest; a plain name is accepted only as a legacy repair (newest plain name, kernel on the bridge line with kernel/ and no core/ that reads v names; repair=$repair)"; exit 1; }
+            [ "$repair" != true ] || echo "$TAG is a legacy repair: its kernel commit is legacy-line; latest stays $latest"
+          fi
       # Product CI already ran every suite on this exact commit: the kernel must be on product main with its `ci-required`
       # check green there (two reads of the commit through the API; nothing fetched runs). Both reads authenticate with
       # RELEASE_READ_TOKEN when it is set, else the run's github.token, so they never go out unauthenticated and exhaust the
@@ -126,6 +136,18 @@ jobs:
         run: |
           rm -rf "$RUNNER_TEMP/set"
           sh .github/release/test-set.sh fetch "releases/$TAG.json" "$RUNNER_TEMP/set"
+      # A legacy repair is tested from the newest full plain release below it, not from latest (a v release whose updater
+      # sorts every v name after every plain one and would refuse the repair as older). Normal cuts leave this empty.
+      - name: The baseline a legacy repair is tested from
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          base=$(node .github/release/legacy-repair.mjs baseline "$TAG") || exit 1
+          if [ -n "$base" ]; then
+            echo "AIDENHQ_LEGACY_REPAIR=1" >> "$GITHUB_ENV"
+            echo "AIDENHQ_UPGRADE_BASELINE=$base" >> "$GITHUB_ENV"
+            echo "legacy repair: testing the upgrade from $base"
+          fi
       # Fetched code runs only in the next step, whose environment never has the token, in a job that can't write.
       # The upgrade test (.github/release/upgrade.sh compile): the last graduated release's default install (as its own setup
       # writes it) is pinned to this one by that release's own updater, as a real update does, and must pass this kernel's
@@ -157,6 +179,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.x
+      - name: The baseline a legacy repair is tested from
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          base=$(node .github/release/legacy-repair.mjs baseline "$TAG") || exit 1
+          if [ -n "$base" ]; then
+            echo "AIDENHQ_LEGACY_REPAIR=1" >> "$GITHUB_ENV"
+            echo "AIDENHQ_UPGRADE_BASELINE=$base" >> "$GITHUB_ENV"
+            echo "legacy repair: reviewing the update from $base"
+          fi
       - name: The last release's AI reviewer approves the update
         env:
           OPENROUTER_API_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
@@ -536,6 +568,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    outputs:
+      repair: ${{ steps.kind.outputs.repair }}
     env:
       TAG: ${{ github.ref_name }}
     steps:
@@ -545,6 +579,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.x
+      - id: kind
+        name: Is this a legacy repair?
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          out=$(node .github/release/legacy-repair.mjs check "$TAG") || exit 1
+          case "$out" in true\ *|false\ *) ;; *) echo "::error::couldn't classify $TAG (got '$out')"; exit 1 ;; esac
+          repair=${out##* }
+          [ "$repair" = true ] || [ "$repair" = false ] || { echo "::error::couldn't classify $TAG (got '$out')"; exit 1; }
+          echo "repair=$repair" >> "$GITHUB_OUTPUT"
       # `suites` names what vouches for the kernel (product CI, checked in the test job); deployed updaters require a non-empty list.
       - name: Write tested, bake install.sh
         run: |
@@ -565,6 +609,7 @@ jobs:
       - name: Publish install.sh and the release file
         env:
           GH_TOKEN: ${{ github.token }}
+          REPAIR: ${{ steps.kind.outputs.repair }}
         run: |
           api() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GH_TOKEN" | curl -fsS -H @- "$@"; }
           # The notes are model/commit text rendered as escaped Markdown by release-body.mjs (graduation's line-start marks can't match).
@@ -584,17 +629,19 @@ jobs:
               | curl -fsSL -H @- "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/assets/$aid" -o "check/$name"
           done
           cmp check/install.sh dist/install.sh && cmp "check/$TAG.json" "dist/$TAG.json"
-          # Drafted until here: only a release whose assets passed the checks above is ever published. Published as a
-          # pre-release and never latest: it reaches installs and get.aidenhq.ai only when graduate.yml graduates it.
-          api -X PATCH "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/$id" -d '{"draft": false, "prerelease": true, "make_latest": "false"}' >/dev/null
-          echo "published $TAG as a pre-release: graduate.yml graduates it"
+          # Drafted until here: only a release whose assets passed the checks above is ever published. A normal cut is a
+          # pre-release and never latest (graduate.yml graduates it). A legacy repair is full, so release-following
+          # pre-bridge installs take it, but make_latest stays false: GitHub's latest remains the v release.
+          patch=$(REPAIR="$REPAIR" node --input-type=module -e 'import { publishFields } from "./.github/release/legacy-repair.mjs"; process.stdout.write(JSON.stringify(publishFields(process.env.REPAIR === "true")))')
+          api -X PATCH "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/$id" -d "$patch" >/dev/null
+          if [ "$REPAIR" = true ]; then echo "published $TAG as a full legacy-repair release, never latest"; else echo "published $TAG as a pre-release: graduate.yml graduates it"; fi
 
   # A published cut starts its graduation: events caused by GITHUB_TOKEN start no workflow except workflow_dispatch, so a
   # workflow_run trigger on graduate.yml never fires for a release the nightly started. No checkout, no candidate code: main's
   # graduate.yml is dispatched by name. graduate's select picks its own candidate, so it takes no inputs; a double start queues.
   graduate:
     needs: publish
-    if: ${{ needs.publish.result == 'success' }}
+    if: ${{ needs.publish.result == 'success' && needs.publish.outputs.repair != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -84,7 +84,8 @@ export async function kernelAccepts(get, sha, name) {
 }
 
 /** "v" once GitHub's latest (graduated) release is a `v` one or its kernel accepts `v` names (it is the bridge), else "". Every
- * install's newest visible plain release is then one whose updater lists `v` tags. Hand cuts follow the same rule (release.yml). */
+ * install's newest visible plain release is then one whose updater lists `v` tags. Hand cuts follow the same rule, except the
+ * deliberate plain legacy repair that latest never moves to (release.yml, legacy-repair.mjs). */
 export async function tagPrefix(get) {
   const latest = await get(`repos/${DISTRO}/releases/latest`);
   if (latest.tag_name.startsWith("v")) return "v";

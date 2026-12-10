@@ -51,6 +51,18 @@ else
 fi
 kernel=$(git -C "$here" show "$relsha:releases/$rel.json" | jq -er .kernel)
 git -C "$new" cat-file -e "$kernel^{commit}" || { echo "::error::$new has no commit $kernel ($rel's kernel)"; exit 1; }
+# A legacy repair pins a legacy-line product commit (kernel/ and no core/). By then latest is a v release, whose updater
+# sorts every v name after every plain one and refuses the repair as older: release.yml names the newest full plain release
+# below it whose kernel doesn't read v names in AIDENHQ_UPGRADE_BASELINE, and the upgrade test starts from that (the
+# stranded install the repair is for).
+legacy=""
+if git -C "$new" cat-file -e "$kernel:kernel" 2>/dev/null && ! git -C "$new" cat-file -e "$kernel:core" 2>/dev/null; then
+  legacy=1
+fi
+if [ -n "$legacy" ] && [ "${AIDENHQ_LEGACY_REPAIR:-}" = 1 ] && [ -z "${AIDENHQ_UPGRADE_BASELINE:-}" ]; then
+  echo "::error::$rel pins a legacy-line kernel ($kernel) and no legacy baseline: set AIDENHQ_UPGRADE_BASELINE to the newest full plain release below it whose kernel doesn't read v names (release.yml's legacy-repair step)" >&2
+  exit 1
+fi
 if [ "$mode" = compile ]; then
   [ "$(git -C "$new" rev-parse HEAD)" = "$kernel" ] || { echo "::error::$new isn't at $rel's kernel $kernel"; exit 1; }
   for p in scripts kernel; do [ -d "$new/$p/node_modules" ] || kinstall "$new/$p"; done
@@ -58,10 +70,17 @@ fi
 mkdir -p "$work"
 export AIDENHQ_SOURCES_DIR="$work/sources" AIDENHQ_STATE_DIR="$work/state" AIDENHQ_DATA_DIR="$work/data"
 
-# The baseline: the repository's latest (non-prerelease) release. Read from github.com's releases/latest redirect, not the
-# REST API: this job has no token, and the API's unauthenticated limit is shared by every job on a runner's IP (403s).
-R=$(curl -fsS -o /dev/null -w '%{redirect_url}' --retry 3 --retry-all-errors "https://github.com/Aiden-HQ/aidenhq-distro/releases/latest") \
-  && R=${R##*/tag/} && [[ "$R" =~ $NAME ]] || { echo "::error::couldn't read the latest release"; exit 1; }
+# The baseline: the repository's latest (non-prerelease) release, unless this is a legacy repair (AIDENHQ_UPGRADE_BASELINE,
+# chosen by release.yml before this step). Latest is read from github.com's releases/latest redirect, not the REST API:
+# this job has no token, and the API's unauthenticated limit is shared by every job on a runner's IP (403s).
+if [ -n "${AIDENHQ_UPGRADE_BASELINE:-}" ]; then
+  R=$AIDENHQ_UPGRADE_BASELINE
+  [[ "$R" =~ $NAME ]] || { echo "::error::AIDENHQ_UPGRADE_BASELINE=$R isn't a release name"; exit 1; }
+  echo "baseline: $R (the newest full plain release below the legacy repair $rel)"
+else
+  R=$(curl -fsS -o /dev/null -w '%{redirect_url}' --retry 3 --retry-all-errors "https://github.com/Aiden-HQ/aidenhq-distro/releases/latest") \
+    && R=${R##*/tag/} && [[ "$R" =~ $NAME ]] || { echo "::error::couldn't read the latest release"; exit 1; }
+fi
 
 json() { local s="${1//\\/\\\\}"; printf '"%s"' "${s//\"/\\\"}"; }   # ops/setup.sh's own
 # The instance.yaml release $1 (distro commit $2, kernel $3) writes on a default install, from its own ops/setup.sh.

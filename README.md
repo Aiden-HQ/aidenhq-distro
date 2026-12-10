@@ -84,6 +84,22 @@ one. No updater from before that kernel lists a `v` tag, so those installs stop 
 **bridge** (the first such latest, and any plain cut after it), whose own updater then moves on to the `v` releases; that
 is how the product can later name a checkpoint without stranding them. Keep the bridge's release and assets published.
 
+**Legacy repair releases.** An install that follows a plain release from before the bridge can be stranded: it lists only
+plain names, its name comparison puts every `v` release out of reach, and its updater never re-files a release it failed
+(for example at an image pull). The one deliberate exception to the `v` naming is a plain-name **legacy repair** cut.
+[`release.yml`](.github/workflows/release.yml) accepts a plain tag once latest is a `v` release only when
+`releases/<name>.json` names a legacy-line kernel: a product commit that has `kernel/` and no `core/`
+([`.github/release/legacy-repair.mjs`](.github/release/legacy-repair.mjs)). Its date sorts above the release the stranded
+install runs and below every `v` name. That commit must be on product main and its `ci-required` check green, and its
+updater must already read `v` names (a plain-only kernel would strand the install again). The tag must be newer than
+every published plain release and the kernel must descend from the bridge's, so a stranded updater selects it and doesn't
+refuse it as a downgrade. It is published as a **full** (non-prerelease) release with `make_latest: "false"`,
+so release-following installs take it while GitHub's latest stays the `v` release, `tagPrefix` keeps naming `v`, and it is
+never dispatched to graduation. Its upgrade test runs from the newest full plain release below it whose kernel doesn't read
+`v` names (the stranded pre-bridge install the repair is for), not from latest: a `v` updater sorts every `v` name after
+every plain one and would refuse the repair as older. Any other plain tag once latest is `v` is still refused, and `v` tags
+pass as before. Cutting one is the owner's call; no agent creates or graduates a release.
+
 Every day at 18:00 UTC, [`nightly.yml`](.github/workflows/nightly.yml) does the following:
 
 1. **Decide.** [`.github/release/nightly.mjs`](.github/release/nightly.mjs) reads product main's sha.
@@ -127,12 +143,13 @@ Every day at 18:00 UTC, [`nightly.yml`](.github/workflows/nightly.yml) does the 
    the dispatch use the built-in `GITHUB_TOKEN`: a tag pushed with it starts no workflow, so the run is a dispatch on the tag. Installs' updaters accept a
    `release.yml` run on the tag, whether a push or a dispatch.
 4. **Check and publish.** The tag run is the same as for a hand cut: fetch, verify and check it on a fresh runner, then publish it
-   as a pre-release. Its body is the changelog (intro, highlights, New, Improved, Fixed, Under the hood; the notes as sections when there is
+   as a pre-release (a legacy repair is the full-release exception above). Its body is the changelog (intro, highlights, New, Improved, Fixed, Under the hood; the notes as sections when there is
    no changelog), the install line and a link to every product change since the last graduated release. Nothing takes it yet.
 5. **Graduate.** [`graduate.yml`](.github/workflows/graduate.yml) upgrades a test instance to it (below). Once it
    graduates, installs' updaters pick it up that night, between 02:00 and 05:00 in their own timezone, and get.aidenhq.ai
    serves it within minutes. Its own `mirror` job then creates the same release (notes and compare link) on the product
-   repo, tagged at the kernel commit, so the product's releases page shows what changed; see Release graduation.
+   repo, tagged at the kernel commit, so the product's releases page shows what changed; see Release graduation. A legacy
+   repair is never dispatched to graduation.
 
 A tag run that doesn't publish deletes its tag and any draft release, then opens an issue, so nothing untested is ever
 offered. A failed nightly before the tag only opens an issue. A failed release leaves its file on main, and its name is
