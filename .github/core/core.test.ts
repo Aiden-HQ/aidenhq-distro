@@ -465,6 +465,7 @@ test("release automation: a published cut dispatches graduate-core on main, buil
   for (const verb of ["seed", "route", "check-seed"]) expect(host).toContain(`  ${verb}) `);
   // The weekly rebuild goes through the existing cut, and only while the channel's newest is the newest cut.
   const weekly = wf("core-weekly.yml");
+  expect(() => Bun.YAML.parse(weekly)).not.toThrow();
   expect(weekly).toContain("workflows/release-core.yml/dispatches");
   expect(weekly).toContain("graduate.ts rebuild");
   expect(weekly).toContain("cron:");

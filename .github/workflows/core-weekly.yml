@@ -42,4 +42,6 @@ jobs:
           echo "started release-core for $KERNEL" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Skipped
         if: steps.pick.outputs.skip != ''
-        run: echo "skipped: ${{ steps.pick.outputs.skip }}" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          WHY: ${{ steps.pick.outputs.skip }}
+        run: echo "skipped, $WHY" | tee -a "$GITHUB_STEP_SUMMARY"
