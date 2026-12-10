@@ -84,7 +84,9 @@ jobs:
         run: |
           raw() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github.raw+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$1?ref=$KERNEL"; }
           pin=$(raw core/release-pins.json | jq -er '.images.postgres | capture("@(?<d>sha256:[0-9a-f]{64})$").d') || { echo "::error::core/release-pins.json images.postgres is not a digest pin"; exit 1; }
-          base=$(raw core/postgres/Dockerfile | grep -E '^FROM ' | grep -Eo 'sha256:[0-9a-f]{64}' | head -n 1)
+          froms=$(raw core/postgres/Dockerfile | grep -E '^FROM ')
+          [ "$(printf '%s\n' "$froms" | wc -l)" = 1 ] || { echo "::error::core/postgres/Dockerfile must be single-stage (one FROM): the build publishes its last stage"; exit 1; }
+          base=$(printf '%s' "$froms" | grep -Eo 'sha256:[0-9a-f]{64}' | head -n 1)
           [ "$base" = "$pin" ] || { echo "::error::core/postgres/Dockerfile at $KERNEL is based on ${base:-no digest}, not the pinned $pin: cut a kernel where they agree"; exit 1; }
       - id: name
         run: |

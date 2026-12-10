@@ -95,6 +95,7 @@ test("release-core.yml builds each official service image (the adapters, the app
   expect(text).toContain("https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest");
   // The built Postgres must derive from the pinned digest, or the manifest would silently swap pgvector or the server.
   expect(text).toContain("The built Postgres derives from the pinned one");
+  expect(text).toContain("must be single-stage (one FROM)");
   expect(text).toContain("is based on ${base:-no digest}, not the pinned $pin");
   // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.
   expect(text).toContain('pkg="aidenhq-$image"');
