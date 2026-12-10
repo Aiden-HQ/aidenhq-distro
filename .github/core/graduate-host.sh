@@ -25,7 +25,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 : "${GRAD_DIR:=$HOME/graduate-core}" "${GITHUB_REPOSITORY:=Aiden-HQ/aidenhq-distro}" "${PHASE:=fresh}"
 export GRAD_DIR GITHUB_REPOSITORY PHASE
 [ -d "$GRAD_DIR" ] || mkdir -m 0700 "$GRAD_DIR"
-UPDATER=${GRAD_UPDATER:-/usr/local/lib/aidenhq/aidenhq-updater}   # GRAD_UPDATER: the flow test's fake
+UPDATER=${GRAD_UPDATER:-/usr/local/lib/aidenhq/aidenhq-updater}   # GRAD_UPDATER, GRAD_STATE: the flow test's fakes
+STATE=${GRAD_STATE:-/var/lib/aidenhq/updater/state.json}
 NEED_GB=70   # the installer refuses below 60 GB free on /var/lib; the update's images need room on top
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 die() { echo "::error::$*"; exit 1; }
@@ -170,9 +171,13 @@ settle() { # release deadline(SECONDS) note
   while :; do
     st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
     running=$(jq -r '.running // ""' <<<"$st" 2>/dev/null || true); phase=$(jq -r '.phase // ""' <<<"$st" 2>/dev/null || true)
-    if [ "$running" = "$rel" ] && [ "$phase" = good ]; then rec upgraded true "$note"; return 0; fi
+    # Good is passed once settled: the updater records good before its finishing steps (module services, route, prune) and marks
+    # the run settled after them; status does not carry the mark, so the state file is read.
+    if [ "$running" = "$rel" ] && [ "$phase" = good ] && [ "$(sudo jq -r '.settled // false' "$STATE" 2>/dev/null || true)" = true ]; then
+      rec upgraded true "$note"; return 0
+    fi
     case "$phase" in failed*) rec upgraded false "the run to $rel ended $phase (${running:-nothing} running)"; return 0 ;; esac
-    [ "$SECONDS" -lt "$end" ] || { unjudged upgraded "the run to $rel didn't settle in 40 minutes (${running:-nothing} in phase ${phase:-unknown})"; return 0; }
+    [ "$SECONDS" -lt "$end" ] || { unjudged upgraded "the run to $rel didn't settle in 40 minutes (${running:-nothing} in phase ${phase:-unknown}, settled: $(sudo jq -r '.settled // false' "$STATE" 2>/dev/null || echo unknown))"; return 0; }
     sleep "${GRAD_POLL:-5}"
   done
 }

@@ -99,7 +99,8 @@ jobs:
           echo "GRAD_DIR=$RUNNER_TEMP/grad" >> "$GITHUB_ENV"
           bash .github/core/graduate-host.sh prepare
       - name: Install (${{ matrix.phase == 'fresh' && 'the candidate' || matrix.phase == 'oldest' && 'the oldest start' || 'the baseline' }}) with its own installer
-        timeout-minutes: 45
+        # 40 minutes an attempt, plus two 5-minute waits when GitHub's API rate-limits an older installer (graduate-host.sh install).
+        timeout-minutes: 55
         env:
           OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
         run: bash .github/core/graduate-host.sh install "${{ matrix.phase == 'fresh' && needs.select.outputs.tag || matrix.phase == 'oldest' && needs.select.outputs.oldest || needs.select.outputs.baseline }}"

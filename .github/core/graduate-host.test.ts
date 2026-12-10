@@ -32,7 +32,7 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
     join(d, "updater"),
     `case "$1" in
   update) printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
-  status) f=${JSON.stringify(join(d, "states"))}; head -n 1 "$f"; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
+  status) f=${JSON.stringify(join(d, "states"))}; head -n 1 "$f" | tee ${JSON.stringify(join(d, "state.json"))}; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
 esac`,
   );
   // The installer prints each of `installs` on its successive runs (the last repeats); a line starting "ok" succeeds.
@@ -47,7 +47,7 @@ case "$line" in ok*) echo AIDENHQ_SETUP_URL=http://localhost:3121/setup?token=x;
   );
   const run = (args: string[], extra: Record<string, string> = {}) => {
     const r = Bun.spawnSync(["bash", HOST, ...args], {
-      env: { ...process.env, ...extra, PATH: `${bin}:${process.env.PATH}`, GRAD_DIR: join(d, "grad"), PHASE: "upgrade", GRAD_UPDATER: join(d, "updater"), GRAD_POLL: "0", GRAD_RATE_WAIT: "0", GITHUB_ACTIONS: "" },
+      env: { ...process.env, ...extra, PATH: `${bin}:${process.env.PATH}`, GRAD_DIR: join(d, "grad"), PHASE: "upgrade", GRAD_UPDATER: join(d, "updater"), GRAD_STATE: join(d, "state.json"), GRAD_POLL: "0", GRAD_RATE_WAIT: "0", GITHUB_ACTIONS: "" },
     });
     return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
   };
@@ -56,15 +56,16 @@ case "$line" in ok*) echo AIDENHQ_SETUP_URL=http://localhost:3121/setup?token=x;
   return { run, check, left, runs: () => readFileSync(join(d, "install-runs"), "utf8").trim().split("\n") };
 }
 
-const st = (running: string, phase: string) => JSON.stringify({ running, phase });
+// A status line, and the state file's settled mark the updater writes beside it once the run's finishing steps are done.
+const st = (running: string, phase: string, settled = false) => JSON.stringify({ running, phase, settled });
 
 test("an update handed to the restarted service is followed until good, however long its pull takes", () => {
-  const w = world({ states: [st("core-2026.12.20.2", "pulled"), st("core-2026.12.20.2", "pulled"), st("core-2026.12.20.2", "migrated"), st(REL, "reopening"), st(REL, "good")] });
+  const w = world({ states: [st("core-2026.12.20.2", "pulled"), st("core-2026.12.20.2", "pulled"), st("core-2026.12.20.2", "migrated"), st(REL, "reopening"), st(REL, "good"), st(REL, "good", true)] });
   const r = w.run(["update", REL]);
   expect(r.code).toBe(0);
   expect(w.check("upgraded")).toEqual({ ok: true, note: "the updater replaced itself; its service restarted and carries the update on" });
   // The command returned at once; the check waited for the service's run to reach good.
-  expect(w.left()).toEqual([st(REL, "good")]);
+  expect(w.left()).toEqual([st(REL, "good", true)]);
 });
 
 test("a handed-over run that fails is the candidate's failure", () => {
@@ -74,11 +75,13 @@ test("a handed-over run that fails is the candidate's failure", () => {
   expect(w.check("upgraded").note).toContain("ended failed_forward");
 });
 
-test("a handed-over run still on its way when the update's time is up is unjudged, never passed", () => {
-  const w = world({ states: [st("core-2026.12.20.2", "pulled")] });
-  expect(w.run(["update", REL], { GRAD_UPDATE_SECONDS: "0" }).code).not.toBe(0);
-  expect(w.check("upgraded").ok).toBeNull();
-  expect(w.check("upgraded").note).toContain("didn't settle");
+test("a handed-over run still on its way, or good but not settled, when the update's time is up is unjudged, never passed", () => {
+  for (const s of [st("core-2026.12.20.2", "pulled"), st(REL, "good")]) {
+    const w = world({ states: [s] });
+    expect(w.run(["update", REL], { GRAD_UPDATE_SECONDS: "0" }).code).not.toBe(0);
+    expect(w.check("upgraded").ok).toBeNull();
+    expect(w.check("upgraded").note).toContain("didn't settle");
+  }
 });
 
 test("an update the command itself refuses fails as before", () => {
