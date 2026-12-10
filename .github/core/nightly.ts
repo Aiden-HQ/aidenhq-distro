@@ -30,7 +30,12 @@ export async function decide(d: Deps): Promise<{ skip: string; kernel?: string; 
   for (const sha of await d.recent()) {
     const cut = all.find((r) => r.kernel === sha);
     if (cut) return { skip: `nothing new and green on product main: ${sha.slice(0, 12)} is already cut as ${cut.release}${waiting.length ? ` (${waiting.length} newer commit(s) not green)` : ""}` };
-    try { await d.green(sha); } catch (e) { waiting.push((e as Error).message.replace(/\s+/g, " ")); continue; }
+    try { await d.green(sha); } catch (e) {
+      // Only a check that was read and is not green is walked past; a failed lookup stops the run (the cut would not be the newest green).
+      if (!/ is not green/.test((e as Error).message)) throw e;
+      waiting.push((e as Error).message.replace(/\s+/g, " "));
+      continue;
+    }
     const prev = all.at(-1);
     return { skip: "", kernel: sha, notes: noteLines(prev ? await d.subjects(prev.kernel, sha) : []) };
   }

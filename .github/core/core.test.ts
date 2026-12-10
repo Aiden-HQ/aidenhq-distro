@@ -510,6 +510,7 @@ test("the daily cut: newest green commit, never the same kernel twice, never in 
   // Reaching a commit already cut means nothing newer is ready.
   expect((await decide(d({ green: async () => { throw new Error("ci-required is not green"); } }))).skip).toContain("already cut as core-2026.12.10.2");
   expect((await decide(d({ recent: async () => [C, A] }))).skip).toContain("already cut as core-2026.12.9");
+  await expect(decide(d({ green: async () => { throw new Error("GET x: 502"); } }))).rejects.toThrow("502");
   expect((await decide(d({ busy: async () => 1 }))).skip).toContain("in progress");
   expect((await decide(d({ recent: async () => [N], green: async () => { throw new Error("ci-required is not green"); } }))).skip).toContain("not green");
   expect(noteLines(Array.from({ length: 40 }, (_, i) => `n${i}`))).toHaveLength(30);
