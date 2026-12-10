@@ -74,7 +74,7 @@ and drops the instance's obsolete `aidenhq` marketplace entry in that commit; ot
 ### Nightly releases
 
 **Retired.** The legacy nightly ended with the bridge (`v2026.12.10.1`, whose core release is `core-2026.12.10.22`). `nightly.yml`
-stays in the repo, disabled, and must never be re-enabled: a new legacy release would have no core counterpart and strand hosts.
+stays in the repo, disabled and without its schedule, and must never be re-enabled: a new legacy release would have no core counterpart and strand hosts.
 Releases are cut by `core-nightly.yml` (see "New-core releases"). The rest of this section describes the legacy line and its
 tooling (the bridge's installs still update through it).
 

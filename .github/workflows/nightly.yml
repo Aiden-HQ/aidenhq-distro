@@ -1,5 +1,5 @@
 # RETIRED. The legacy nightly ended with the bridge (v2026.12.10.1 / core-2026.12.10.22) and must stay disabled: a new legacy release
-# would have no core counterpart and strand hosts. Releases are cut by core-nightly.yml (README "New-core releases"). Never re-enable this.
+# would have no core counterpart and strand hosts. Releases are cut by core-nightly.yml (README "New-core releases"). Never re-enable this (its schedule is removed too).
 # The nightly release (README "Nightly releases"). Each evening, when product main moved since the newest published release
 # and its CI passed: decide (.github/release/nightly.mjs), build and push the images (release.yml's plan/bases/images/collect,
 # called), write releases/<name>.json with them onto main, tag it and dispatch release.yml on the tag: install and test on a
@@ -15,8 +15,6 @@
 # Every job runs from main only (a dispatch from another branch does nothing).
 name: nightly
 on:
-  schedule:
-    - cron: "0 18 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

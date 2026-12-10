@@ -26,7 +26,7 @@ export async function decide(d: Deps): Promise<{ skip: string; kernel?: string; 
   const same = all.find((r) => r.kernel === head);
   if (same) return { skip: `product main is still at ${head.slice(0, 12)}, already cut as ${same.release}` };
   if ((await d.busy()) > 0) return { skip: "a release-core run is queued or in progress" };
-  try { await d.green(head); } catch (e) { return { skip: (e as Error).message }; }
+  try { await d.green(head); } catch (e) { return { skip: (e as Error).message.replace(/\s+/g, " ") }; }
   const prev = all.at(-1);
   return { skip: "", kernel: head, notes: noteLines(prev ? await d.subjects(prev.kernel, head) : []) };
 }
