@@ -81,18 +81,26 @@ prepare() {
   log "$line"; [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$line" >>"$GITHUB_STEP_SUMMARY"
 }
 
-# Waits, up to 65 minutes, until this address has room in GitHub's unauthenticated API limit (an older updater's verification
-# takes about ten calls; `/rate_limit` itself is free). <force>: wait for the reset even when the count looks fine (a refusal
-# already said otherwise). An unreadable limit waits for nothing: the run itself then says what happened.
+# Waits until this address has room in GitHub's unauthenticated API limit (an older updater's verification takes about ten calls;
+# `/rate_limit` itself is free): when fewer than 20 calls are left, or <force> (a refusal already said so), until the reset. All
+# waits of a job share one budget of 65 minutes ($GRAD_DIR/api-waited), which the workflow's step and job limits carry on top of
+# the work. A refusal whose reset can't be read waits 5 minutes.
 api_room() { # [force]
-  local r remaining reset now
-  r=$(curl -fsS --max-time 20 https://api.github.com/rate_limit 2>/dev/null) || return 0
+  local r remaining="" reset="" wait waited left
+  r=$(curl -fsS --max-time 20 https://api.github.com/rate_limit 2>/dev/null) || r=""
   remaining=$(jq -r '.resources.core.remaining // empty' <<<"$r" 2>/dev/null || true); reset=$(jq -r '.resources.core.reset // empty' <<<"$r" 2>/dev/null || true)
-  [[ "$remaining" =~ ^[0-9]+$ && "$reset" =~ ^[0-9]+$ ]] || return 0
-  [ -n "${1:-}" ] || [ "$remaining" -lt 20 ] || return 0
-  now=$(date +%s)
-  local wait=$((reset - now + 5)); [ "$wait" -gt 0 ] || wait=1; [ "$wait" -le 3900 ] || wait=3900
+  if [[ "$remaining" =~ ^[0-9]+$ && "$reset" =~ ^[0-9]+$ ]]; then
+    [ -n "${1:-}" ] || [ "$remaining" -lt 20 ] || return 0
+    wait=$((reset - $(date +%s) + 5)); [ "$wait" -gt 0 ] || wait=1
+  else
+    [ -n "${1:-}" ] || return 0
+    remaining=unknown; wait=300
+  fi
+  waited=$(cat "$GRAD_DIR/api-waited" 2>/dev/null || echo 0); left=$((3900 - waited))
+  [ "$left" -gt 0 ] || { log "GitHub's API has $remaining calls left for this address; the job's 65 minutes of waiting are spent"; return 0; }
+  [ "$wait" -le "$left" ] || wait=$left
   log "GitHub's API has $remaining calls left for this address: waiting ${wait} s for its reset"
+  echo $((waited + wait)) >"$GRAD_DIR/api-waited"
   sleep "$wait"
 }
 
@@ -221,9 +229,9 @@ check_seed() {
 # by the command, so the state is followed, never the command. Never seeing `migrated` is the harness's miss (unjudged). A run that
 # stays short of good on a stop that is not the candidate is not the candidate's failure either (unjudged: it blocks, never rejects).
 kill_hop() { # release final(true|false)
+  api_room   # before this hop's timers start
   local rel=$1 final=$2 out="$GRAD_DIR/update-$1.log" st phase running killed=0 pid="" end=$((SECONDS + 2400)) busy=$((SECONDS + 300))
   core_name "$rel"
-  api_room
   fail() { if [ "$final" = true ]; then rec "${PHASE}_updated" false "$1"; else unjudged "${PHASE}_updated" "$1 (a stop on the way, not the candidate)"; fi; }
   while [ "$SECONDS" -lt "$end" ]; do
     if [ -z "$pid" ]; then sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 & pid=$!; fi
