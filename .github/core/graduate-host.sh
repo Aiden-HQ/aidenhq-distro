@@ -91,16 +91,17 @@ install_release() {
   # key out of argv). Local exposure: a runner or a throwaway VM has no tailnet and no inbound route.
   # The key reaches sudo through the environment it preserves by name, never argv (sudo's log records the command line).
   # Older updaters read GitHub's API unauthenticated (60 calls an hour per address, shared by every job on a hosted runner's
-  # address): a 403 or 429 from it is the runner's limit, never the release's. Retried after a wait, then unjudged.
-  local rc=0 try limited=""
+  # address): a 403 or 429 from it is the runner's limit, never the release's. Retried after a wait within the install's one
+  # 40 minutes (the step's own limit is above it, so a verdict is always recorded), then unjudged.
+  local rc=0 try limited="" wait=${GRAD_RATE_WAIT:-300} end=$((SECONDS + 2400))
   for try in 1 2 3; do
     rc=0
     OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" \
       sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME \
-      timeout 2400 sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1 || rc=$?
+      timeout $((end - SECONDS)) sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1 || rc=$?
     limited=$([ "$rc" != 0 ] && grep -oE 'GET https://api\.github\.com/[^ ]*: (403|429)' "$out" | tail -n 1 || true)
-    [ -n "$limited" ] && [ "$try" -lt 3 ] || break
-    log "GitHub's API refused the installer ($limited): trying again in ${GRAD_RATE_WAIT:-300} s"; sleep "${GRAD_RATE_WAIT:-300}"
+    [ -n "$limited" ] && [ "$try" -lt 3 ] && [ $((end - SECONDS)) -gt $((wait + 600)) ] || break
+    log "GitHub's API refused the installer ($limited): trying again in $wait s"; sleep "$wait"
   done
   if [ "$rc" = 124 ]; then unjudged "${PHASE}_installed" "$rel's installer didn't finish in 40 minutes"
   elif [ -n "$limited" ]; then unjudged "${PHASE}_installed" "GitHub's API rate-limited $rel's installer on this runner ($limited)"
