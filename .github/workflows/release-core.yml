@@ -73,11 +73,21 @@ jobs:
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
         run: |
-          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/alertmanager/Dockerfile core/modules/monitoring/grafana/Dockerfile core/modules/server-manager/service/Dockerfile core/modules/primer/server/Dockerfile core/modules/ci/runner/Dockerfile core/modules/voice/whisper/Dockerfile core/modules/primer/db/Dockerfile; do
+          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/alertmanager/Dockerfile core/modules/monitoring/grafana/Dockerfile core/modules/server-manager/service/Dockerfile core/modules/primer/server/Dockerfile core/modules/ci/runner/Dockerfile core/modules/voice/whisper/Dockerfile core/modules/primer/db/Dockerfile core/postgres/Dockerfile; do
             printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
               | curl -fsS -o /dev/null -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$f?ref=$KERNEL" \
               || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no $f yet"; exit 1; }
           done
+      # The built Postgres replaces the pinned upstream one in the manifest, so it must derive from exactly that pin: a kernel whose
+      # Dockerfile bases on another digest would silently move installs to a different pgvector or server.
+      - name: The built Postgres derives from the pinned one
+        run: |
+          raw() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github.raw+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$1?ref=$KERNEL"; }
+          pin=$(raw core/release-pins.json | jq -er '.images.postgres | capture("@(?<d>sha256:[0-9a-f]{64})$").d') || { echo "::error::core/release-pins.json images.postgres is not a digest pin"; exit 1; }
+          froms=$(raw core/postgres/Dockerfile | grep -E '^FROM ')
+          [ "$(printf '%s\n' "$froms" | wc -l)" = 1 ] || { echo "::error::core/postgres/Dockerfile must be single-stage (one FROM): the build publishes its last stage"; exit 1; }
+          base=$(printf '%s' "$froms" | grep -Eo 'sha256:[0-9a-f]{64}' | head -n 1)
+          [ "$base" = "$pin" ] || { echo "::error::core/postgres/Dockerfile at $KERNEL is based on ${base:-no digest}, not the pinned $pin: cut a kernel where they agree"; exit 1; }
       - id: name
         run: |
           bun .github/core/cut.ts name
@@ -139,7 +149,7 @@ jobs:
   # ghcr.io/aiden-hq/monitoring-<name>, which legacy releases published) and the server manager's SSH service
   # (core/modules/server-manager/service; it keeps ghcr.io/aiden-hq/server-manager-ssh) and Primer's server (core/modules/primer/server, built
   # from Primer's source at the pinned commit; it keeps ghcr.io/aiden-hq/primer-server), the CI runner, Whisper for the voice module (core/modules/voice/whisper)
-  # and Primer's Postgres (core/modules/primer/db), which keep ghcr.io/aiden-hq/voice-whisper and ghcr.io/aiden-hq/primer-db. Their digests join the manifest's images beside
+  # and Primer's Postgres (core/modules/primer/db), which keep ghcr.io/aiden-hq/voice-whisper and ghcr.io/aiden-hq/primer-db, and the core Postgres (core/postgres, new package ghcr.io/aiden-hq/aidenhq-postgres, manifest key `postgres`). A service build gets no revision argument, so a service digest changes only when its code or the security week does. Their digests join the manifest's images beside
   # aidenhq, keyed by image; `foreign` (core/release-pins.json) names which image each module's service runs.
   service:
     needs: decide
@@ -152,7 +162,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-alertmanager, monitoring-grafana, server-manager-ssh, primer-server, ci-runner, voice-whisper, primer-db]
+        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-alertmanager, monitoring-grafana, server-manager-ssh, primer-server, ci-runner, voice-whisper, primer-db, postgres]
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
@@ -189,10 +199,11 @@ jobs:
             ci-runner) ctx=core/modules/ci/runner file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/ci-runner ;;
             voice-whisper) ctx=core/modules/voice/whisper file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/voice-whisper ;;
             primer-db) ctx=core/modules/primer/db file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/primer-db ;;
+            postgres) ctx=core/postgres file="$ctx/Dockerfile" ;;
             *) echo "::error::no Dockerfile for $IMAGE"; exit 1 ;;
           esac
           docker buildx build --platform "linux/$ARCH" --file "$file" --provenance=false --sbom=false \
-            --build-arg "REVISION=$KERNEL" --build-arg "SECURITY_REFRESH=$REFRESH" \
+            --build-arg "SECURITY_REFRESH=$REFRESH" \
             --cache-from "type=registry,ref=$repo:buildcache-$ARCH" \
             --cache-to "type=registry,ref=$repo:buildcache-$ARCH,mode=max" \
             --tag "$repo:$NAME-$ARCH" --push "$ctx"
@@ -239,7 +250,7 @@ jobs:
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
           # Each service image built above: its two platforms into one multi-arch image, by digest, keyed by image.
           services='{}'
-          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-alertmanager monitoring-grafana server-manager-ssh primer-server ci-runner voice-whisper primer-db; do
+          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-alertmanager monitoring-grafana server-manager-ssh primer-server ci-runner voice-whisper primer-db postgres; do
             pkg="aidenhq-$image"
             case "$image" in monitoring-*|server-manager-ssh|primer-server|ci-runner|voice-whisper|primer-db) pkg="$image" ;; esac
             arepo="ghcr.io/aiden-hq/$pkg"

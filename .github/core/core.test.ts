@@ -62,7 +62,7 @@ test("release-core.yml builds each official service image (the adapters, the app
   const wf = Bun.YAML.parse(text) as { jobs: Record<string, any> };
   const built: string[] = wf.jobs.service.strategy.matrix.image;
   expect(wf.jobs.service.strategy.matrix.arch).toEqual(["amd64", "arm64"]);
-  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager", "monitoring-grafana", "server-manager-ssh", "primer-server", "ci-runner", "voice-whisper", "primer-db"]);
+  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager", "monitoring-grafana", "server-manager-ssh", "primer-server", "ci-runner", "voice-whisper", "primer-db", "postgres"]);
   expect(wf.jobs.merge.needs).toContain("service");
   // The merge step loops over the same images, so no built image is left out of the manifest and none is named that was not built.
   const looped = /for image in ([a-z0-9 -]+); do/.exec(text)?.[1]?.split(" ");
@@ -83,9 +83,20 @@ test("release-core.yml builds each official service image (the adapters, the app
   // Whisper and Primer's Postgres were hand-pinned until the release built them; their public repositories are unchanged.
   expect(text).toContain('voice-whisper) ctx=core/modules/voice/whisper file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/voice-whisper ;;');
   expect(text).toContain('primer-db) ctx=core/modules/primer/db file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/primer-db ;;');
+  // The core Postgres is a new package (aidenhq-postgres, manifest key `postgres`), built from core/postgres.
+  expect(text).toContain('postgres) ctx=core/postgres file="$ctx/Dockerfile" ;;');
+  // A service digest changes only with its code or the security week: no revision argument; one refresh value, computed once in decide, reaches every build.
+  const svc = text.slice(text.indexOf("  service:"), text.indexOf("  merge:"));
+  expect(svc).not.toContain("REVISION");
+  expect(svc).toContain("REFRESH: ${{ needs.decide.outputs.refresh }}");
+  expect(wf.jobs.image.env.REFRESH).toBe("${{ needs.decide.outputs.refresh }}");
   // A kernel without every Dockerfile fails before anything is built, and every new package must be public before the cut.
-  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/alertmanager/Dockerfile", "core/modules/monitoring/grafana/Dockerfile", "core/modules/server-manager/service/Dockerfile", "core/modules/primer/server/Dockerfile", "core/modules/ci/runner/Dockerfile", "core/modules/voice/whisper/Dockerfile", "core/modules/primer/db/Dockerfile"]) expect(text).toContain(f);
+  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/alertmanager/Dockerfile", "core/modules/monitoring/grafana/Dockerfile", "core/modules/server-manager/service/Dockerfile", "core/modules/primer/server/Dockerfile", "core/modules/ci/runner/Dockerfile", "core/modules/voice/whisper/Dockerfile", "core/modules/primer/db/Dockerfile", "core/postgres/Dockerfile"]) expect(text).toContain(f);
   expect(text).toContain("https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest");
+  // The built Postgres must derive from the pinned digest, or the manifest would silently swap pgvector or the server.
+  expect(text).toContain("The built Postgres derives from the pinned one");
+  expect(text).toContain("must be single-stage (one FROM)");
+  expect(text).toContain("is based on ${base:-no digest}, not the pinned $pin");
   // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.
   expect(text).toContain('pkg="aidenhq-$image"');
   expect(text).toContain('{($k): $ref}');
