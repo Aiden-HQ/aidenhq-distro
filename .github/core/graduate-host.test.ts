@@ -1,0 +1,110 @@
+// graduate-host.sh's update and install against a fake updater and installer (no server, no network): the verdicts each records.
+import { afterEach, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const HOST = join(import.meta.dir, "graduate-host.sh");
+const REL = "core-2026.12.20.3";
+let dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  dirs = [];
+});
+
+const exe = (path: string, body: string) => {
+  writeFileSync(path, `#!/usr/bin/env bash\n${body}\n`);
+  chmodSync(path, 0o755);
+};
+
+/** A host whose updater answers `update` with `updateOut` and each `status` with the next of `states` (the last one repeats). */
+function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[] } = {}) {
+  const d = mkdtempSync(join(tmpdir(), "grad-host-"));
+  dirs.push(d);
+  const bin = join(d, "bin");
+  Bun.spawnSync(["mkdir", "-p", bin, join(d, "grad")]);
+  // sudo and timeout pass straight through (their flags dropped); curl hands out the fake installer.
+  exe(join(bin, "sudo"), 'while [ "${1#--}" != "$1" ]; do shift; done; exec "$@"');
+  exe(join(bin, "timeout"), 'shift; exec "$@"');
+  exe(join(bin, "curl"), `while [ "$1" != -o ]; do shift; done; cp "${join(d, "install.sh")}" "$2"`);
+  writeFileSync(join(d, "states"), `${(o.states ?? []).join("\n")}\n`);
+  exe(
+    join(d, "updater"),
+    `case "$1" in
+  update) printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
+  status) f=${JSON.stringify(join(d, "states"))}; head -n 1 "$f" | tee ${JSON.stringify(join(d, "state.json"))}; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
+esac`,
+  );
+  // The installer prints each of `installs` on its successive runs (the last repeats); a line starting "ok" succeeds.
+  writeFileSync(join(d, "installs"), `${(o.installs ?? ["ok"]).join("\n")}\n`);
+  writeFileSync(
+    join(d, "install.sh"),
+    `DEFAULT_RELEASE=${REL}
+f=${JSON.stringify(join(d, "installs"))}; line=$(head -n 1 "$f"); [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"
+echo "$line" >>${JSON.stringify(join(d, "install-runs"))}
+case "$line" in ok*) echo AIDENHQ_SETUP_URL=http://localhost:3121/setup?token=x; echo AIDENHQ_BOARD_URL=http://localhost:3121 ;; *) echo "$line"; exit 1 ;; esac
+`,
+  );
+  const run = (args: string[], extra: Record<string, string> = {}) => {
+    const r = Bun.spawnSync(["bash", HOST, ...args], {
+      env: { ...process.env, ...extra, PATH: `${bin}:${process.env.PATH}`, GRAD_DIR: join(d, "grad"), PHASE: "upgrade", GRAD_UPDATER: join(d, "updater"), GRAD_STATE: join(d, "state.json"), GRAD_POLL: "0", GRAD_RATE_WAIT: "0", GITHUB_ACTIONS: "" },
+    });
+    return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
+  };
+  const check = (name: string) => JSON.parse(readFileSync(join(d, "grad", "checks", `${name}.json`), "utf8")) as { ok: boolean | null; note: string };
+  const left = () => readFileSync(join(d, "states"), "utf8").trim().split("\n");
+  return { run, check, left, runs: () => readFileSync(join(d, "install-runs"), "utf8").trim().split("\n") };
+}
+
+// A status line, and the state file's settled mark the updater writes beside it once the run's finishing steps are done.
+const st = (running: string, phase: string, settled = false) => JSON.stringify({ running, phase, settled });
+
+test("an update handed to the restarted service is followed until good, however long its pull takes", () => {
+  const w = world({ states: [st("core-2026.12.20.2", "pulled"), st("core-2026.12.20.2", "pulled"), st("core-2026.12.20.2", "migrated"), st(REL, "reopening"), st(REL, "good"), st(REL, "good", true)] });
+  const r = w.run(["update", REL]);
+  expect(r.code).toBe(0);
+  expect(w.check("upgraded")).toEqual({ ok: true, note: "the updater replaced itself; its service restarted and carries the update on" });
+  // The command returned at once; the check waited for the service's run to reach good.
+  expect(w.left()).toEqual([st(REL, "good", true)]);
+});
+
+test("a handed-over run that fails is the candidate's failure", () => {
+  const w = world({ states: [st("core-2026.12.20.2", "pulled"), st("core-2026.12.20.2", "failed_forward")] });
+  expect(w.run(["update", REL]).code).not.toBe(0);
+  expect(w.check("upgraded").ok).toBe(false);
+  expect(w.check("upgraded").note).toContain("ended failed_forward");
+});
+
+test("a handed-over run still on its way, or good but not settled, when the update's time is up is unjudged, never passed", () => {
+  for (const s of [st("core-2026.12.20.2", "pulled"), st(REL, "good")]) {
+    const w = world({ states: [s] });
+    expect(w.run(["update", REL], { GRAD_UPDATE_SECONDS: "0" }).code).not.toBe(0);
+    expect(w.check("upgraded").ok).toBeNull();
+    expect(w.check("upgraded").note).toContain("didn't settle");
+  }
+});
+
+test("an update the command itself refuses fails as before", () => {
+  const w = world({ updateOut: "core-2026.12.20.3: failed (the schema went backwards)", updateRc: 1, states: [st("core-2026.12.20.2", "good")] });
+  expect(w.run(["update", REL]).code).not.toBe(0);
+  expect(w.check("upgraded").ok).toBe(false);
+});
+
+test("an installer GitHub's API rate-limits is tried again, then unjudged; never the release's failure", () => {
+  const limited = "install failed at fetching the release: GET https://api.github.com/repos/acme/distro/git/ref/tags/x: 403";
+  const once = world({ installs: [limited, "ok"] });
+  expect(once.run(["install", REL]).code).toBe(0);
+  expect(once.check("upgrade_installed").ok).toBe(true);
+  expect(once.runs()).toHaveLength(2);
+
+  const always = world({ installs: [limited] });
+  expect(always.run(["install", REL]).code).not.toBe(0);
+  expect(always.check("upgrade_installed").ok).toBeNull();
+  expect(always.runs()).toHaveLength(3);
+
+  // Any other installer failure is recorded once, as before.
+  const broken = world({ installs: ["install failed at checking the disk: 12 GB free"] });
+  expect(broken.run(["install", REL]).code).not.toBe(0);
+  expect(broken.check("upgrade_installed").ok).toBe(false);
+  expect(broken.runs()).toHaveLength(1);
+});

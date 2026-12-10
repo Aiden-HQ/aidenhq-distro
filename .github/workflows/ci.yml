@@ -38,7 +38,7 @@ jobs:
       - run: node --check .github/release/graduate-scenario.mjs && node --check .github/release/graduate-checks.mjs && node --check .github/library/check.mjs
       - name: Pinned Bun
         run: sh .github/release/install-bun.sh
-      - run: bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs ./.github/library/check.test.mjs ./.github/core/core.test.ts
+      - run: bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs ./.github/library/check.test.mjs ./.github/core/core.test.ts ./.github/core/graduate-host.test.ts
       # release.yml runs on these runners too: the tools it needs are here.
       - name: Release tools on this runner
         run: for t in git jq python3 sha256sum curl base64 cmp; do command -v "$t" >/dev/null || { echo "::error::no $t on this runner (release.yml needs it)"; exit 1; }; done; git --version
