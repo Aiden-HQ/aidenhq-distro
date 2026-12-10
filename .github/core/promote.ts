@@ -13,22 +13,58 @@ export type Channel = { newest: string | null; stops: string[] };
  * graduate-core writes it. */
 export type Result = { release: string; passed: true; baseline?: string };
 
-/** Why `m` can't be promoted onto `c` (null: it can). A host takes a release only from its `min_from` on, so once the channel has
- * a release, that one must be promoted already; and the channel only moves forward. The first promotion may need a release the
- * channel never listed (the legacy checkpoint): no install that follows the channel can be below it. */
-export function unreachable(c: Channel, m: { release: string; min_from: string | null }): string | null {
-  if (!c.newest) return null;
-  if (compareCore(m.release, c.newest) <= 0) return `${m.release} is not newer than the channel's newest, ${c.newest}`;
-  if (m.min_from && m.min_from !== c.newest && !c.stops.includes(m.min_from)) return `${m.release} needs ${m.min_from} first, which is not promoted: promote it first`;
+/** What promotion reads of a cut manifest. */
+export type Cut = { release: string; min_from: string | null; kernel: string; checkpoint?: true };
+type Listed = { release: string; min_from: string | null };
+
+/** The release a host running `run` takes from the channel's listed releases (its newest and its stops): the same rule as the
+ * installed updater (product core/src/updater/wire.ts `choose` and decide.ts `chooseRelease`). A host takes every stop on its way,
+ * whatever a later release's own `min_from` says, and only a release whose `min_from` it has reached. */
+export function select(listed: Listed[], stops: string[], run: string): Listed | null {
+  return listed
+    .filter((x) => compareCore(x.release, run) > 0 && !stops.some((s) => compareCore(s, run) > 0 && compareCore(s, x.release) < 0) && (x.min_from === null || compareCore(run, x.min_from) >= 0))
+    .sort((a, b) => compareCore(b.release, a.release))[0] ?? null;
+}
+
+/** The channel after promoting `m` (no checks). It is the newest. Every stop it needs joins the channel (retention keeps what the
+ * channel lists, product `[R:core.release-stops]`): the release it names as `min_from`, and `m` itself when its manifest marks it a
+ * checkpoint. */
+function next(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">): Channel {
+  const stops = new Set(c.stops);
+  if (m.min_from) stops.add(m.min_from);
+  if (m.checkpoint) stops.add(m.release);
+  return { newest: m.release, stops: [...stops].sort(compareCore) };
+}
+
+/** Why `m` can't be promoted onto `c` (null: it can). The channel only moves forward, and every host that could move before (one on a
+ * listed release, or on a release a listed one names as `min_from`) must still arrive at `m` through the rule an updater applies.
+ * `minFrom` holds each listed release's own `min_from` (its manifest) and the one `m` names: a missing entry is an error. */
+export function unreachable(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">, minFrom: Record<string, string | null>): string | null {
+  if (c.newest && compareCore(m.release, c.newest) <= 0) return `${m.release} is not newer than the channel's newest, ${c.newest}`;
+  const mf = (r: string): string | null => { if (!(r in minFrom)) throw new Error(`the channel lists ${r} but its manifest was not read`); return minFrom[r]!; };
+  const after = next(c, m);
+  const before = [...(c.newest ? [c.newest] : []), ...c.stops];
+  // The route runs over what the channel already lists, plus `m`: a prerequisite only now joining the stops (kept for retention)
+  // was never graduated as a stop, so no host may depend on it, except in the first promotion, which names its own.
+  const others: Listed[] = after.stops.filter((s) => s !== m.release && (!c.newest || before.includes(s))).map((release) => ({ release, min_from: mf(release) }));
+  const listed = [...others, m], gate = others.map((x) => x.release);
+  const starts = new Set([...before, ...before.map(mf), ...listed.map((x) => x.min_from)].filter((x): x is string => !!x));
+  for (const start of starts) {
+    let run = start;
+    for (let hops = 0; run !== m.release; hops++) {
+      const pick = hops < listed.length + 1 ? select(listed, gate, run) : null;
+      if (!pick) return `a host on ${start} stops at ${run} and cannot reach ${m.release} (needs ${m.min_from ?? "nothing"} first): promote the release it needs first`;
+      run = pick.release;
+    }
+  }
   return null;
 }
 
-/** The channel after promoting `m`: it is the newest, and the promoted release it needs first joins the stops. */
-export function promoted(c: Channel, m: { release: string; min_from: string | null }): Channel {
-  const why = unreachable(c, m);
+/** The channel after promoting `m`; throws when `unreachable`. */
+export function promoted(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">, minFrom: Record<string, string | null>): Channel {
+  const why = unreachable(c, m, minFrom);
   if (why) throw new Error(why);
-  const stops = c.newest && m.min_from && !c.stops.includes(m.min_from) ? [...c.stops, m.min_from] : c.stops;
-  return { newest: m.release, stops: [...stops].sort(compareCore) };
+  return next(c, m);
 }
 
 export function parseChannel(text: string): Channel {
@@ -48,7 +84,6 @@ export interface Api {
   descends(from: string, to: string): Promise<boolean>;
 }
 
-type Cut = { release: string; min_from: string | null; kernel: string };
 const cutOn = async (api: Pick<Api, "read">, tag: string): Promise<Cut> => {
   const file = await api.read(manifestPath(tag));
   if (!file) throw new Error(`${tag} was never cut: main has no ${manifestPath(tag)}`);
@@ -57,6 +92,14 @@ const cutOn = async (api: Pick<Api, "read">, tag: string): Promise<Cut> => {
   return m;
 };
 
+/** The `min_from` of each release the channel lists and of the one `m` needs first (a new stop), from their manifests on main: a
+ * release that was never cut is refused here, before anything is written. */
+export async function minFromOf(api: Pick<Api, "read">, c: Channel, m: Pick<Cut, "min_from">): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {};
+  for (const r of new Set([...(c.newest ? [c.newest] : []), ...c.stops, ...(m.min_from ? [m.min_from] : [])])) out[r] = (await cutOn(api, r)).min_from;
+  return out;
+}
+
 export async function promote(tag: string, result: Result, api: Pick<Api, "read" | "write" | "descends">): Promise<Channel> {
   if (!CORE_NAME.test(tag)) throw new Error(`${tag} is not a core release`);
   if (result?.release !== tag) throw new Error(`the result names ${String(result?.release)}, not ${tag}: refused`);
@@ -64,7 +107,7 @@ export async function promote(tag: string, result: Result, api: Pick<Api, "read"
   const m = await cutOn(api, tag);
   const now = await api.read(CHANNEL);
   const c = now ? parseChannel(now.text) : { newest: null, stops: [] };
-  const next = promoted(c, m);
+  const after = promoted(c, m, await minFromOf(api, c, m));
   // The update was tested from what installs run now: a promotion since then makes this verdict stale.
   if (c.newest && result.baseline !== c.newest) throw new Error(`${tag} was tested from ${result.baseline ?? "nothing"}, and the channel's newest is now ${c.newest}: graduate it again`);
   // Updaters order releases by name: an installed one must never take an older kernel for a newer name.
@@ -72,8 +115,8 @@ export async function promote(tag: string, result: Result, api: Pick<Api, "read"
     const was = await cutOn(api, c.newest);
     if (!(await api.descends(was.kernel, m.kernel))) throw new Error(`${tag}'s kernel ${m.kernel.slice(0, 12)} does not descend from ${c.newest}'s ${was.kernel.slice(0, 12)}`);
   }
-  await api.write(CHANNEL, channelText(next), now?.sha ?? null, `chore(release): promote ${tag} to stable`);
-  return next;
+  await api.write(CHANNEL, channelText(after), now?.sha ?? null, `chore(release): promote ${tag} to stable`);
+  return after;
 }
 
 /** release-core's check after publishing: GitHub's latest is still a legacy release. */

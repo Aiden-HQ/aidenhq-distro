@@ -10,13 +10,13 @@ import { CHANNEL, CORE_NAME, compareCore, manifestPath } from "./names.ts";
 import { type Channel, parseChannel, unreachable } from "./promote.ts";
 
 export type Rel = { id: number; tag_name: string; draft: boolean; prerelease: boolean; body?: string | null };
-export type Manifest = { release: string; min_from: string | null; upgrade?: string };
+export type Manifest = { release: string; min_from: string | null; upgrade?: string; checkpoint?: true };
 export const REJECTED = /^graduation: failed /m;
 
 /** What the candidate is updated from: the channel's newest, which every install that can take the candidate has reached. The
  * first graduation (an empty channel) names its baseline: a cut core release before the candidate that its `min_from` allows. */
-export function baselineOf(c: Channel, m: Manifest, given?: string): string {
-  const why = unreachable(c, m);
+export function baselineOf(c: Channel, m: Manifest, minFrom: Record<string, string | null>, given?: string): string {
+  const why = unreachable(c, m, minFrom);
   if (why) throw new Error(why);
   if (c.newest) {
     if (given && given !== c.newest) throw new Error(`the baseline is the channel's newest, ${c.newest}, not ${given}`);
@@ -82,7 +82,9 @@ if (import.meta.main) {
     if (REJECTED.test(rel.body ?? "")) throw new Error(`${a} is marked \`graduation: failed\`: delete that line from its notes to try it again`);
     const m = JSON.parse(readFileSync(manifestPath(a), "utf8")) as Manifest;
     if (m.upgrade === "manual") throw new Error(`${a} says upgrade: manual; graduate-core tests the updater's own move only: graduate it by hand after its installer rerun is tested`);
-    const baseline = baselineOf(parseChannel(readFileSync(CHANNEL, "utf8")), m, b || undefined);
+    const channel = parseChannel(readFileSync(CHANNEL, "utf8"));
+    const minFrom = Object.fromEntries([...new Set([...(channel.newest ? [channel.newest] : []), ...channel.stops, ...(m.min_from ? [m.min_from] : [])])].map((r) => [r, (JSON.parse(readFileSync(manifestPath(r), "utf8")) as Manifest).min_from]));
+    const baseline = baselineOf(channel, m, minFrom, b || undefined);
     out("tag", a);
     out("baseline", baseline);
   } else if (cmd === "result" && a && b && c) {

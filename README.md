@@ -343,10 +343,11 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   read from `core/releases/<name>.json` on main, and the binaries and images it pins are the contract every install depends
   on). Promotion ([`.github/core/promote.ts`](.github/core/promote.ts), from `graduate-core.yml`; it needs a result naming
   the tag with `passed: true`) is its only writer:
-  - It makes the release `newest`, and the release's `min_from` joins `stops`.
-  - It refuses a release older than `newest`, one whose `min_from` the channel does not list yet (promote that one first; the
-    first promotion may need the legacy checkpoint, which the channel never lists), and one whose kernel does not descend
-    from `newest`'s.
+  - It makes the release `newest`. The release it needs first (`min_from`) joins `stops` when the channel never listed it (the
+    first promotion) or is about to stop listing it (the old `newest`), and a release marked `checkpoint` is a stop itself.
+  - It refuses a release older than `newest`, one a host could not reach (`select` in `promote.ts` is the updater's own rule:
+    a host takes every stop on its way and only a release whose `min_from` it has reached; every host on `newest` or on a release
+    a listed one names as `min_from` must still arrive at the candidate), and one whose kernel does not descend from `newest`'s.
   - It never touches GitHub's pre-release flag or "latest". Core releases stay pre-releases on GitHub, so an updater from
     before the channel never takes one by itself, and latest stays legacy.
 - **Retention** (product rule `[R:core.release-stops]`): every release the channel lists keeps its release, assets (the
@@ -354,14 +355,16 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
 - **Kept for updaters from before the channel:** they check the `tested` stamp, the tag run's `verify`/`publish`/`latest`
   jobs, `ci-required` on the kernel and product ancestry on an explicit update. Keep them until every such install has
   moved onto a release with the channel updater.
-- The checkpoint: the release that ships the legacy cutover is dispatched with `checkpoint: true`, which writes `"checkpoint": true` in
-  its manifest (the one place it is declared). From then on `cut.ts` fills every later release's `min_from` with the newest
-  checkpoint and refuses a lower one, and the tag stage holds a hand-made tag to the same rule, so no release can skip it. The updater
-  already refuses a core host below a release's `min_from`; `aidenhq-updater cutover` and `core/install.sh` refuse a legacy install
-  (which has reached no core release) the same way and name the cutover to run through the checkpoint.
-  A `checkpoint: true` dispatch needs `legacy_sha`. A later cut refuses to go on while the newest checkpoint is not a published release
-  (a cut that failed after its manifest landed): delete that manifest in a pull request, then cut again. A `min_from` stricter than the
-  checkpoint is followed one refusal at a time, each naming the next release, until it reaches the checkpoint itself.
+- The stop: a release that no host may skip is dispatched with `checkpoint: true`. That is the release that ships the legacy cutover,
+  or, before a baseline squash (a release that resets the migration history and can only be entered from one release), the last
+  release that still carries the full history: the squash itself is cut after it and takes it as its `min_from`. The flag writes `"checkpoint": true` in its manifest (the one flag an author sets).
+  `min_from` is never typed: `cut.ts` fills every later release's `min_from` with the newest stop (a checkpoint-marked manifest, or a
+  stop `core/stable.json` lists: how a release cut before the flag was honoured, whose manifest is never edited, is recorded), and
+  the tag stage holds a hand-made tag to the same rule, so no release can skip one. The updater already refuses a core host below a
+  release's `min_from`; `aidenhq-updater cutover` and `core/install.sh` refuse a legacy install (which has reached no core release)
+  the same way and name the cutover to run through the checkpoint.
+  A later cut refuses to go on while the newest stop is not a published release (a cut that failed after its manifest landed):
+  delete that manifest in a pull request, then cut again.
 - The product's `core/Dockerfile`, `core/bin/updater.ts` and `core/release-pins.json` at the kernel sha (pinned postgres,
   caddy and cloudflared digests, foreign-runtime and sandbox images) exist, and `core/install.sh` is the real bootstrap, so
   `release-core` no longer stops in its first job: it builds the images and updater binaries, writes the manifest and cuts

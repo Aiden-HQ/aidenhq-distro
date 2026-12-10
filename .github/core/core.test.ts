@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
 import { checkpointProblem, validateManifest } from "./manifest.ts";
 import { type CutDeps, type CutInputs, cut, kernelOk, writeManifest } from "./cut.ts";
-import { CHANNEL, CORE_NAME, checkpointIn, compareCore, manifestPath, nameFor } from "./names.ts";
-import { type Api, type Channel, assertLatestLegacy, parseChannel, promote, promoted } from "./promote.ts";
+import { CHANNEL, CORE_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
+import { type Api, type Channel, assertLatestLegacy, parseChannel, promote, promoted, select, unreachable } from "./promote.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
 import { EXPECTED, baselineOf, judgedFailed, verdict } from "./graduate.ts";
 
@@ -156,12 +156,8 @@ test("cut refuses a bad name, kernel, image reference or foreign use of the aide
   await expect(cut(inputs({ images: { aidenhq: `ghcr.io/other/aidenhq@sha256:${h("a")}` } }), deps())).rejects.toThrow(/images\.aidenhq must be/);
   await expect(cut(inputs({ images: { aidenhq: IMG, voice: IMG } }), deps())).rejects.toThrow(/reuses/);
   await expect(cut(inputs({ upgrade: "sometimes" as "auto" }), deps())).rejects.toThrow(/upgrade/);
-  await expect(cut(inputs({ min_from: "2026.12.20" }), deps())).rejects.toThrow(/min_from/);
-  // min_from is strictly earlier than the release itself.
-  await expect(cut(inputs({ min_from: "core-2026.12.20" }), deps())).rejects.toThrow(/strictly earlier/);
-  await expect(cut(inputs({ min_from: "core-2026.12.21" }), deps())).rejects.toThrow(/strictly earlier/);
-  expect((await cut(inputs({ min_from: "core-2026.12.19.3" }), deps())).min_from).toBe("core-2026.12.19.3");
-  expect((await cut(inputs({ release: "core-2026.12.20.1", min_from: "core-2026.12.20" }), deps())).min_from).toBe("core-2026.12.20");
+  // min_from is never an input: it is the newest required stop, or null before any.
+  expect((await cut(inputs({ min_from: "core-2026.12.19.3" } as Partial<CutInputs>), deps())).min_from).toBeNull();
 });
 
 test("the checkpoint: marked once, then every later release is cut with it as min_from", async () => {
@@ -173,11 +169,9 @@ test("the checkpoint: marked once, then every later release is cut with it as mi
   const after = (o: Partial<CutInputs> = {}) => cut(inputs({ release: "core-2026.12.27", ...o }), deps({ checkpoint: () => CP }));
   // A checkpoint whose cut failed after its manifest landed is never a floor for the next cut.
   await expect(cut(inputs({ release: "core-2026.12.27" }), deps({ checkpoint: () => CP, published: async () => false }))).rejects.toThrow(/checkpoint core-2026\.12\.20 is not published/);
-  // Unset: filled in from the data; named: kept; skipped or older: refused.
+  // Always derived from the data: whatever an input says, the stop is the floor.
   expect((await after()).min_from).toBe(CP);
-  expect((await after({ min_from: null })).min_from).toBe(CP);
-  expect((await after({ min_from: "core-2026.12.26" })).min_from).toBe("core-2026.12.26");
-  await expect(after({ min_from: "core-2026.12.19" })).rejects.toThrow(/follows the checkpoint core-2026\.12\.20/);
+  expect((await after({ min_from: "core-2026.12.26" } as Partial<CutInputs>)).min_from).toBe(CP);
   // A later checkpoint is itself a release past the earlier one.
   expect(await after({ checkpoint: true })).toMatchObject({ checkpoint: true, min_from: CP });
   // The tag stage holds a hand-made manifest to the same rule.
@@ -188,7 +182,11 @@ test("the checkpoint: marked once, then every later release is cut with it as mi
   expect(verifyAtTag("core-2026.12.20", file(marked), true, CP).release).toBe(CP);
   expect(() => validateManifest({ ...marked, checkpoint: false })).toThrow(/checkpoint is true or absent/);
   expect(checkpointProblem({ release: "core-2026.12.19", min_from: null }, CP)).toBeNull();
-  expect(checkpointProblem({ release: "core-2026.12.20.1", min_from: null }, CP)).toMatch(/follows the checkpoint/);
+  // With no stop at all a tag declares none either.
+  expect(checkpointProblem({ release: "core-2026.12.19", min_from: "core-2026.12.1" }, null)).toMatch(/must be null/);
+  expect(checkpointProblem({ release: "core-2026.12.20.1", min_from: null }, CP)).toMatch(/follows the stop/);
+  // A hand-made tag cannot declare a higher min_from than the derived stop either.
+  expect(checkpointProblem({ release: "core-2026.12.20.2", min_from: "core-2026.12.20.1" }, CP)).toMatch(/must be core-2026\.12\.20$/);
 });
 
 test("legacy: the legacy product a cutover release imports is written only when named, and only as a full sha", async () => {
@@ -198,25 +196,30 @@ test("legacy: the legacy product a cutover release imports is written only when 
   await expect(cut(inputs({ legacy: "main" }), deps())).rejects.toThrow(/legacy is a full 40-hex product sha/);
 });
 
-test("checkpointIn reads the newest marked manifest of a checkout, ignoring the rest", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "core-floor-"));
+test("stopIn is the newest marked manifest or stable-channel stop of a checkout, ignoring the rest", async () => {
+  const root = mkdtempSync(join(tmpdir(), "core-floor-"));
+  const dir = join(root, "core", "releases");
+  mkdirSync(dir, { recursive: true });
   try {
     const put = (name: string, m: object) => writeFileSync(join(dir, `${name}.json`), JSON.stringify({ release: name, ...m }));
-    expect(checkpointIn(dir)).toBeNull();
+    expect(stopIn(root)).toBeNull();
     put("core-2026.12.6", {}); put("core-2026.12.7", { checkpoint: false });
-    expect(checkpointIn(dir)).toBeNull();
+    expect(stopIn(root)).toBeNull();
     put("core-2026.12.20", { checkpoint: true }); put("core-2026.12.20.1", { min_from: "core-2026.12.20" });
-    expect(checkpointIn(dir)).toBe("core-2026.12.20");
+    expect(stopIn(root)).toBe("core-2026.12.20");
+    // A stop the channel lists counts too: that is how a release cut before the flag was honoured becomes one.
+    writeFileSync(join(root, CHANNEL), JSON.stringify({ newest: "core-2026.12.21", stops: ["core-2026.12.20.1"] }));
+    expect(stopIn(root)).toBe("core-2026.12.20.1");
     put("core-2027.1.3", { checkpoint: true });
-    expect(checkpointIn(dir)).toBe("core-2027.1.3");
+    expect(stopIn(root)).toBe("core-2027.1.3");
     // The tag stage looks strictly before the tag, so a tag cannot be its own floor.
-    expect(checkpointIn(dir, "core-2027.1.3")).toBe("core-2026.12.20");
-    const second = { ...(await cut(inputs({ release: "core-2027.1.3", checkpoint: true }), deps())) };
-    expect(() => verifyAtTag("core-2027.1.3", JSON.stringify(second), true, checkpointIn(dir, "core-2027.1.3"))).toThrow(/min_from must be core-2026\.12\.20/);
-    expect(() => verifyAtTag("core-2027.1.3", JSON.stringify(second), true, checkpointIn(dir))).not.toThrow();
+    expect(stopIn(root, "core-2027.1.3")).toBe("core-2026.12.20.1");
+    const second = { ...(await cut(inputs({ release: "core-2027.1.3", checkpoint: true }), deps({ checkpoint: () => stopIn(root, "core-2027.1.3") }))) };
+    expect(second.min_from).toBe("core-2026.12.20.1");
+    expect(() => verifyAtTag("core-2027.1.3", JSON.stringify({ ...second, min_from: null }), true, stopIn(root, "core-2027.1.3"))).toThrow(/min_from must be core-2026\.12\.20\.1/);
     mkdirSync(join(dir, "sub")); writeFileSync(join(dir, "notes.txt"), "x");
-    expect(checkpointIn(dir)).toBe("core-2027.1.3");
-  } finally { rmSync(dir, { recursive: true }); }
+    expect(stopIn(root)).toBe("core-2027.1.3");
+  } finally { rmSync(root, { recursive: true }); }
 });
 
 test("tag-stage verify refuses an asset that differs from the file at the tag by anything but `tested`", async () => {
@@ -269,18 +272,56 @@ function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", desce
   return { api, writes, channel: (): Channel => JSON.parse(m.get(CHANNEL)!.text) };
 }
 const cutOf = (release: string, min_from: string | null = null) => ({ [manifestPath(release)]: { release, min_from, kernel: KERNEL } });
+/** Every listed release (and the one `m` needs) with no prerequisite of its own: enough for a test that is not about them. */
+const flat = (c: Channel, m: { min_from: string | null }): Record<string, string | null> => Object.fromEntries([...(c.newest ? [c.newest] : []), ...c.stops, ...(m.min_from ? [m.min_from] : [])].map((r) => [r, null]));
 const PASS = (release: string, baseline?: string) => ({ release, passed: true as const, ...(baseline ? { baseline } : {}) });
 
 test("promote writes only the channel: the release becomes newest and the release it needs first becomes a stop", async () => {
-  const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.9.14", "core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.9.14"), ...cutOf("core-2026.12.21", "core-2026.12.9.14") });
+  const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.8.12"), ...cutOf("core-2026.12.9.14", "core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.9.14"), ...cutOf("core-2026.12.21", "core-2026.12.9.14") });
   await promote("core-2026.12.9.14", PASS("core-2026.12.9.14", "core-2026.12.9.12"), r.api);
-  expect(r.channel()).toEqual({ newest: "core-2026.12.9.14", stops: [] });
+  expect(r.channel()).toEqual({ newest: "core-2026.12.9.14", stops: ["core-2026.12.8.12"] });
   await promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.9.14"), r.api);
-  expect(r.channel()).toEqual({ newest: "core-2026.12.20", stops: ["core-2026.12.9.14"] });
+  expect(r.channel()).toEqual({ newest: "core-2026.12.20", stops: ["core-2026.12.8.12", "core-2026.12.9.14"] });
   await promote("core-2026.12.21", PASS("core-2026.12.21", "core-2026.12.20"), r.api);
-  expect(r.channel()).toEqual({ newest: "core-2026.12.21", stops: ["core-2026.12.9.14"] });
+  expect(r.channel()).toEqual({ newest: "core-2026.12.21", stops: ["core-2026.12.8.12", "core-2026.12.9.14"] });
   expect(r.writes).toEqual([CHANNEL, CHANNEL, CHANNEL]);
   await expect(assertLatestLegacy(r.api)).resolves.toBe("v2026.12.5.7");
+});
+
+// The real manifests of this checkout. Published manifests are never edited: 12.10.2 (the baseline squash, schema 1) was cut with
+// min_from 12.10.1 and 12.10.3 with 12.8.12, so the channel's stops carry the repair.
+const root = join(import.meta.dir, "../..");
+const man = (r: string) => JSON.parse(readFileSync(join(root, manifestPath(r)), "utf8")) as { release: string; min_from: string | null; kernel: string; checkpoint?: true };
+const hops = (listed: { release: string; min_from: string | null }[], stops: string[], from: string) => {
+  const out = [from];
+  for (let p = select(listed, stops, from); p; p = select(listed, stops, p.release)) out.push(p.release);
+  return out;
+};
+test("the incident: with 12.10.1 a stop, 12.8.12 reaches 12.10.1 then 12.10.2; 12.10.3 is promotable; without it nothing is", () => {
+  const fixed: Channel = { newest: "core-2026.12.10.2", stops: ["core-2026.12.10.1"] };
+  const listed = [fixed.newest!, ...fixed.stops].map(man);
+  for (const from of ["core-2026.12.8.12", "core-2026.12.9.24"]) expect(hops(listed, fixed.stops, from)).toEqual([from, "core-2026.12.10.1", "core-2026.12.10.2"]);
+  expect(hops(listed, fixed.stops, "core-2026.12.10.1")).toEqual(["core-2026.12.10.1", "core-2026.12.10.2"]);
+  // The channel as it was: a host on 12.8.12 had nothing to take, because 12.10.2 needs 12.10.1 first.
+  expect(select([man("core-2026.12.10.2")], [], "core-2026.12.8.12")).toBeNull();
+  const minFrom = { "core-2026.12.10.2": "core-2026.12.10.1", "core-2026.12.10.1": "core-2026.12.8.12", "core-2026.12.8.12": null };
+  expect(unreachable(fixed, man("core-2026.12.10.3"), minFrom)).toBeNull();
+  expect(promoted(fixed, man("core-2026.12.10.3"), minFrom)).toEqual({ newest: "core-2026.12.10.3", stops: ["core-2026.12.8.12", "core-2026.12.10.1"] });
+  // A release that would strand the host the channel serves today is refused: 12.10.4 needs an unlisted release.
+  expect(unreachable(fixed, { release: "core-2026.12.10.4", min_from: "core-2026.12.10.3" }, { ...minFrom, "core-2026.12.10.3": "core-2026.12.8.12" })).toMatch(/cannot reach core-2026.12.10.4/);
+  // The next cut declares the newest stop as its min_from, and that is promotable.
+  const nextCut = { release: "core-2026.12.11", min_from: "core-2026.12.10.1" };
+  expect(unreachable(fixed, nextCut, minFrom)).toBeNull();
+});
+
+test("the live channel: every host that can take a listed release reaches newest, and its newest is on the manifests main holds", () => {
+  const live = parseChannel(readFileSync(join(root, CHANNEL), "utf8"));
+  const listed = [live.newest!, ...live.stops].map(man);
+  const starts = new Set([...listed.map((x) => x.release), ...listed.map((x) => x.min_from).filter((x): x is string => !!x)]);
+  for (const from of starts) expect(hops(listed, live.stops, from).at(-1)).toBe(live.newest);
+  // The newest stop of the checkout is a listed stop or marked release: the next cut's min_from is reachable.
+  const floor = stopIn(root);
+  expect(floor === null || live.stops.includes(floor) || man(floor).checkpoint === true).toBe(true);
 });
 
 test("promote refuses a verdict tested from a baseline that is no longer the channel's newest", async () => {
@@ -299,13 +340,15 @@ test("promote refuses a release whose kernel does not descend from the channel's
 
 test("the channel never moves back, never skips a stop, and keeps every stop", () => {
   const c: Channel = { newest: "core-2026.12.20", stops: ["core-2026.12.8.12"] };
-  expect(() => promoted(c, { release: "core-2026.12.19", min_from: null })).toThrow(/not newer/);
-  expect(() => promoted(c, { release: "core-2026.12.20", min_from: null })).toThrow(/not newer/);
-  expect(() => promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.25" })).toThrow(/needs core-2026.12.25 first/);
-  // The first promotion may need the legacy checkpoint, which the channel never lists: no channel-following install is below it.
-  expect(promoted({ newest: null, stops: [] }, { release: "core-2026.12.20", min_from: "core-2026.12.8.12" })).toEqual({ newest: "core-2026.12.20", stops: [] });
-  expect(promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.20" })).toEqual({ newest: "core-2026.12.30", stops: ["core-2026.12.8.12", "core-2026.12.20"] });
-  expect(promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.8.12" })).toEqual({ newest: "core-2026.12.30", stops: ["core-2026.12.8.12"] });
+  expect(() => promoted(c, { release: "core-2026.12.19", min_from: null }, flat(c, { release: "core-2026.12.19", min_from: null }))).toThrow(/not newer/);
+  expect(() => promoted(c, { release: "core-2026.12.20", min_from: null }, flat(c, { release: "core-2026.12.20", min_from: null }))).toThrow(/not newer/);
+  expect(() => promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.25" } as never, flat(c, { release: "core-2026.12.30", min_from: "core-2026.12.25" }))).toThrow(/cannot reach core-2026.12.30 \(needs core-2026.12.25 first\)/);
+  // The first promotion records the release it needs as a stop: a host below it cannot skip it.
+  expect(promoted({ newest: null, stops: [] }, { release: "core-2026.12.20", min_from: "core-2026.12.8.12" } as never, flat({ newest: null, stops: [] }, { release: "core-2026.12.20", min_from: "core-2026.12.8.12" }))).toEqual({ newest: "core-2026.12.20", stops: ["core-2026.12.8.12"] });
+  // A release marked a checkpoint is a stop itself.
+  expect(promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.20", checkpoint: true } as never, flat(c, { release: "core-2026.12.30", min_from: "core-2026.12.20", checkpoint: true }))).toEqual({ newest: "core-2026.12.30", stops: ["core-2026.12.8.12", "core-2026.12.20", "core-2026.12.30"] });
+  expect(promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.20" }, flat(c, { release: "core-2026.12.30", min_from: "core-2026.12.20" }))).toEqual({ newest: "core-2026.12.30", stops: ["core-2026.12.8.12", "core-2026.12.20"] });
+  expect(promoted(c, { release: "core-2026.12.30", min_from: "core-2026.12.8.12" }, flat(c, { release: "core-2026.12.30", min_from: "core-2026.12.8.12" }))).toEqual({ newest: "core-2026.12.30", stops: ["core-2026.12.8.12"] });
 });
 
 test("promote refuses another tag's result, a failing verdict, a non-core tag and a release never cut, and writes nothing", async () => {
@@ -321,7 +364,7 @@ test("promote refuses another tag's result, a failing verdict, a non-core tag an
 
 test("the channel file on main parses, and assert-latest still holds latest to a legacy name", async () => {
   const live = parseChannel(readFileSync(join(import.meta.dir, "../../", CHANNEL), "utf8"));
-  for (const stop of live.stops) expect(live.newest !== null && compareCore(stop, live.newest) < 0).toBe(true);
+  for (const stop of live.stops) expect(live.newest !== null && compareCore(stop, live.newest) <= 0).toBe(true);
   await expect(assertLatestLegacy(mainRepo({}, "core-2026.12.20").api)).rejects.toThrow(/not a legacy release/);
 });
 
@@ -361,17 +404,17 @@ test("platform check needs linux/amd64 and linux/arm64, not just the architectur
 // ---- graduate-core: what it tests and what it may promote
 test("graduate-core's baseline is the channel's newest; the first graduation names one; an unreachable candidate has none", () => {
   const c: Channel = { newest: "core-2026.12.9.2", stops: ["core-2026.12.8.12"] };
-  expect(baselineOf(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.8.12" })).toBe("core-2026.12.9.2");
-  expect(() => baselineOf(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.9.3" })).toThrow(/promote it first/);
+  expect(baselineOf(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.8.12" }, flat(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.8.12" }))).toBe("core-2026.12.9.2");
+  expect(() => baselineOf(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.9.3" }, flat(c, { release: "core-2026.12.9.12", min_from: "core-2026.12.9.3" }))).toThrow(/promote the release it needs first/);
   // The real first graduation: every cut after the checkpoint needs it, and the channel is empty.
   const first = (f: string) => JSON.parse(readFileSync(join(import.meta.dir, "../../core/releases", f), "utf8")) as { release: string; min_from: string | null };
-  expect(baselineOf({ newest: null, stops: [] }, first("core-2026.12.9.12.json"), "core-2026.12.8.12")).toBe("core-2026.12.8.12");
-  expect(() => baselineOf(c, { release: "core-2026.12.9.1", min_from: null })).toThrow(/not newer/);
-  expect(() => baselineOf(c, { release: "core-2026.12.9.12", min_from: null }, "core-2026.12.8.12")).toThrow(/channel's newest/);
+  expect(baselineOf({ newest: null, stops: [] }, first("core-2026.12.9.12.json"), flat({ newest: null, stops: [] }, first("core-2026.12.9.12.json")), "core-2026.12.8.12")).toBe("core-2026.12.8.12");
+  expect(() => baselineOf(c, { release: "core-2026.12.9.1", min_from: null }, flat(c, { release: "core-2026.12.9.1", min_from: null }))).toThrow(/not newer/);
+  expect(() => baselineOf(c, { release: "core-2026.12.9.12", min_from: null }, flat(c, { release: "core-2026.12.9.12", min_from: null }), "core-2026.12.8.12")).toThrow(/channel's newest/);
   const empty: Channel = { newest: null, stops: [] };
-  expect(() => baselineOf(empty, { release: "core-2026.12.8.12", min_from: null })).toThrow(/name the baseline/);
-  expect(baselineOf(empty, { release: "core-2026.12.8.12", min_from: null }, "core-2026.12.8.11")).toBe("core-2026.12.8.11");
-  expect(() => baselineOf(empty, { release: "core-2026.12.8.12", min_from: null }, "core-2026.12.9")).toThrow(/is not a core release before/);
+  expect(() => baselineOf(empty, { release: "core-2026.12.8.12", min_from: null }, flat(empty, { release: "core-2026.12.8.12", min_from: null }))).toThrow(/name the baseline/);
+  expect(baselineOf(empty, { release: "core-2026.12.8.12", min_from: null }, flat(empty, { release: "core-2026.12.8.12", min_from: null }), "core-2026.12.8.11")).toBe("core-2026.12.8.11");
+  expect(() => baselineOf(empty, { release: "core-2026.12.8.12", min_from: null }, flat(empty, { release: "core-2026.12.8.12", min_from: null }), "core-2026.12.9")).toThrow(/is not a core release before/);
 });
 
 test("graduate-core's verdict passes only when every expected check ran and said yes; only a candidate check that said no rejects", () => {
