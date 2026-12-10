@@ -26,12 +26,12 @@ export function select(listed: Listed[], stops: string[], run: string): Listed |
     .sort((a, b) => compareCore(b.release, a.release))[0] ?? null;
 }
 
-/** The channel after promoting `m` (no checks). It is the newest. The stops it needs join the channel: the release it names as
- * `min_from` when the channel never listed it (the first promotion) or is about to stop listing it (the old newest), and `m` itself
- * when its manifest marks it a checkpoint. */
+/** The channel after promoting `m` (no checks). It is the newest. Every stop it needs joins the channel (retention keeps what the
+ * channel lists, product `[R:core.release-stops]`): the release it names as `min_from`, and `m` itself when its manifest marks it a
+ * checkpoint. */
 function next(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">): Channel {
   const stops = new Set(c.stops);
-  if (m.min_from && (!c.newest || m.min_from === c.newest)) stops.add(m.min_from);
+  if (m.min_from) stops.add(m.min_from);
   if (m.checkpoint) stops.add(m.release);
   return { newest: m.release, stops: [...stops].sort(compareCore) };
 }
@@ -44,7 +44,9 @@ export function unreachable(c: Channel, m: Pick<Cut, "release" | "min_from" | "c
   const mf = (r: string): string | null => { if (!(r in minFrom)) throw new Error(`the channel lists ${r} but its manifest was not read`); return minFrom[r]!; };
   const after = next(c, m);
   const before = [...(c.newest ? [c.newest] : []), ...c.stops];
-  const listed: Listed[] = [...after.stops.filter((s) => s !== m.release).map((release) => ({ release, min_from: mf(release) })), m];
+  // The route runs over what the channel already lists, plus `m`: a prerequisite only now joining the stops (kept for retention)
+  // was never graduated as a stop, so no host may depend on it, except in the first promotion, which names its own.
+  const listed: Listed[] = [...after.stops.filter((s) => s !== m.release && (!c.newest || before.includes(s))).map((release) => ({ release, min_from: mf(release) })), m];
   const starts = new Set([...before, ...before.map(mf), ...listed.map((x) => x.min_from)].filter((x): x is string => !!x));
   for (const start of starts) {
     let run = start;

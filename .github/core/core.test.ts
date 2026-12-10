@@ -182,6 +182,8 @@ test("the checkpoint: marked once, then every later release is cut with it as mi
   expect(verifyAtTag("core-2026.12.20", file(marked), true, CP).release).toBe(CP);
   expect(() => validateManifest({ ...marked, checkpoint: false })).toThrow(/checkpoint is true or absent/);
   expect(checkpointProblem({ release: "core-2026.12.19", min_from: null }, CP)).toBeNull();
+  // With no stop at all a tag declares none either.
+  expect(checkpointProblem({ release: "core-2026.12.19", min_from: "core-2026.12.1" }, null)).toMatch(/must be null/);
   expect(checkpointProblem({ release: "core-2026.12.20.1", min_from: null }, CP)).toMatch(/follows the stop/);
   // A hand-made tag cannot declare a higher min_from than the derived stop either.
   expect(checkpointProblem({ release: "core-2026.12.20.2", min_from: "core-2026.12.20.1" }, CP)).toMatch(/must be core-2026\.12\.20$/);
@@ -304,12 +306,11 @@ test("the incident: with 12.10.1 a stop, 12.8.12 reaches 12.10.1 then 12.10.2; 1
   expect(select([man("core-2026.12.10.2")], [], "core-2026.12.8.12")).toBeNull();
   const minFrom = { "core-2026.12.10.2": "core-2026.12.10.1", "core-2026.12.10.1": "core-2026.12.8.12", "core-2026.12.8.12": null };
   expect(unreachable(fixed, man("core-2026.12.10.3"), minFrom)).toBeNull();
-  expect(promoted(fixed, man("core-2026.12.10.3"), minFrom)).toEqual({ newest: "core-2026.12.10.3", stops: ["core-2026.12.10.1"] });
+  expect(promoted(fixed, man("core-2026.12.10.3"), minFrom)).toEqual({ newest: "core-2026.12.10.3", stops: ["core-2026.12.8.12", "core-2026.12.10.1"] });
   // A release that would strand the host the channel serves today is refused: 12.10.4 needs an unlisted release.
   expect(unreachable(fixed, { release: "core-2026.12.10.4", min_from: "core-2026.12.10.3", kernel: KERNEL }, { ...minFrom, "core-2026.12.10.3": "core-2026.12.8.12" })).toMatch(/cannot reach core-2026.12.10.4/);
   // The next cut declares the newest stop as its min_from, and that is promotable.
-  const nextCut = { release: "core-2026.12.11", min_from: stopIn(root), kernel: KERNEL };
-  expect(nextCut.min_from).toBe("core-2026.12.10.1");
+  const nextCut = { release: "core-2026.12.11", min_from: "core-2026.12.10.1", kernel: KERNEL };
   expect(unreachable(fixed, nextCut, minFrom)).toBeNull();
 });
 

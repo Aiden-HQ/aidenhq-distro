@@ -43,7 +43,7 @@ export function validateManifest(m: unknown): CoreManifest {
 /** The stop rule: a release after the newest stop (`floor`) declares exactly that stop as its `min_from`, and one before any stop declares
  * none: `cut.ts` derives it, so a hand-made tag cannot be another way to author it. Null: it holds. */
 export function checkpointProblem(m: Pick<CoreManifest, "release" | "min_from">, floor: string | null): string | null {
-  if (floor === null || compareCore(m.release, floor) <= 0) return null;
-  if (m.min_from !== floor) return `${m.release} follows the stop ${floor}: its min_from must be ${floor}`;
+  if (floor !== null && compareCore(m.release, floor) <= 0) return null;
+  if (m.min_from !== floor) return floor === null ? `${m.release} follows no stop: its min_from must be null` : `${m.release} follows the stop ${floor}: its min_from must be ${floor}`;
   return null;
 }

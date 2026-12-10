@@ -27,7 +27,7 @@ on:
         required: false
         default: auto
       checkpoint:
-        description: "This release is a required stop (it ships the legacy cutover or a baseline squash): every later release is cut with it as min_from, so no host skips it"
+        description: "This release is a required stop: the one that ships the legacy cutover, or the last release with the full migration history before a baseline squash. Every later release is cut with it as min_from, so no host skips it"
         type: boolean
         required: false
         default: false
