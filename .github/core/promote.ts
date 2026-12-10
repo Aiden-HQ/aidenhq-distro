@@ -29,7 +29,7 @@ export function select(listed: Listed[], stops: string[], run: string): Listed |
 /** The channel after promoting `m` (no checks). It is the newest. The stops it needs join the channel: the release it names as
  * `min_from` when the channel never listed it (the first promotion) or is about to stop listing it (the old newest), and `m` itself
  * when its manifest marks it a checkpoint. */
-function next(c: Channel, m: Cut): Channel {
+function next(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">): Channel {
   const stops = new Set(c.stops);
   if (m.min_from && (!c.newest || m.min_from === c.newest)) stops.add(m.min_from);
   if (m.checkpoint) stops.add(m.release);
@@ -39,7 +39,7 @@ function next(c: Channel, m: Cut): Channel {
 /** Why `m` can't be promoted onto `c` (null: it can). The channel only moves forward, and every host that could move before (one on a
  * listed release, or on a release a listed one names as `min_from`) must still arrive at `m` through the rule an updater applies.
  * `minFrom` holds each listed release's own `min_from` (its manifest) and the one `m` names: a missing entry is an error. */
-export function unreachable(c: Channel, m: Cut, minFrom: Record<string, string | null>): string | null {
+export function unreachable(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">, minFrom: Record<string, string | null>): string | null {
   if (c.newest && compareCore(m.release, c.newest) <= 0) return `${m.release} is not newer than the channel's newest, ${c.newest}`;
   const mf = (r: string): string | null => { if (!(r in minFrom)) throw new Error(`the channel lists ${r} but its manifest was not read`); return minFrom[r]!; };
   const after = next(c, m);
@@ -58,7 +58,7 @@ export function unreachable(c: Channel, m: Cut, minFrom: Record<string, string |
 }
 
 /** The channel after promoting `m`; throws when `unreachable`. */
-export function promoted(c: Channel, m: Cut, minFrom: Record<string, string | null>): Channel {
+export function promoted(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">, minFrom: Record<string, string | null>): Channel {
   const why = unreachable(c, m, minFrom);
   if (why) throw new Error(why);
   return next(c, m);
@@ -91,7 +91,7 @@ const cutOn = async (api: Pick<Api, "read">, tag: string): Promise<Cut> => {
 
 /** The `min_from` of each release the channel lists and of the one `m` needs first (a new stop), from their manifests on main: a
  * release that was never cut is refused here, before anything is written. */
-export async function minFromOf(api: Pick<Api, "read">, c: Channel, m: Cut): Promise<Record<string, string | null>> {
+export async function minFromOf(api: Pick<Api, "read">, c: Channel, m: Pick<Cut, "min_from">): Promise<Record<string, string | null>> {
   const out: Record<string, string | null> = {};
   for (const r of new Set([...(c.newest ? [c.newest] : []), ...c.stops, ...(m.min_from ? [m.min_from] : [])])) out[r] = (await cutOn(api, r)).min_from;
   return out;

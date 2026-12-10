@@ -363,7 +363,7 @@ test("promote refuses another tag's result, a failing verdict, a non-core tag an
 
 test("the channel file on main parses, and assert-latest still holds latest to a legacy name", async () => {
   const live = parseChannel(readFileSync(join(import.meta.dir, "../../", CHANNEL), "utf8"));
-  for (const stop of live.stops) expect(live.newest !== null && compareCore(stop, live.newest) < 0).toBe(true);
+  for (const stop of live.stops) expect(live.newest !== null && compareCore(stop, live.newest) <= 0).toBe(true);
   await expect(assertLatestLegacy(mainRepo({}, "core-2026.12.20").api)).rejects.toThrow(/not a legacy release/);
 });
 
