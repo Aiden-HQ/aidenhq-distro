@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
 import { checkpointProblem, validateManifest } from "./manifest.ts";
+import { decide, noteLines, type Deps as NightlyDeps } from "./nightly.ts";
 import { type CutDeps, type CutInputs, cut, kernelOk, writeManifest } from "./cut.ts";
 import { CHANNEL, CORE_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
 import { type Api, type Channel, assertLatestLegacy, parseChannel, promote, promoted, select, unreachable } from "./promote.ts";
@@ -492,4 +493,25 @@ test("graduation promotes on a pass only: the promote job needs a passing verdic
   // An oldest-start check that said no rejects the candidate; the oldest install's own steps do not.
   expect(judgedFailed({ oldest_updated: { ok: false, note: "x" } })).toBe(true);
   expect(judgedFailed({ oldest_installed: { ok: false, note: "x" }, oldest_seeded: { ok: false, note: "x" } })).toBe(false);
+});
+
+test("the daily cut: never the same kernel twice, never in parallel, only on a green head, notes from the last cut's kernel", async () => {
+  const d = (o: Partial<NightlyDeps> = {}): NightlyDeps => ({
+    head: async () => "b".repeat(40),
+    releases: () => [{ release: "core-2026.12.10.2", kernel: "a".repeat(40) }, { release: "core-2026.12.9", kernel: "c".repeat(40) }],
+    busy: async () => 0, green: async () => {},
+    subjects: async (base) => (base === "a".repeat(40) ? ["feat(x): one (#1)", "Merge branch main", "fix(y): two (#2)"] : []),
+    ...o,
+  });
+  expect(await decide(d())).toEqual({ skip: "", kernel: "b".repeat(40), notes: ["feat(x): one", "fix(y): two"] });
+  expect((await decide(d({ head: async () => "c".repeat(40) }))).skip).toContain("already cut as core-2026.12.9");
+  expect((await decide(d({ busy: async () => 1 }))).skip).toContain("in progress");
+  expect((await decide(d({ green: async () => { throw new Error("ci-required is not green"); } }))).skip).toContain("not green");
+  expect(noteLines(Array.from({ length: 40 }, (_, i) => `n${i}`))).toHaveLength(30);
+  const wf = (f: string) => readFileSync(join(import.meta.dir, "../workflows", f), "utf8");
+  const wfy = Bun.YAML.parse(wf("core-nightly.yml")) as { on: { schedule: { cron: string }[] } };
+  expect(wfy.on.schedule[0]!.cron).toBe("0 18 * * *");
+  expect(wf("core-nightly.yml")).toContain("workflows/release-core.yml/dispatches");
+  // The legacy nightly stays off: a legacy release with no core counterpart would strand hosts.
+  expect(wf("nightly.yml")).toContain("RETIRED");
 });
