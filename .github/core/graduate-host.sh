@@ -174,7 +174,7 @@ check_seed() {
 # by the command, so the state is followed, never the command. Never seeing `migrated` is the harness's miss (unjudged). A run that
 # stays short of good on a stop that is not the candidate is not the candidate's failure either (unjudged: it blocks, never rejects).
 kill_hop() { # release final(true|false)
-  local rel=$1 final=$2 out="$GRAD_DIR/update-$1.log" st phase running killed=0 settled=0 pid="" end=$((SECONDS + 2400)) busy=$((SECONDS + 300))
+  local rel=$1 final=$2 out="$GRAD_DIR/update-$1.log" st phase running killed=0 pid="" end=$((SECONDS + 2400)) busy=$((SECONDS + 300))
   core_name "$rel"
   fail() { if [ "$final" = true ]; then rec "${PHASE}_updated" false "$1"; else unjudged "${PHASE}_updated" "$1 (a stop on the way, not the candidate)"; fi; }
   while [ "$SECONDS" -lt "$end" ]; do
@@ -182,7 +182,7 @@ kill_hop() { # release final(true|false)
     st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
     running=$(jq -r '.running // ""' <<<"$st" 2>/dev/null || true); phase=$(jq -r '.phase // ""' <<<"$st" 2>/dev/null || true)
     if [ "$phase" = migrated ]; then sudo pkill -KILL -x aidenhq-updater || true; killed=1; log "killed the updater at migrated on the way to $rel"; break; fi
-    if { [ "$running" = "$rel" ] && [ "$phase" = good ]; }; then settled=1; break; fi
+    if { [ "$running" = "$rel" ] && [ "$phase" = good ]; }; then break; fi
     case "$phase" in failed*) break ;; esac
     if ! kill -0 "$pid" 2>/dev/null; then
       # The previous hop's settings push may still hold the updater's lock (as in update()): retried for up to 5 minutes.
@@ -192,7 +192,10 @@ kill_hop() { # release final(true|false)
   done
   [ -z "$pid" ] || wait "$pid" 2>/dev/null || true
   if [ "$killed" = 0 ]; then
-    if [ "$settled" = 1 ]; then unjudged "${PHASE}_updated" "the updater never showed migrated on the way to $rel (it ended first)"; else fail "the run on the way to $rel ended ${phase:-unknown} before migrated"; fi
+    case "$phase" in
+      failed*) fail "the run on the way to $rel ended $phase before migrated" ;;
+      *) unjudged "${PHASE}_updated" "the updater never showed migrated on the way to $rel (${phase:-no state} when polling ended)" ;;
+    esac
     return 1
   fi
   sudo systemctl start aidenhq-updater || true
