@@ -4,6 +4,7 @@
 //   bun .github/core/scenario.ts chat <label>            one new chat with Aiden that must get a reply (two tries, 10 min each)
 //   bun .github/core/scenario.ts seed                    a chat holding a unique marker (data a later release must carry over)
 //   bun .github/core/scenario.ts check-seed              the marker is still in that chat, after sign-in again (the account survived too)
+//   bun .github/core/scenario.ts box-proof <release>     the release proof: a real agent run per configured route must pass
 // State lives in $GRAD_DIR (0700): the account, the authenticator key and the session cookie, never printed. The model key is
 // the one the installer seeded; GRADUATE_OPENROUTER_KEY is pasted only when first run asks for one. Every wait is bounded.
 import { createHmac, randomBytes } from "node:crypto";
@@ -147,6 +148,35 @@ export async function checkSeed(): Promise<{ ok: boolean; note: string }> {
   return JSON.stringify(r.json).includes(s.seed.marker) ? { ok: true, note: "the seeded chat and its text are intact" } : { ok: false, note: "the seeded chat lost its text" };
 }
 
+type Proof = { cause: string; task: string; number: number; verdict: "pass" | "failed" | "inconclusive" | null; detail: string | null };
+/**
+ * The release proof (the product's `/api/box-proof`): one real agent run per route this install's agents take, on the release that
+ * runs. `ok` true only when the routes it named are non-empty and every one of those exact proofs passed; false when one failed;
+ * null (unjudged: it blocks promotion without rejecting the candidate) when one was inconclusive, the provider is not set up, or the
+ * server runs another release. It waits as long as the proofs run: the job's own deadline bounds it.
+ */
+export async function boxProof(release: string): Promise<{ ok: boolean | null; note: string }> {
+  want(existsSync(FILE), "no owner session (first run didn't finish)");
+  const s = load();
+  const asked = await owner(s, "POST", "/api/box-proof", { release });
+  if (asked.status === 409) return { ok: null, note: `the server runs another release: ${JSON.stringify(asked.json).slice(0, 160)}` };
+  want(asked.status === 200, `asking for the release proof: ${asked.status} ${JSON.stringify(asked.json).slice(0, 200)}`);
+  if (asked.json.notConfigured) return { ok: null, note: "the model provider is not set up, so nothing was proved" };
+  const expected = (asked.json.routes as Proof[]).map((p) => p.task);
+  if (!expected.length) return { ok: null, note: "the release named no route to prove" };
+  log(`release proof: ${expected.length} route(s)`);
+  for (;; await sleep(5000)) {
+    const r = await owner(s, "GET", `/api/box-proof?release=${encodeURIComponent(release)}`).catch((e: Error) => ({ status: 0, json: { why: e.message } }));
+    if (r.status !== 200) continue;
+    const mine = (r.json.routes as Proof[]).filter((p) => expected.includes(p.task));
+    const failed = mine.filter((p) => p.verdict === "failed");
+    if (failed.length) return { ok: false, note: failed.map((p) => `${p.cause}: ${p.detail}`).join("; ") };
+    if (mine.length < expected.length || mine.some((p) => p.verdict === null)) continue;
+    const open = mine.filter((p) => p.verdict !== "pass");
+    return open.length ? { ok: null, note: open.map((p) => `${p.cause}: ${p.verdict} (${p.detail})`).join("; ") } : { ok: true, note: `${mine.length} route(s) passed: ${mine.map((p) => p.cause).join(", ")}` };
+  }
+}
+
 if (import.meta.main) {
   const [cmd, arg] = process.argv.slice(2);
   try {
@@ -155,11 +185,15 @@ if (import.meta.main) {
       const r = await chat(arg);
       console.log(JSON.stringify(r));
       process.exitCode = r.ok ? 0 : 1;
+    } else if (cmd === "box-proof" && arg) {
+      const r = await boxProof(arg);
+      console.log(JSON.stringify(r));
+      process.exitCode = r.ok === true ? 0 : 1;
     } else if (cmd === "seed" || cmd === "check-seed") {
       const r = await (cmd === "seed" ? seed() : checkSeed());
       console.log(JSON.stringify(r));
       process.exitCode = r.ok ? 0 : 1;
-    } else { console.error("usage: scenario.ts first-run <setup url> | chat <label> | seed | check-seed"); process.exitCode = 2; }
+    } else { console.error("usage: scenario.ts first-run <setup url> | chat <label> | box-proof <release> | seed | check-seed"); process.exitCode = 2; }
   } catch (e) {
     console.log(`::error::${e instanceof Error ? e.message : String(e)}`);
     process.exitCode = 1;

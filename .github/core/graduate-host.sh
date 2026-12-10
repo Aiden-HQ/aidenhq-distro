@@ -15,6 +15,7 @@
 #                                              on each and left to resume; records <phase>_updated
 #   bash graduate-host.sh check-seed           the seeded data is intact (after a fresh sign-in): records <phase>_data
 #   bash graduate-host.sh chat <label>         scenario.ts chat: records <phase>_chat
+#   bash graduate-host.sh box-proof <release>  scenario.ts box-proof: records <phase>_box_proof (ok, failed or unjudged)
 #   bash graduate-host.sh logs <dir>           the updater's state and journal and the containers' logs, for a failure
 #   bash graduate-host.sh run <candidate> [<baseline>]   by hand: install (the baseline when given), first run, health, chat;
 #                                              with a baseline, then update to the candidate, health, chat; then result
@@ -228,6 +229,18 @@ chat() {
   jq -e '.ok' "$GRAD_DIR/checks/${PHASE}_chat_${label}.json" >/dev/null
 }
 
+# The release proof: ok, failed, or unjudged (an inconclusive proof, no provider set up), which blocks without rejecting.
+box_proof() { # release
+  local rel=$1 t=$SECONDS r
+  core_name "$rel"
+  r=$(bun "$here/scenario.ts" box-proof "$rel" | tail -n 1) || true
+  if jq -e '.ok == true' <<<"$r" >/dev/null 2>&1; then rec "${PHASE}_box_proof" true "$(jq -r .note <<<"$r")"
+  elif jq -e '.ok == false' <<<"$r" >/dev/null 2>&1; then rec "${PHASE}_box_proof" false "$(jq -r .note <<<"$r")"
+  else unjudged "${PHASE}_box_proof" "$(jq -r '.note // empty' <<<"$r" 2>/dev/null || echo "$r")"; fi
+  timing "${PHASE}_box_proof" $((SECONDS - t))
+  jq -e '.ok == true' "$GRAD_DIR/checks/${PHASE}_box_proof.json" >/dev/null
+}
+
 first_run() {
   [ -s "$GRAD_DIR/setup-url" ] || die "no setup link (the install didn't finish)"
   if bun "$here/scenario.ts" first-run "$(cat "$GRAD_DIR/setup-url")"; then rec "${PHASE}_first_run" true "owner signed up and signed in"
@@ -254,6 +267,7 @@ case "${1:-}" in
   health) health "${2:?health <release> [check name]}" "${3:-}" ;;
   update) update "${2:?update <release>}" ;;
   chat) chat "${2:?chat <label>}" ;;
+  box-proof) box_proof "${2:?box-proof <release>}" ;;
   seed) seed ;;
   route) shift; route "$@" ;;
   check-seed) check_seed ;;
@@ -261,9 +275,9 @@ case "${1:-}" in
   run)
     cand=${2:?run <candidate> [<baseline>]} base=${3:-}
     if [ -z "$base" ]; then
-      PHASE=fresh; install_release "$cand" && first_run && health "$cand" && chat first
+      PHASE=fresh; install_release "$cand" && first_run && health "$cand" && chat first && box_proof "$cand"
     else
-      PHASE=upgrade; install_release "$base" && first_run && health "$base" baseline_healthy && update "$cand" && health "$cand" && chat after
+      PHASE=upgrade; install_release "$base" && first_run && health "$base" baseline_healthy && update "$cand" && health "$cand" && chat after && box_proof "$cand"
     fi ;;
   *) sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 2 ;;
 esac
