@@ -70,8 +70,8 @@ jobs:
     if: needs.select.outputs.tag != ''
     name: test (${{ matrix.phase }})
     runs-on: ubuntu-24.04
-    # 120 minutes of work, plus the job's one budget of 65 minutes waiting for GitHub's API limit (graduate-host.sh api_room).
-    timeout-minutes: 185
+    # A two-hop oldest route at its step limits, plus the job's one 65-minute budget waiting for GitHub's API limit (api_room).
+    timeout-minutes: 240
     permissions: {}
     strategy:
       fail-fast: false
