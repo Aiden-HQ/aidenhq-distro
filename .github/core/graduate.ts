@@ -45,9 +45,9 @@ export function verdict(tag: string, baseline: string, checks: Record<string, Ch
   for (const [n, c] of Object.entries(checks)) if (c.ok !== true) failures.push(`${n}: ${c.note}`);
   return { release: tag, baseline, passed: failures.length === 0, failures, checks };
 }
-// The checks a pass needs: the candidate installed fresh, its first run, health and a chat reply; the baseline installed and
-// healthy, the update, the candidate healthy after it and a chat reply on it.
-export const EXPECTED = ["fresh_installed", "fresh_first_run", "fresh_healthy", "fresh_chat_first", "upgrade_installed", "upgrade_first_run", "baseline_healthy", "upgraded", "upgrade_healthy", "upgrade_chat_after"];
+// The checks a pass needs: the candidate installed fresh, its first run, health, a chat reply and its release proof; the baseline
+// installed and healthy, the update, the candidate healthy after it, a chat reply and the release proof on it.
+export const EXPECTED = ["fresh_installed", "fresh_first_run", "fresh_healthy", "fresh_chat_first", "fresh_box_proof", "upgrade_installed", "upgrade_first_run", "baseline_healthy", "upgraded", "upgrade_healthy", "upgrade_chat_after", "upgrade_box_proof"];
 // The oldest supported start (its own phase when the channel has one older than the baseline): installed and seeded with data, taken
 // to the candidate stop by stop with the updater killed at `migrated` on each, and the data and a chat still there.
 export const EXPECTED_OLDEST = ["oldest_installed", "oldest_first_run", "oldest_healthy", "oldest_seeded", "oldest_updated", "oldest_updated_healthy", "oldest_data", "oldest_chat_after"];
