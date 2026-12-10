@@ -18,7 +18,7 @@ const exe = (path: string, body: string) => {
 };
 
 /** A host whose updater answers `update` with `updateOut` and each `status` with the next of `states` (the last one repeats). */
-function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[] } = {}) {
+function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[]; remaining?: number } = {}) {
   const d = mkdtempSync(join(tmpdir(), "grad-host-"));
   dirs.push(d);
   const bin = join(d, "bin");
@@ -26,7 +26,9 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
   // sudo and timeout pass straight through (their flags dropped); curl hands out the fake installer.
   exe(join(bin, "sudo"), 'while [ "${1#--}" != "$1" ]; do shift; done; exec "$@"');
   exe(join(bin, "timeout"), 'shift; exec "$@"');
-  exe(join(bin, "curl"), `while [ "$1" != -o ]; do shift; done; cp "${join(d, "install.sh")}" "$2"`);
+  // curl: GitHub's rate_limit answer from \`ratelimit\` (its core count and reset), or the fake installer for a download.
+  writeFileSync(join(d, "ratelimit"), JSON.stringify({ resources: { core: { remaining: o.remaining ?? 60, reset: Math.floor(Date.now() / 1000) - 100 } } }));
+  exe(join(bin, "curl"), `case "$*" in *rate_limit*) cat "${join(d, "ratelimit")}"; exit 0 ;; esac; while [ "$1" != -o ]; do shift; done; cp "${join(d, "install.sh")}" "$2"`);
   writeFileSync(join(d, "states"), `${(o.states ?? []).join("\n")}\n`);
   exe(
     join(d, "updater"),
@@ -47,7 +49,7 @@ case "$line" in ok*) echo AIDENHQ_SETUP_URL=http://localhost:3121/setup?token=x;
   );
   const run = (args: string[], extra: Record<string, string> = {}) => {
     const r = Bun.spawnSync(["bash", HOST, ...args], {
-      env: { ...process.env, ...extra, PATH: `${bin}:${process.env.PATH}`, GRAD_DIR: join(d, "grad"), PHASE: "upgrade", GRAD_UPDATER: join(d, "updater"), GRAD_STATE: join(d, "state.json"), GRAD_POLL: "0", GRAD_RATE_WAIT: "0", GITHUB_ACTIONS: "" },
+      env: { ...process.env, ...extra, PATH: `${bin}:${process.env.PATH}`, GRAD_DIR: join(d, "grad"), PHASE: "upgrade", GRAD_UPDATER: join(d, "updater"), GRAD_STATE: join(d, "state.json"), GRAD_POLL: "0", GITHUB_ACTIONS: "" },
     });
     return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
   };
@@ -90,7 +92,7 @@ test("an update the command itself refuses fails as before", () => {
   expect(w.check("upgraded").ok).toBe(false);
 });
 
-test("an installer GitHub's API rate-limits is tried again, then unjudged; never the release's failure", () => {
+test("an installer GitHub's API rate-limits waits for the limit's reset and is tried again, then unjudged; never the release's failure", () => {
   const limited = "install failed at fetching the release: GET https://api.github.com/repos/acme/distro/git/ref/tags/x: 403";
   const once = world({ installs: [limited, "ok"] });
   expect(once.run(["install", REL]).code).toBe(0);
@@ -107,4 +109,10 @@ test("an installer GitHub's API rate-limits is tried again, then unjudged; never
   expect(broken.run(["install", REL]).code).not.toBe(0);
   expect(broken.check("upgrade_installed").ok).toBe(false);
   expect(broken.runs()).toHaveLength(1);
-});
+
+  // An address with too few calls left waits for the reset before the first attempt.
+  const low = world({ remaining: 3 });
+  const r = low.run(["install", REL]);
+  expect(r.code).toBe(0);
+  expect(r.out).toContain("has 3 calls left for this address: waiting");
+}, 60_000);

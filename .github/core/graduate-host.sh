@@ -81,6 +81,29 @@ prepare() {
   log "$line"; [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$line" >>"$GITHUB_STEP_SUMMARY"
 }
 
+# Waits until this address has room in GitHub's unauthenticated API limit (an older updater's verification takes about ten calls;
+# `/rate_limit` itself is free): when fewer than 20 calls are left, or <force> (a refusal already said so), until the reset. All
+# waits of a job share one budget of 65 minutes ($GRAD_DIR/api-waited), which the workflow's step and job limits carry on top of
+# the work. A refusal whose reset can't be read waits 5 minutes.
+api_room() { # [force]
+  local r remaining="" reset="" wait waited left
+  r=$(curl -fsS --max-time 20 https://api.github.com/rate_limit 2>/dev/null) || r=""
+  remaining=$(jq -r '.resources.core.remaining // empty' <<<"$r" 2>/dev/null || true); reset=$(jq -r '.resources.core.reset // empty' <<<"$r" 2>/dev/null || true)
+  if [[ "$remaining" =~ ^[0-9]+$ && "$reset" =~ ^[0-9]+$ ]]; then
+    [ -n "${1:-}" ] || [ "$remaining" -lt 20 ] || return 0
+    wait=$((reset - $(date +%s) + 5)); [ "$wait" -gt 0 ] || wait=1
+  else
+    [ -n "${1:-}" ] || return 0
+    remaining=unknown; wait=300
+  fi
+  waited=$(cat "$GRAD_DIR/api-waited" 2>/dev/null || echo 0); left=$((3900 - waited))
+  [ "$left" -gt 0 ] || { log "GitHub's API has $remaining calls left for this address; the job's 65 minutes of waiting are spent"; return 0; }
+  [ "$wait" -le "$left" ] || wait=$left
+  log "GitHub's API has $remaining calls left for this address: waiting ${wait} s for its reset"
+  echo $((waited + wait)) >"$GRAD_DIR/api-waited"
+  sleep "$wait"
+}
+
 install_release() {
   local rel=$1 t=$SECONDS out="$GRAD_DIR/install-$1.log" url
   core_name "$rel"
@@ -91,17 +114,19 @@ install_release() {
   # key out of argv). Local exposure: a runner or a throwaway VM has no tailnet and no inbound route.
   # The key reaches sudo through the environment it preserves by name, never argv (sudo's log records the command line).
   # Older updaters read GitHub's API unauthenticated (60 calls an hour per address, shared by every job on a hosted runner's
-  # address): a 403 or 429 from it is the runner's limit, never the release's. Retried after a wait within the install's one
-  # 40 minutes (the step's own limit is above it, so a verdict is always recorded), then unjudged.
-  local rc=0 try limited="" wait=${GRAD_RATE_WAIT:-300} end=$((SECONDS + 2400))
+  # address): a 403 or 429 from it is the runner's limit, never the release's. The install waits for the address's limit to reset
+  # (api_room) before it starts and again after such a refusal; its own 40 minutes don't count those waits.
+  local rc=0 try limited="" end
+  api_room; end=$((SECONDS + 2400))
   for try in 1 2 3; do
     rc=0
     OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" \
       sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME \
       timeout $((end - SECONDS)) sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1 || rc=$?
     limited=$([ "$rc" != 0 ] && grep -oE 'GET https://api\.github\.com/[^ ]*: (403|429)' "$out" | tail -n 1 || true)
-    [ -n "$limited" ] && [ "$try" -lt 3 ] && [ $((end - SECONDS)) -gt $((wait + 600)) ] || break
-    log "GitHub's API refused the installer ($limited): trying again in $wait s"; sleep "$wait"
+    [ -n "$limited" ] && [ "$try" -lt 3 ] && [ $((end - SECONDS)) -gt 600 ] || break
+    log "GitHub's API refused the installer ($limited)"
+    local before=$SECONDS; api_room 1; end=$((end + SECONDS - before))
   done
   if [ "$rc" = 124 ]; then unjudged "${PHASE}_installed" "$rel's installer didn't finish in 40 minutes"
   elif [ -n "$limited" ]; then unjudged "${PHASE}_installed" "GitHub's API rate-limited $rel's installer on this runner ($limited)"
@@ -204,6 +229,7 @@ check_seed() {
 # by the command, so the state is followed, never the command. Never seeing `migrated` is the harness's miss (unjudged). A run that
 # stays short of good on a stop that is not the candidate is not the candidate's failure either (unjudged: it blocks, never rejects).
 kill_hop() { # release final(true|false)
+  api_room   # before this hop's timers start
   local rel=$1 final=$2 out="$GRAD_DIR/update-$1.log" st phase running killed=0 pid="" end=$((SECONDS + 2400)) busy=$((SECONDS + 300))
   core_name "$rel"
   fail() { if [ "$final" = true ]; then rec "${PHASE}_updated" false "$1"; else unjudged "${PHASE}_updated" "$1 (a stop on the way, not the candidate)"; fi; }
