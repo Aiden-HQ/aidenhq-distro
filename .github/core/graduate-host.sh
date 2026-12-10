@@ -132,8 +132,15 @@ health() { # release [check name]
 update() {
   local rel=$1 t=$SECONDS out="$GRAD_DIR/update-$1.log"
   core_name "$rel"
-  local rc=0
-  sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 || rc=$?
+  local rc=0 busy=$((SECONDS + 300))
+  # The baseline's updater refuses at once while its lock is held (the kernel's settings push after first sign-up, a minute loop
+  # holds it for seconds): retried for up to 5 minutes, then the refusal fails the check as before. Later releases wait themselves.
+  while :; do
+    rc=0
+    sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 || rc=$?
+    [ "$rc" != 0 ] && grep -q 'another updater command is running' "$out" && [ "$SECONDS" -lt "$busy" ] || break
+    log "updater lock busy; retrying"; sleep 5
+  done
   if [ "$rc" = 0 ]; then rec upgraded true "$(tail -n 1 "$out")"
   elif [ "$rc" = 124 ]; then unjudged upgraded "the update didn't return in 40 minutes"
   else rec upgraded false "$(tail -n 3 "$out" | tr '\n' ' ')"; fi
