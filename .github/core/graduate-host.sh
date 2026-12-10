@@ -9,7 +9,7 @@
 #   bash graduate-host.sh health <release>     the updater's state is good on <release>, every running AidenHQ container runs an
 #                                              image <release>'s manifest names, and the board answers: records <phase>_healthy
 #   bash graduate-host.sh update <release>     the installed updater moves the server to <release> (its owner verb, the path an
-#                                              Update now takes after review): records upgraded
+#                                              Update now takes after review), followed until its run settles: records upgraded
 #   bash graduate-host.sh seed                 scenario.ts seed: data the update must carry; records <phase>_seeded
 #   bash graduate-host.sh route <release>...   oldest-start phase: update to each release in order, the updater killed at `migrated`
 #                                              on each and left to resume; records <phase>_updated
@@ -25,7 +25,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 : "${GRAD_DIR:=$HOME/graduate-core}" "${GITHUB_REPOSITORY:=Aiden-HQ/aidenhq-distro}" "${PHASE:=fresh}"
 export GRAD_DIR GITHUB_REPOSITORY PHASE
 [ -d "$GRAD_DIR" ] || mkdir -m 0700 "$GRAD_DIR"
-UPDATER=/usr/local/lib/aidenhq/aidenhq-updater
+UPDATER=${GRAD_UPDATER:-/usr/local/lib/aidenhq/aidenhq-updater}   # GRAD_UPDATER: the flow test's fake
 NEED_GB=70   # the installer refuses below 60 GB free on /var/lib; the update's images need room on top
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 die() { echo "::error::$*"; exit 1; }
@@ -89,11 +89,20 @@ install_release() {
   # As a new user runs it: the published file through sh; the key and owner email from the environment (the installer keeps the
   # key out of argv). Local exposure: a runner or a throwaway VM has no tailnet and no inbound route.
   # The key reaches sudo through the environment it preserves by name, never argv (sudo's log records the command line).
-  local rc=0
-  OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" \
-    sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME \
-    timeout 2400 sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1 || rc=$?
+  # Older updaters read GitHub's API unauthenticated (60 calls an hour per address, shared by every job on a hosted runner's
+  # address): a 403 or 429 from it is the runner's limit, never the release's. Retried after a wait, then unjudged.
+  local rc=0 try limited=""
+  for try in 1 2 3; do
+    rc=0
+    OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" \
+      sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME \
+      timeout 2400 sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1 || rc=$?
+    limited=$([ "$rc" != 0 ] && grep -oE 'GET https://api\.github\.com/[^ ]*: (403|429)' "$out" | tail -n 1 || true)
+    [ -n "$limited" ] && [ "$try" -lt 3 ] || break
+    log "GitHub's API refused the installer ($limited): trying again in ${GRAD_RATE_WAIT:-300} s"; sleep "${GRAD_RATE_WAIT:-300}"
+  done
   if [ "$rc" = 124 ]; then unjudged "${PHASE}_installed" "$rel's installer didn't finish in 40 minutes"
+  elif [ -n "$limited" ]; then unjudged "${PHASE}_installed" "GitHub's API rate-limited $rel's installer on this runner ($limited)"
   elif [ "$rc" = 0 ]; then
     url=$(sed -n 's/^AIDENHQ_SETUP_URL=//p' "$out" | tail -n 1)
     if [ -n "$url" ]; then
@@ -145,12 +154,27 @@ update() {
     [ "$rc" != 0 ] && grep -q 'another updater command is running' "$out" && [ "$SECONDS" -lt "$busy" ] || break
     log "updater lock busy; retrying"; sleep 5
   done
-  if [ "$rc" = 0 ]; then rec upgraded true "$(tail -n 1 "$out")"
+  cat "$out"
+  if [ "$rc" = 0 ]; then settle "$rel" $((t + ${GRAD_UPDATE_SECONDS:-2400})) "$(tail -n 1 "$out")"
   elif [ "$rc" = 124 ]; then unjudged upgraded "the update didn't return in 40 minutes"
   else rec upgraded false "$(tail -n 3 "$out" | tr '\n' ' ')"; fi
-  cat "$out"
   timing upgrade $((SECONDS - t))
   jq -e '.ok' "$GRAD_DIR/checks/upgraded.json" >/dev/null
+}
+
+# The command's success is not the update's end: an updater that replaced itself hands the run to its restarted service and returns
+# at once, and the service pulls, migrates and starts in the background. The run is followed in the state, within the update's own
+# 40 minutes: good on <release> passes, a failed phase fails, still on its way when time is up is unjudged.
+settle() { # release deadline(SECONDS) note
+  local rel=$1 end=$2 note=$3 st running phase
+  while :; do
+    st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
+    running=$(jq -r '.running // ""' <<<"$st" 2>/dev/null || true); phase=$(jq -r '.phase // ""' <<<"$st" 2>/dev/null || true)
+    if [ "$running" = "$rel" ] && [ "$phase" = good ]; then rec upgraded true "$note"; return 0; fi
+    case "$phase" in failed*) rec upgraded false "the run to $rel ended $phase (${running:-nothing} running)"; return 0 ;; esac
+    [ "$SECONDS" -lt "$end" ] || { unjudged upgraded "the run to $rel didn't settle in 40 minutes (${running:-nothing} in phase ${phase:-unknown})"; return 0; }
+    sleep "${GRAD_POLL:-5}"
+  done
 }
 
 seed() {
@@ -242,6 +266,9 @@ logs() {
   sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' >"$dir/containers.txt" 2>&1 || true
   for c in $(sudo docker ps -a --filter label=com.docker.compose.project --format '{{.Names}}'); do sudo docker logs --tail 500 "$c" >"$dir/$c.log" 2>&1 || true; done
   cp "$GRAD_DIR"/install-*.log "$GRAD_DIR"/update-*.log "$dir/" 2>/dev/null || true
+  # The teammates and modules as the database holds them: a chat refused for its teammate is read from here.
+  local pg; pg=$(sudo docker ps --filter label=com.docker.compose.service=postgres --format '{{.Names}}' | head -n 1)
+  [ -z "$pg" ] || sudo docker exec "$pg" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select key, module, enabled, internal from core.agents order by key" -c "select * from core.modules order by 1"' >"$dir/db.txt" 2>&1 || true
   # Secrets never leave: the setup token and the model key are scrubbed from everything collected.
   sudo chown -R "$(id -u)" "$dir"
   find "$dir" -type f -exec sed -i -e 's/token=[A-Za-z0-9_-]*/token=…/g' -e 's/sk-or-[A-Za-z0-9_-]*/sk-or-…/g' {} +
