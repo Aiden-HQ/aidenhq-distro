@@ -308,9 +308,9 @@ test("the incident: with 12.10.1 a stop, 12.8.12 reaches 12.10.1 then 12.10.2; 1
   expect(unreachable(fixed, man("core-2026.12.10.3"), minFrom)).toBeNull();
   expect(promoted(fixed, man("core-2026.12.10.3"), minFrom)).toEqual({ newest: "core-2026.12.10.3", stops: ["core-2026.12.8.12", "core-2026.12.10.1"] });
   // A release that would strand the host the channel serves today is refused: 12.10.4 needs an unlisted release.
-  expect(unreachable(fixed, { release: "core-2026.12.10.4", min_from: "core-2026.12.10.3", kernel: KERNEL }, { ...minFrom, "core-2026.12.10.3": "core-2026.12.8.12" })).toMatch(/cannot reach core-2026.12.10.4/);
+  expect(unreachable(fixed, { release: "core-2026.12.10.4", min_from: "core-2026.12.10.3" }, { ...minFrom, "core-2026.12.10.3": "core-2026.12.8.12" })).toMatch(/cannot reach core-2026.12.10.4/);
   // The next cut declares the newest stop as its min_from, and that is promotable.
-  const nextCut = { release: "core-2026.12.11", min_from: "core-2026.12.10.1", kernel: KERNEL };
+  const nextCut = { release: "core-2026.12.11", min_from: "core-2026.12.10.1" };
   expect(unreachable(fixed, nextCut, minFrom)).toBeNull();
 });
 

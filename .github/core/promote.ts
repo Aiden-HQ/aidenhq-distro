@@ -46,12 +46,13 @@ export function unreachable(c: Channel, m: Pick<Cut, "release" | "min_from" | "c
   const before = [...(c.newest ? [c.newest] : []), ...c.stops];
   // The route runs over what the channel already lists, plus `m`: a prerequisite only now joining the stops (kept for retention)
   // was never graduated as a stop, so no host may depend on it, except in the first promotion, which names its own.
-  const listed: Listed[] = [...after.stops.filter((s) => s !== m.release && (!c.newest || before.includes(s))).map((release) => ({ release, min_from: mf(release) })), m];
+  const others: Listed[] = after.stops.filter((s) => s !== m.release && (!c.newest || before.includes(s))).map((release) => ({ release, min_from: mf(release) }));
+  const listed = [...others, m], gate = others.map((x) => x.release);
   const starts = new Set([...before, ...before.map(mf), ...listed.map((x) => x.min_from)].filter((x): x is string => !!x));
   for (const start of starts) {
     let run = start;
     for (let hops = 0; run !== m.release; hops++) {
-      const pick = hops < listed.length + 1 ? select(listed, after.stops, run) : null;
+      const pick = hops < listed.length + 1 ? select(listed, gate, run) : null;
       if (!pick) return `a host on ${start} stops at ${run} and cannot reach ${m.release} (needs ${m.min_from ?? "nothing"} first): promote the release it needs first`;
       run = pick.release;
     }
