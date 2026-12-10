@@ -1,6 +1,8 @@
 # Copies a published release's multi-arch images (by digest, from its release file's `images`) to Polygon's Artifact Registry,
-# which hosted AidenHQ deploys from. Dispatched by release.yml's graduate job once the release is published, or by hand
-# (Actions > mirror-ar > Run workflow, release = the name) to re-run it; the copy is idempotent.
+# which hosted AidenHQ deploys from. Dispatched by release.yml's and release-core.yml's mirror jobs once the release is published,
+# or by hand (Actions > mirror-ar > Run workflow, release = the name) to re-run it; the copy is idempotent. A legacy release
+# (2026.11.18) reads releases/<name>.json; a core release (core-2026.12.10.21) reads core/releases/<name>.json, whose images also
+# include the pinned upstream images (postgres, caddy, ...), copied by digest like ours.
 # Authenticates with GitHub's OIDC token through Workload Identity Federation: no secret. Three repo variables (Settings >
 # Secrets and variables > Actions > Variables) configure it:
 #   GCP_WORKLOAD_IDENTITY_PROVIDER  the provider's full name (projects/<n>/locations/global/workloadIdentityPools/<pool>/providers/<p>)
@@ -15,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: "The published release to mirror (e.g. 2026.11.18)"
+        description: "The published release to mirror (e.g. 2026.11.18, or core-2026.12.10.21)"
         required: true
 permissions: {}
 concurrency: mirror-ar-${{ inputs.release }}
@@ -34,7 +36,8 @@ jobs:
     steps:
       - id: gate
         run: |
-          [[ "$TAG" =~ ^v?[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$TAG isn't a release name (2026.11.18, 2026.11.18.1, v2026.12.20)"; exit 1; }
+          [[ "$TAG" =~ ^(core-|v)?[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$TAG isn't a release name (2026.11.18, 2026.11.18.1, v2026.12.20, core-2026.12.10.21)"; exit 1; }
+          case "$TAG" in core-*) echo "manifest=core/releases/$TAG.json" >> "$GITHUB_OUTPUT" ;; *) echo "manifest=releases/$TAG.json" >> "$GITHUB_OUTPUT" ;; esac
           if [ -z "$WIF_PROVIDER" ] || [ -z "$WIF_SERVICE_ACCOUNT" ] || [ -z "$AR_REPOSITORY" ]; then
             msg="mirror-ar skipped: set the repo variables GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and AR_REPOSITORY to mirror $TAG to Artifact Registry"
             echo "::notice::$msg"; echo "### $msg" >> "$GITHUB_STEP_SUMMARY"
@@ -59,11 +62,13 @@ jobs:
         with:
           ref: refs/tags/${{ inputs.release }}
           persist-credentials: false
-      - name: The release file's images are ghcr digests
+      - name: The release file's images are digests
         if: steps.gate.outputs.configured == 'true'
+        env:
+          MANIFEST: ${{ steps.gate.outputs.manifest }}
         run: |
-          jq -e '.images | type == "object" and length > 0 and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*$")) and (.value | type == "string" and test("^ghcr\\.io/aiden-hq/[a-z0-9][a-z0-9._-]*@sha256:[0-9a-f]{64}$")))' "releases/$TAG.json" >/dev/null \
-            || { echo "::error::releases/$TAG.json has no images, or they aren't name -> ghcr.io/aiden-hq/<name>@sha256:<digest>"; exit 1; }
+          jq -e '.images | type == "object" and length > 0 and all(to_entries[]; (.key | test("^[a-z0-9][a-z0-9._-]*$")) and (.value | type == "string" and test("^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+@sha256:[0-9a-f]{64}$")))' "$MANIFEST" >/dev/null \
+            || { echo "::error::$MANIFEST has no images, or they aren't name -> <registry>/<path>@sha256:<digest>"; exit 1; }
       - id: auth
         if: steps.gate.outputs.configured == 'true'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
@@ -79,10 +84,12 @@ jobs:
           registry: ${{ steps.gate.outputs.host }}
           username: oauth2accesstoken
           password: ${{ steps.auth.outputs.access_token }}
-      # Each ghcr digest (public pull) is copied under <repo>/<name>:<release>: imagetools create of one index source copies the
+      # Each digest (public pull, ghcr or the pinned upstream) is copied under <repo>/<name>:<release>: imagetools create of one index source copies the
       # manifests and blobs as they are, so the digest is unchanged, and the check below fails the run if it ever isn't.
       - name: Copy every image by digest
         if: steps.gate.outputs.configured == 'true'
+        env:
+          MANIFEST: ${{ steps.gate.outputs.manifest }}
         run: |
           n=0
           while read -r name src; do
@@ -93,8 +100,9 @@ jobs:
               || { echo "::error::$dst@$digest isn't in Artifact Registry after the copy"; exit 1; }
             [ "$got" = "$digest" ] || { echo "::error::$name: copied digest $got differs from $digest"; exit 1; }
             archs=$(docker buildx imagetools inspect --raw "$dst@$digest" | jq -r '[.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest") | .platform.architecture] | sort | join(",")')
-            [ "$archs" = "amd64,arm64" ] || { echo "::error::$name in Artifact Registry has platforms '$archs', not amd64 and arm64"; exit 1; }
+            jq -en --arg a "$archs" '($a | split(",")) as $p | ($p | index("amd64")) and ($p | index("arm64"))' >/dev/null \
+              || { echo "::error::$name in Artifact Registry has platforms '$archs', not amd64 and arm64"; exit 1; }
             echo "mirrored $name $digest"
             n=$((n + 1))
-          done < <(jq -r '.images | to_entries[] | "\(.key) \(.value)"' "releases/$TAG.json")
+          done < <(jq -r '.images | to_entries[] | "\(.key) \(.value)"' "$MANIFEST")
           echo "### mirrored $n images of $TAG to $AR_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
