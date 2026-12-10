@@ -1,0 +1,47 @@
+# The weekly security rebuild of the new-core line (README "New-core releases"). Images take the distro's security upgrades at build
+# time (release-core.yml passes each build the ISO week as SECURITY_REFRESH, so the registry cache is busted weekly): this cuts the
+# stable newest's own product code again, as a new release through the existing cut. Stage 2 then dispatches graduate-core, which
+# promotes it on a pass; a rebuild that fails graduation changes nothing for installs.
+#   bun .github/core/graduate.ts rebuild   says skip while a newer cut waits or nothing is promoted yet
+name: core-weekly
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: core-weekly
+  cancel-in-progress: false
+jobs:
+  rebuild:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - id: pick
+        run: bun .github/core/graduate.ts rebuild
+      - name: Cut it
+        if: steps.pick.outputs.skip == ''
+        env:
+          KERNEL: ${{ steps.pick.outputs.kernel }}
+          LEGACY: ${{ steps.pick.outputs.legacy }}
+        run: |
+          printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
+            | curl -fsS -H @- -X POST "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/release-core.yml/dispatches" \
+              -d "$(jq -n --arg k "$KERNEL" --arg l "$LEGACY" '{ref: "main", inputs: ({kernel: $k, notes: "Weekly security rebuild: the same product code on the distro'"'"'s current security upgrades"} + (if $l == "" then {} else {legacy_sha: $l} end))}')"
+          echo "started release-core for $KERNEL" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Skipped
+        if: steps.pick.outputs.skip != ''
+        env:
+          WHY: ${{ steps.pick.outputs.skip }}
+        run: echo "skipped, $WHY" | tee -a "$GITHUB_STEP_SUMMARY"

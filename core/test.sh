@@ -181,6 +181,11 @@ if (TS_AUTHKEY="tskey-auth-xyz"; export TS_AUTHKEY; run --no-tailscale) && [ ! -
 run || true
 if grep -qx -- "--release" "$work/log/updater-env" && grep -qx "$REL" "$work/log/updater-env"; then ok "the updater gets the baked release name"; else bad "release arg: $(cat "$work/log/updater-env" 2>/dev/null)"; fi
 
+# 3f. A host that already runs the core is not pinned to the baked release: the updater's stop selection decides (a rerun on a host
+#     below a stop must not jump past it).
+rm -f "$work/log/updater-env"; : >"$work/core-state-rerun.json"
+if (CORE_STATE="$work/core-state-rerun.json"; export CORE_STATE; run) && [ -s "$work/log/updater-env" ] && ! grep -qx -- "--release" "$work/log/updater-env" && ! grep -qx "$REL" "$work/log/updater-env"; then ok "a rerun on a core host leaves the release to the updater's stop selection"; else bad "rerun pin: $(cat "$work/out") / $(cat "$work/log/updater-env" 2>/dev/null)"; fi
+
 # 4. Host refusals, each named: not systemd, not apt, not noble, little RAM, little disk.
 rmdir "$work/systemd"
 if run --dry-run; then bad "a non-systemd host passed"; elif has "does not run systemd"; then ok "a host without systemd is refused"; else bad "systemd: $(cat "$work/out")"; fi

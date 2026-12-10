@@ -36,32 +36,47 @@ function next(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">): 
   return { newest: m.release, stops: [...stops].sort(compareCore) };
 }
 
-/** Why `m` can't be promoted onto `c` (null: it can). The channel only moves forward, and every host that could move before (one on a
- * listed release, or on a release a listed one names as `min_from`) must still arrive at `m` through the rule an updater applies.
- * `minFrom` holds each listed release's own `min_from` (its manifest) and the one `m` names: a missing entry is an error. */
-export function unreachable(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">, minFrom: Record<string, string | null>): string | null {
-  if (c.newest && compareCore(m.release, c.newest) <= 0) return `${m.release} is not newer than the channel's newest, ${c.newest}`;
+type Promo = Pick<Cut, "release" | "min_from" | "checkpoint">;
+
+/** The hosts a promotion must keep serving and the routes they take: `starts` is every release a host could be on (a listed one,
+ * or one a listed release names as `min_from`), `listed`/`gate` the channel the updater will read. The route runs over what the
+ * channel already lists, plus `m`: a prerequisite only now joining the stops (kept for retention) was never graduated as a stop, so
+ * no host may depend on it, except in the first promotion, which names its own. `minFrom` holds each listed release's own `min_from`
+ * (its manifest) and the one `m` names: a missing entry is an error. */
+export function plan(c: Channel, m: Promo, minFrom: Record<string, string | null>) {
   const mf = (r: string): string | null => { if (!(r in minFrom)) throw new Error(`the channel lists ${r} but its manifest was not read`); return minFrom[r]!; };
   const after = next(c, m);
   const before = [...(c.newest ? [c.newest] : []), ...c.stops];
-  // The route runs over what the channel already lists, plus `m`: a prerequisite only now joining the stops (kept for retention)
-  // was never graduated as a stop, so no host may depend on it, except in the first promotion, which names its own.
   const others: Listed[] = after.stops.filter((s) => s !== m.release && (!c.newest || before.includes(s))).map((release) => ({ release, min_from: mf(release) }));
   const listed = [...others, m], gate = others.map((x) => x.release);
-  const starts = new Set([...before, ...before.map(mf), ...listed.map((x) => x.min_from)].filter((x): x is string => !!x));
-  for (const start of starts) {
-    let run = start;
-    for (let hops = 0; run !== m.release; hops++) {
-      const pick = hops < listed.length + 1 ? select(listed, gate, run) : null;
-      if (!pick) return `a host on ${start} stops at ${run} and cannot reach ${m.release} (needs ${m.min_from ?? "nothing"} first): promote the release it needs first`;
-      run = pick.release;
+  const starts = [...new Set([...before, ...before.map(mf), ...listed.map((x) => x.min_from)].filter((x): x is string => !!x))].sort(compareCore);
+  /** The releases a host on `from` takes, in order, until it reaches `m` (a host with nothing to take stops short of it). */
+  const route = (from: string): string[] => {
+    const out: string[] = [];
+    for (let run = from; run !== m.release && out.length <= listed.length; ) {
+      const pick = select(listed, gate, run);
+      if (!pick) break;
+      out.push((run = pick.release));
     }
+    return out;
+  };
+  return { after, starts, route };
+}
+
+/** Why `m` can't be promoted onto `c` (null: it can). The channel only moves forward, and every host that could move before must
+ * still arrive at `m` through the rule an updater applies. */
+export function unreachable(c: Channel, m: Promo, minFrom: Record<string, string | null>): string | null {
+  if (c.newest && compareCore(m.release, c.newest) <= 0) return `${m.release} is not newer than the channel's newest, ${c.newest}`;
+  const { starts, route } = plan(c, m, minFrom);
+  for (const start of starts) {
+    const hops = route(start);
+    if (hops.at(-1) !== m.release) return `a host on ${start} stops at ${hops.at(-1) ?? start} and cannot reach ${m.release} (needs ${m.min_from ?? "nothing"} first): promote the release it needs first`;
   }
   return null;
 }
 
 /** The channel after promoting `m`; throws when `unreachable`. */
-export function promoted(c: Channel, m: Pick<Cut, "release" | "min_from" | "checkpoint">, minFrom: Record<string, string | null>): Channel {
+export function promoted(c: Channel, m: Promo, minFrom: Record<string, string | null>): Channel {
   const why = unreachable(c, m, minFrom);
   if (why) throw new Error(why);
   return next(c, m);

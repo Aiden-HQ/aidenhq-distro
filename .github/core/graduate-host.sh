@@ -10,6 +10,10 @@
 #                                              image <release>'s manifest names, and the board answers: records <phase>_healthy
 #   bash graduate-host.sh update <release>     the installed updater moves the server to <release> (its owner verb, the path an
 #                                              Update now takes after review): records upgraded
+#   bash graduate-host.sh seed                 scenario.ts seed: data the update must carry; records <phase>_seeded
+#   bash graduate-host.sh route <release>...   oldest-start phase: update to each release in order, the updater killed at `migrated`
+#                                              on each and left to resume; records <phase>_updated
+#   bash graduate-host.sh check-seed           the seeded data is intact (after a fresh sign-in): records <phase>_data
 #   bash graduate-host.sh chat <label>         scenario.ts chat: records <phase>_chat
 #   bash graduate-host.sh logs <dir>           the updater's state and journal and the containers' logs, for a failure
 #   bash graduate-host.sh run <candidate> [<baseline>]   by hand: install (the baseline when given), first run, health, chat;
@@ -149,6 +153,72 @@ update() {
   jq -e '.ok' "$GRAD_DIR/checks/upgraded.json" >/dev/null
 }
 
+seed() {
+  local r
+  r=$(bun "$here/scenario.ts" seed | tail -n 1) || true
+  if jq -e '.ok == true' <<<"$r" >/dev/null 2>&1; then rec "${PHASE}_seeded" true "$(jq -r .note <<<"$r")"
+  else rec "${PHASE}_seeded" false "$(jq -r '.note // empty' <<<"$r" 2>/dev/null || echo "$r")"; fi
+  jq -e '.ok' "$GRAD_DIR/checks/${PHASE}_seeded.json" >/dev/null
+}
+
+check_seed() {
+  local r
+  r=$(bun "$here/scenario.ts" check-seed | tail -n 1) || true
+  if jq -e '.ok == true' <<<"$r" >/dev/null 2>&1; then rec "${PHASE}_data" true "$(jq -r .note <<<"$r")"
+  else rec "${PHASE}_data" false "$(jq -r '.note // empty' <<<"$r" 2>/dev/null || echo "$r")"; fi
+  jq -e '.ok' "$GRAD_DIR/checks/${PHASE}_data.json" >/dev/null
+}
+
+# One hop with the updater killed the moment its state reads `migrated` (the database is migrated, nothing started): its own restart
+# must resume the run and reach good on <release>. A hop whose release carries a new updater binary is finished by the service, not
+# by the command, so the state is followed, never the command. Never seeing `migrated` is the harness's miss (unjudged). A run that
+# stays short of good on a stop that is not the candidate is not the candidate's failure either (unjudged: it blocks, never rejects).
+kill_hop() { # release final(true|false)
+  local rel=$1 final=$2 out="$GRAD_DIR/update-$1.log" st phase running killed=0 pid="" end=$((SECONDS + 2400)) busy=$((SECONDS + 300))
+  core_name "$rel"
+  fail() { if [ "$final" = true ]; then rec "${PHASE}_updated" false "$1"; else unjudged "${PHASE}_updated" "$1 (a stop on the way, not the candidate)"; fi; }
+  while [ "$SECONDS" -lt "$end" ]; do
+    if [ -z "$pid" ]; then sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 & pid=$!; fi
+    st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
+    running=$(jq -r '.running // ""' <<<"$st" 2>/dev/null || true); phase=$(jq -r '.phase // ""' <<<"$st" 2>/dev/null || true)
+    if [ "$phase" = migrated ]; then sudo pkill -KILL -x aidenhq-updater || true; killed=1; log "killed the updater at migrated on the way to $rel"; break; fi
+    if { [ "$running" = "$rel" ] && [ "$phase" = good ]; }; then break; fi
+    case "$phase" in failed*) break ;; esac
+    if ! kill -0 "$pid" 2>/dev/null; then
+      # The previous hop's settings push may still hold the updater's lock (as in update()): retried for up to 5 minutes.
+      if grep -q 'another updater command is running' "$out" 2>/dev/null && [ "$SECONDS" -lt "$busy" ]; then log "updater lock busy; retrying"; pid=""; sleep 5; continue; fi
+    fi
+    sleep 1
+  done
+  [ -z "$pid" ] || wait "$pid" 2>/dev/null || true
+  if [ "$killed" = 0 ]; then
+    case "$phase" in
+      failed*) fail "the run on the way to $rel ended $phase before migrated" ;;
+      *) unjudged "${PHASE}_updated" "the updater never showed migrated on the way to $rel (${phase:-no state} when polling ended)" ;;
+    esac
+    return 1
+  fi
+  sudo systemctl start aidenhq-updater || true
+  end=$((SECONDS + 1800))
+  while :; do
+    st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
+    running=$(jq -r '.running // ""' <<<"$st"); phase=$(jq -r '.phase // ""' <<<"$st")
+    [ "$running" = "$rel" ] && [ "$phase" = good ] && return 0
+    case "$phase" in failed*) fail "after the kill the run on the way to $rel ended $phase"; return 1 ;; esac
+    [ "$SECONDS" -lt "$end" ] || { fail "30 minutes after the kill the updater says ${running:-nothing} in phase ${phase:-unknown}, not $rel good"; return 1; }
+    sleep 5
+  done
+}
+
+route() { # release...: every stop in order, the candidate last
+  local t=$SECONDS rel
+  [ "$#" -gt 0 ] || die "route <release>..."
+  local last=${*: -1}
+  for rel in "$@"; do kill_hop "$rel" "$([ "$rel" = "$last" ] && echo true || echo false)" || { timing route $((SECONDS - t)); return 1; }; done
+  rec "${PHASE}_updated" true "$* reached good, the updater killed at migrated on each"
+  timing route $((SECONDS - t))
+}
+
 chat() {
   local label=$1 t=$SECONDS r
   r=$(bun "$here/scenario.ts" chat "$label" | tail -n 1) || true
@@ -184,6 +254,9 @@ case "${1:-}" in
   health) health "${2:?health <release> [check name]}" "${3:-}" ;;
   update) update "${2:?update <release>}" ;;
   chat) chat "${2:?chat <label>}" ;;
+  seed) seed ;;
+  route) shift; route "$@" ;;
+  check-seed) check_seed ;;
   logs) logs "${2:-}" ;;
   run)
     cand=${2:?run <candidate> [<baseline>]} base=${3:-}

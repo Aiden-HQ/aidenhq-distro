@@ -373,8 +373,10 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
 
 ### New-core graduation
 
-`graduate-core.yml` (dispatched by hand on main with the tag to graduate; it never picks one by itself) tests one core
-pre-release the way users meet it, on
+`graduate-core.yml` tests one core pre-release the way users meet it. Stage 2 of `release-core.yml` dispatches it on main with
+the exact tag once the release is published (a second dispatch for a tag the channel already has selects nothing), and a person
+can dispatch it by hand the same way; it never picks a tag by itself. A pass promotes the release to stable; a missing or
+inconclusive check never does. It runs on
 fresh GitHub-hosted Ubuntu 24.04 runners with no token (the only secret is the spend-capped `GRADUATE_OPENROUTER_KEY`):
 
 - **fresh**: the candidate's own published `install.sh`, `--exposure local`, as a new user runs it; then first run over HTTP
@@ -383,6 +385,12 @@ fresh GitHub-hosted Ubuntu 24.04 runners with no token (the only secret is the s
 - **upgrade**: the baseline the same way (the channel's newest; before anything is promoted, the `baseline` input, a core
   release before the candidate that its `min_from` allows), then the installed updater's own move to the candidate
   (`aidenhq-updater update <tag>`), health on the candidate and a chat reply.
+- **oldest**: the oldest install the channel still serves (the lowest `min_from` of a listed release, once the candidate is
+  promoted), installed with its own `install.sh` and seeded with data (a chat holding a marker, beside the owner account). It
+  takes the candidate's route stop by stop, as stop selection picks it (`aidenhq-updater update <stop>` in order); on every
+  hop the updater is killed the moment its state reads `migrated` and must reach `good` on resume. Then the seeded chat is
+  read back through a fresh sign-in, and a chat gets a reply. A hop that never showed `migrated` is the harness's miss and blocks
+  promotion without rejecting the candidate.
 
 Every expected check must run and pass (`.github/core/graduate.ts` `EXPECTED`); the `result.json` it writes is what
 `.github/core/promote.ts` takes; it writes the channel on main with the releases App. The result names the baseline, and
@@ -392,6 +400,13 @@ keep any release, a rehearsal for one, from ever graduating); a baseline failure
 retried. The same scripts run by hand on any fresh Ubuntu
 24.04 server with passwordless sudo: `bash .github/core/graduate-host.sh run <candidate> [<baseline>]` (Bun on PATH;
 `OPENROUTER_KEY` for the chat).
+
+**The weekly security rebuild.** Every image build in `release-core.yml` passes the ISO week as `SECURITY_REFRESH` (the
+product's Dockerfiles apply the distro's security upgrades in a layer that reads it), so the registry build cache cannot serve a
+previous week's upgrade layer. `core-weekly.yml` (Mondays, or by hand) cuts the stable newest's own product code again through
+that same cut (its kernel and `legacy` sha), which graduates and promotes like any release; it skips while a newer cut waits or
+nothing is promoted yet. `core/install.sh` on a host that already runs the core does not pin the baked release: the updater's
+stop selection decides, so a rerun never jumps past a stop.
 
 ### get.aidenhq.ai
 

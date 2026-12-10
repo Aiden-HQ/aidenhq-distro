@@ -521,7 +521,9 @@ main() {
   [ "$NO_TS" != 1 ] || set -- "$@" --no-tailscale
   [ "$ONE_CLICK" != 1 ] || set -- "$@" --one-click --setup-token-hash "$TOKEN_HASH"
   [ -z "$RELEASE" ] || set -- "$@" --release "$RELEASE"
-  [ "$NAME" != "$DEFAULT_RELEASE" ] || [ -n "$RELEASE" ] || set -- "$@" --release "$NAME"
+  # A fresh host installs the release this installer was baked for. A host that already runs the core (its state file exists, in a directory only root reads) is left
+  # to the updater's own selection: it takes every stop on its way, so a rerun never jumps past one (a pinned name would).
+  [ "$NAME" != "$DEFAULT_RELEASE" ] || [ -n "$RELEASE" ] || as_root test -e "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}" || set -- "$@" --release "$NAME"
   # shellcheck disable=SC2154
   as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" "$BIN" "$@"
 }

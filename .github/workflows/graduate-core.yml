@@ -11,7 +11,10 @@
 #   promote  (the releases App) promote.ts with that result writes the channel on main; it refuses any other tag or verdict.
 #   reject   (contents: write) only when a check ran and said no: the candidate's notes get `graduation: failed <run>`, so it is
 #            refused until that line is deleted. A harness failure (a step cut short, a missing check) marks nothing.
-# Dispatch only (Actions > graduate-core > Run workflow, with a tag); from main; one run at a time. No pull_request_target: a
+# Dispatched by release-core's stage 2 with the exact tag (or by hand: Actions > graduate-core > Run workflow); from main; one run
+# at a time. A tag the channel already has selects nothing.
+#   oldest   (no token) the oldest supported install, seeded with data, taken to the candidate stop by stop with the updater killed
+#            at `migrated` on each hop; it must reach good with the data intact. No pull_request_target: a
 # release's code runs only in the test jobs, which hold no token; their only secret is GRADUATE_OPENROUTER_KEY (spend-capped).
 name: graduate-core
 on:
@@ -38,9 +41,13 @@ jobs:
     outputs:
       tag: ${{ steps.pick.outputs.tag }}
       baseline: ${{ steps.pick.outputs.baseline }}
+      oldest: ${{ steps.pick.outputs.oldest }}
+      route: ${{ steps.pick.outputs.route }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Main as it is when this run starts, not when it was dispatched: a run queued behind another reads the channel that one wrote.
+          ref: main
           persist-credentials: false
       - name: Pinned Bun
         run: sh .github/release/install-bun.sh
@@ -54,10 +61,13 @@ jobs:
           {
             echo "Candidate: $(grep -h '^tag=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)"
             echo "Baseline: $(grep -h '^baseline=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)"
+            echo "Oldest start: $(grep -h '^oldest=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-), then: $(grep -h '^route=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)"
           } >> "$GITHUB_STEP_SUMMARY"
 
   test:
     needs: select
+    # An already promoted (or superseded) tag selects nothing: the dispatch after a release cut may run twice.
+    if: needs.select.outputs.tag != ''
     name: test (${{ matrix.phase }})
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -65,10 +75,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [fresh, upgrade]
+        phase: [fresh, upgrade, oldest]
     env:
       TAG: ${{ needs.select.outputs.tag }}
       BASELINE: ${{ needs.select.outputs.baseline }}
+      OLDEST: ${{ needs.select.outputs.oldest }}
+      ROUTE: ${{ needs.select.outputs.route }}
       PHASE: ${{ matrix.phase }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,11 +98,11 @@ jobs:
           mkdir -m 0700 "$RUNNER_TEMP/grad"
           echo "GRAD_DIR=$RUNNER_TEMP/grad" >> "$GITHUB_ENV"
           bash .github/core/graduate-host.sh prepare
-      - name: Install (${{ matrix.phase == 'fresh' && 'the candidate' || 'the baseline' }}) with its own installer
+      - name: Install (${{ matrix.phase == 'fresh' && 'the candidate' || matrix.phase == 'oldest' && 'the oldest start' || 'the baseline' }}) with its own installer
         timeout-minutes: 45
         env:
           OPENROUTER_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
-        run: bash .github/core/graduate-host.sh install "${{ matrix.phase == 'fresh' && needs.select.outputs.tag || needs.select.outputs.baseline }}"
+        run: bash .github/core/graduate-host.sh install "${{ matrix.phase == 'fresh' && needs.select.outputs.tag || matrix.phase == 'oldest' && needs.select.outputs.oldest || needs.select.outputs.baseline }}"
       - name: First run
         timeout-minutes: 10
         env:
@@ -98,11 +110,21 @@ jobs:
         run: bash .github/core/graduate-host.sh first-run
       - name: Health
         timeout-minutes: 10
-        run: bash .github/core/graduate-host.sh health "${{ matrix.phase == 'fresh' && needs.select.outputs.tag || needs.select.outputs.baseline }}" "${{ matrix.phase == 'fresh' && 'fresh_healthy' || 'baseline_healthy' }}"
+        run: bash .github/core/graduate-host.sh health "${{ matrix.phase == 'fresh' && needs.select.outputs.tag || matrix.phase == 'oldest' && needs.select.outputs.oldest || needs.select.outputs.baseline }}" "${{ matrix.phase == 'fresh' && 'fresh_healthy' || matrix.phase == 'oldest' && 'oldest_healthy' || 'baseline_healthy' }}"
       - name: Update to the candidate with the installed updater
         if: matrix.phase == 'upgrade'
         timeout-minutes: 50
         run: bash .github/core/graduate-host.sh update "$TAG" && bash .github/core/graduate-host.sh health "$TAG" upgrade_healthy
+      # The oldest supported install, with data in it, takes the candidate's route stop by stop; the updater is killed at `migrated`
+      # on each hop and must reach good on resume. Then the data and a chat must be there.
+      - name: Seed data on the oldest start
+        if: matrix.phase == 'oldest'
+        timeout-minutes: 15
+        run: bash .github/core/graduate-host.sh seed
+      - name: Take the route to the candidate, killing the updater at migrated
+        if: matrix.phase == 'oldest'
+        timeout-minutes: 100
+        run: bash .github/core/graduate-host.sh route $ROUTE && bash .github/core/graduate-host.sh health "$TAG" oldest_updated_healthy && bash .github/core/graduate-host.sh check-seed
       - name: A chat with Aiden gets a reply
         timeout-minutes: 25
         run: bash .github/core/graduate-host.sh chat "${{ matrix.phase == 'fresh' && 'first' || 'after' }}"
@@ -127,7 +149,7 @@ jobs:
 
   result:
     needs: [select, test]
-    if: ${{ always() && needs.select.result == 'success' }}
+    if: ${{ always() && needs.select.result == 'success' && needs.select.outputs.tag != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
