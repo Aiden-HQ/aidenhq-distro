@@ -93,6 +93,9 @@ test("release-core.yml builds each official service image (the adapters, the app
   // A kernel without every Dockerfile fails before anything is built, and every new package must be public before the cut.
   for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/alertmanager/Dockerfile", "core/modules/monitoring/grafana/Dockerfile", "core/modules/server-manager/service/Dockerfile", "core/modules/primer/server/Dockerfile", "core/modules/ci/runner/Dockerfile", "core/modules/voice/whisper/Dockerfile", "core/modules/primer/db/Dockerfile", "core/postgres/Dockerfile"]) expect(text).toContain(f);
   expect(text).toContain("https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest");
+  // The built Postgres must derive from the pinned digest, or the manifest would silently swap pgvector or the server.
+  expect(text).toContain("The built Postgres derives from the pinned one");
+  expect(text).toContain("is based on ${base:-no digest}, not the pinned $pin");
   // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.
   expect(text).toContain('pkg="aidenhq-$image"');
   expect(text).toContain('{($k): $ref}');
