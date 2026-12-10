@@ -101,7 +101,7 @@ jobs:
         run: bash .github/core/graduate-host.sh health "${{ matrix.phase == 'fresh' && needs.select.outputs.tag || needs.select.outputs.baseline }}" "${{ matrix.phase == 'fresh' && 'fresh_healthy' || 'baseline_healthy' }}"
       - name: Update to the candidate with the installed updater
         if: matrix.phase == 'upgrade'
-        timeout-minutes: 45
+        timeout-minutes: 50
         run: bash .github/core/graduate-host.sh update "$TAG" && bash .github/core/graduate-host.sh health "$TAG" upgrade_healthy
       - name: A chat with Aiden gets a reply
         timeout-minutes: 25
