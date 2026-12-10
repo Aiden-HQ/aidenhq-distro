@@ -122,10 +122,17 @@ if (import.meta.main) {
     // The same product code, rebuilt on this week's distro security upgrades, cut as a new release and graduated like any other. Not
     // while a newer cut waits (its name would be older than the rebuild's, and the channel only moves forward).
     const c = parseChannel(readFileSync(CHANNEL, "utf8"));
-    const cuts = readdirSync("core/releases").map((f) => f.replace(/\.json$/, "")).filter((r) => CORE_NAME.test(r));
-    const newer = c.newest ? cuts.find((r) => compareCore(r, c.newest!) > 0) : undefined;
-    if (!c.newest || newer) { out("skip", c.newest ? `${newer} is cut and not promoted yet` : "nothing is promoted yet"); process.exit(0); }
+    if (!c.newest) { out("skip", "nothing is promoted yet"); process.exit(0); }
+    // A cut waiting to graduate holds the rebuild off; one graduation judged failed does not.
+    for (const r of readdirSync("core/releases").map((f) => f.replace(/\.json$/, "")).filter((r) => CORE_NAME.test(r) && compareCore(r, c.newest!) > 0)) {
+      const rel = (await call(`releases/tags/${encodeURIComponent(r)}`).catch(() => null)) as Rel | null;
+      if (!rel || !REJECTED.test(rel.body ?? "")) { out("skip", `${r} is cut and not promoted yet`); process.exit(0); }
+    }
     const m = JSON.parse(readFileSync(manifestPath(c.newest), "utf8")) as { kernel: string; legacy?: string };
+    // The rebuild only helps a kernel whose image build reads the refresh argument.
+    const df = await fetch(`https://raw.githubusercontent.com/Aiden-HQ/AidenHQ/${m.kernel}/core/Dockerfile`, { signal: AbortSignal.timeout(30_000) });
+    if (!df.ok) throw new Error(`the product's core/Dockerfile at ${m.kernel}: ${df.status}`);
+    if (!/^ARG SECURITY_REFRESH\b/m.test(await df.text())) { out("skip", `${c.newest}'s kernel does not read SECURITY_REFRESH yet (a rebuild would change nothing)`); process.exit(0); }
     out("skip", "");
     out("kernel", m.kernel);
     out("legacy", m.legacy ?? "");
