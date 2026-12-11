@@ -14,7 +14,9 @@ on:
         required: true
 permissions: {}
 concurrency:
-  group: mirror-product
+  # Per tag: GitHub keeps one pending run per group, so a shared group would drop a queued tag. Runs are idempotent copies of the
+  # distro release, so two tags at once cannot disagree.
+  group: mirror-product-${{ inputs.tag }}
   cancel-in-progress: false
 jobs:
   mirror-product:

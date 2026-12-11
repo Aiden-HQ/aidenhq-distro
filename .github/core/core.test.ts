@@ -539,6 +539,9 @@ test("mirror-product: creates, then updates, the product counterpart; latest onl
   expect(await mirror(rel, KERNEL, "core-2026.12.20", mk(KERNEL, 7))).toBe("updated");
   expect(writes[0]).toEqual([null, rel.tag_name, KERNEL, { name: rel.name, body: bodyOf(rel), prerelease: true, latest: false }]);
   expect(writes[1]).toEqual([7, rel.tag_name, KERNEL, { name: rel.name, body: bodyOf(rel), prerelease: true, latest: true }]);
+  await mirror(rel, KERNEL, rel.tag_name, mk(null, 7));
+  expect(writes[2]![3]).toMatchObject({ prerelease: false, latest: true });
+  writes.pop();
   expect(bodyOf(rel)).toContain("graduation: failed x");
   expect(bodyOf(rel)).toContain(rel.html_url);
   await expect(mirror(rel, KERNEL, null, mk(h("2", 40), null))).rejects.toThrow("already has a tag");

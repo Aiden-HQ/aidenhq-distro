@@ -4,7 +4,6 @@
 //   bun .github/core/mirror-product.ts <tag>|all    (DISTRO_TOKEN: reads distro; PRODUCT_TOKEN: the releases App's, contents and
 //                                                    workflows: write on the product repo; GITHUB_REPOSITORY)
 // Idempotent: a release already there is updated, never duplicated. `all` goes oldest first so the last latest wins.
-import { readFileSync } from "node:fs";
 import { CORE_NAME, compareCore, manifestPath } from "./names.ts";
 import { PRODUCT } from "./cut.ts";
 
@@ -14,6 +13,8 @@ export interface Api {
   distroReleases(): Promise<Rel[]>;
   /** The distro's GitHub latest tag, or null. */
   distroLatest(): Promise<string | null>;
+  /** The product sha the release's manifest names, read at its own tag. */
+  kernel(tag: string): Promise<string>;
   /** The commit a tag on the product repo names, or null when there is no such tag. */
   productTag(tag: string): Promise<string | null>;
   /** The product release of `tag` (its id), or null. */
@@ -30,16 +31,11 @@ export async function mirror(r: Rel, kernel: string, latest: string | null, api:
   const at = await api.productTag(r.tag_name);
   if (at && at !== kernel) throw new Error(`${PRODUCT} already has a tag ${r.tag_name} on ${at.slice(0, 12)}, not the release's kernel ${kernel.slice(0, 12)}`);
   const id = await api.productRelease(r.tag_name);
-  // Latest only while the distro's latest is this release: a re-run of an older release never moves it back.
-  await api.write(id, r.tag_name, kernel, { name: r.name, body: bodyOf(r), prerelease: r.prerelease, latest: latest === r.tag_name });
+  // Latest only while the distro's latest is this release (which is a full release, even if the list was read just before its
+  // promotion): a re-run of an older release never moves it back.
+  await api.write(id, r.tag_name, kernel, { name: r.name, body: bodyOf(r), prerelease: latest === r.tag_name ? false : r.prerelease, latest: latest === r.tag_name });
   return id ? "updated" : "created";
 }
-
-const kernelOf = (tag: string): string => {
-  const m = JSON.parse(readFileSync(manifestPath(tag), "utf8")) as { release: string; kernel: string };
-  if (m.release !== tag || !/^[0-9a-f]{40}$/.test(m.kernel)) throw new Error(`${manifestPath(tag)} is not ${tag}'s manifest`);
-  return m.kernel;
-};
 
 function ghApi(distro: string, distroToken: string, productToken: string): Api {
   const call = async (repo: string, token: string, path: string, init: RequestInit = {}, allow404 = false) => {
@@ -60,6 +56,12 @@ function ghApi(distro: string, distroToken: string, productToken: string): Api {
       }
     },
     distroLatest: async () => (await d("releases/latest", true))?.tag_name ?? null,
+    async kernel(tag) {
+      const f = await d(`contents/${manifestPath(tag)}?ref=${tag}`);
+      const m = JSON.parse(Buffer.from(f.content, "base64").toString("utf8")) as { release: string; kernel: string };
+      if (m.release !== tag || !/^[0-9a-f]{40}$/.test(m.kernel)) throw new Error(`${manifestPath(tag)} is not ${tag}'s manifest`);
+      return m.kernel;
+    },
     async productTag(tag) {
       const ref = await p(`git/ref/tags/${tag}`, {}, true);
       if (!ref) return null;
@@ -84,5 +86,5 @@ if (import.meta.main) {
   const latest = await api.distroLatest();
   const picked = arg === "all" ? releases : releases.filter((r) => r.tag_name === arg);
   if (!picked.length) throw new Error(`${arg} is not a published core release on the distribution repository`);
-  for (const r of picked) console.log(`${r.tag_name}: ${await mirror(r, kernelOf(r.tag_name), latest, api)}${latest === r.tag_name ? " (latest)" : r.prerelease ? " (pre-release)" : ""}`);
+  for (const r of picked) console.log(`${r.tag_name}: ${await mirror(r, await api.kernel(r.tag_name), latest, api)}${latest === r.tag_name ? " (latest)" : r.prerelease ? " (pre-release)" : ""}`);
 }
