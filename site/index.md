@@ -117,7 +117,7 @@ Not unchecked. Safe, reversible steps run by themselves. Risky steps such as mes
 
 ### Where does my data live?
 
-On the server you run it on. The board sits behind your password and a one-time code, on your server's own HTTPS address, only on your private network with Tailscale, on your own domain through Cloudflare, or through an SSH tunnel. Your settings, custom agents and apps are tracked in your own git repository, so changes can be reviewed and rolled back. [Private by design](https://aidenhq.ai/safety/#private)
+On the server you run it on. The board sits behind your password and a one-time code, on your server's own HTTPS address, only on your private network with Tailscale, or through an SSH tunnel. Your settings, custom agents and apps are tracked in your own git repository, so changes can be reviewed and rolled back. [Private by design](https://aidenhq.ai/safety/#private)
 
 ### What does it cost?
 

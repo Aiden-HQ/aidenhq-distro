@@ -66,6 +66,7 @@ parse_args() {
     shift
   done
   case "$EXPOSURE" in auto | local | public | tailscale | cloudflare) ;; *) die "--exposure is auto, local, public, tailscale or cloudflare" ;; esac
+  [ "$EXPOSURE" != cloudflare ] || printf 'warning: --exposure cloudflare needs the tunnel credentials (cloudflared_credentials.json) already in the vault; a fresh install has none, so the switch fails until they exist. Use public, tailscale or local for a new install\n' >&2
   if [ "$ONE_CLICK" = 1 ]; then
     case "$TOKEN_HASH" in *[!0-9a-f]* | "") die "--one-click needs --setup-token-hash <64 hex characters>" ;; esac
     [ ${#TOKEN_HASH} = 64 ] || die "--one-click needs --setup-token-hash <64 hex characters>"

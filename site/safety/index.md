@@ -58,7 +58,7 @@ Every component is pinned to an exact version, and a release reaches you only af
 
 AidenHQ runs on one machine you control. Your settings and history live there and in a private repository you control, and every change is recorded so it can be undone.
 
-- **Locked twice.** The board is behind a password and a one-time code, on your server's HTTPS address, only on your private network (Tailscale), on your own domain through Cloudflare, or through an SSH tunnel: install picks one and you can change it. Opening anything else, such as a shared app, is your decision.
+- **Locked twice.** The board is behind a password and a one-time code, on your server's HTTPS address, only on your private network (Tailscale), or through an SSH tunnel: install picks one and you can change it. Opening anything else, such as a shared app, is your decision.
 - **An encrypted vault.** Passwords and keys are kept encrypted, out of every prompt; each service gets exactly its own.
 - **Logins stay with the connection.** Agents use your tools through a connection that holds the sign-in for them.
 - **Full history.** Your settings, custom agents and app registry live in your own private repository. Go back to any earlier version.
