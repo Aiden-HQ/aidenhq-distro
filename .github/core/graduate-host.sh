@@ -11,8 +11,8 @@
 #   bash graduate-host.sh update <release>     the installed updater moves the server to <release> (its owner verb, the path an
 #                                              Update now takes after review), followed until its run settles: records upgraded
 #   bash graduate-host.sh seed                 scenario.ts seed: data the update must carry; records <phase>_seeded
-#   bash graduate-host.sh route <release>...   oldest-start phase: update to each release in order, the updater killed at `migrated`
-#                                              on each and left to resume; records <phase>_updated
+#   bash graduate-host.sh route <release>...   oldest-start phase: update to each release in order; on the last (the candidate) the
+#                                              updater is killed at `migrated` and left to resume; records <phase>_updated
 #   bash graduate-host.sh check-seed           the seeded data is intact (after a fresh sign-in): records <phase>_data
 #   bash graduate-host.sh chat <label>         scenario.ts chat: records <phase>_chat
 #   bash graduate-host.sh box-proof <release>  scenario.ts box-proof: records <phase>_box_proof (ok, failed or unjudged)
@@ -170,41 +170,60 @@ health() { # release [check name]
   rec "$name" true "$rel good; $n containers on its images; the board answers"
 }
 
-update() {
-  local rel=$1 t=$SECONDS out="$GRAD_DIR/update-$1.log"
-  core_name "$rel"
+# The installed updater's `update <release>` into <out>; its exit code is the function's. The updater refuses at once while its lock
+# is held (the kernel's settings push after first sign-up, or the previous hop's, holds it for seconds): retried for up to 5 minutes,
+# then the refusal stands.
+run_update() { # release out
   local rc=0 busy=$((SECONDS + 300))
-  # The baseline's updater refuses at once while its lock is held (the kernel's settings push after first sign-up, a minute loop
-  # holds it for seconds): retried for up to 5 minutes, then the refusal fails the check as before. Later releases wait themselves.
   while :; do
     rc=0
-    sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 || rc=$?
-    [ "$rc" != 0 ] && grep -q 'another updater command is running' "$out" && [ "$SECONDS" -lt "$busy" ] || break
+    sudo timeout 2400 "$UPDATER" update "$1" >"$2" 2>&1 || rc=$?
+    [ "$rc" != 0 ] && grep -q 'another updater command is running' "$2" && [ "$SECONDS" -lt "$busy" ] || break
     log "updater lock busy; retrying"; sleep 5
   done
+  return "$rc"
+}
+
+# One update to <release>, followed until its run settles, recorded as <name>. <final> false: a stop on the way, not the candidate,
+# whose failure is unjudged (it blocks the release, never rejects it).
+update_to() { # release name final(true|false)
+  local rel=$1 name=$2 final=$3 t=$SECONDS out="$GRAD_DIR/update-$1.log" rc=0
+  core_name "$rel"
+  run_update "$rel" "$out" || rc=$?
   cat "$out"
-  if [ "$rc" = 0 ]; then settle "$rel" $((t + ${GRAD_UPDATE_SECONDS:-2400})) "$(tail -n 1 "$out")"
-  elif [ "$rc" = 124 ]; then unjudged upgraded "the update didn't return in 40 minutes"
-  else rec upgraded false "$(tail -n 3 "$out" | tr '\n' ' ')"; fi
+  if [ "$rc" = 0 ]; then settle "$rel" $((t + ${GRAD_UPDATE_SECONDS:-2400})) "$(tail -n 1 "$out")" "$name" "$final"
+  elif [ "$rc" = 124 ]; then unjudged "$name" "the update to $rel didn't return in 40 minutes"
+  else verdict "$name" "$final" "$(tail -n 3 "$out" | tr '\n' ' ')"; fi
+  jq -e '.ok' "$GRAD_DIR/checks/$name.json" >/dev/null
+}
+
+# A failed check: the candidate's own (final) rejects; a stop on the way only blocks.
+verdict() { # name final(true|false) note
+  if [ "$2" = true ]; then rec "$1" false "$3"; else unjudged "$1" "$3 (a stop on the way, not the candidate)"; fi
+}
+
+update() {
+  local t=$SECONDS rc=0
+  update_to "$1" upgraded true || rc=$?
   timing upgrade $((SECONDS - t))
-  jq -e '.ok' "$GRAD_DIR/checks/upgraded.json" >/dev/null
+  return "$rc"
 }
 
 # The command's success is not the update's end: an updater that replaced itself hands the run to its restarted service and returns
 # at once, and the service pulls, migrates and starts in the background. The run is followed in the state, within the update's own
 # 40 minutes: good on <release> passes, a failed phase fails, still on its way when time is up is unjudged.
-settle() { # release deadline(SECONDS) note
-  local rel=$1 end=$2 note=$3 st running phase
+settle() { # release deadline(SECONDS) note name final(true|false)
+  local rel=$1 end=$2 note=$3 name=$4 final=$5 st running phase
   while :; do
     st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
     running=$(jq -r '.running // ""' <<<"$st" 2>/dev/null || true); phase=$(jq -r '.phase // ""' <<<"$st" 2>/dev/null || true)
     # Good is passed once settled: the updater records good before its finishing steps (module services, route, prune) and marks
     # the run settled after them; status does not carry the mark, so the state file is read.
     if [ "$running" = "$rel" ] && [ "$phase" = good ] && [ "$(sudo jq -r '.settled // false' "$STATE" 2>/dev/null || true)" = true ]; then
-      rec upgraded true "$note"; return 0
+      rec "$name" true "$note"; return 0
     fi
-    case "$phase" in failed*) rec upgraded false "the run to $rel ended $phase (${running:-nothing} running)"; return 0 ;; esac
-    [ "$SECONDS" -lt "$end" ] || { unjudged upgraded "the run to $rel didn't settle in 40 minutes (${running:-nothing} in phase ${phase:-unknown}, settled: $(sudo jq -r '.settled // false' "$STATE" 2>/dev/null || echo unknown))"; return 0; }
+    case "$phase" in failed*) verdict "$name" "$final" "the run to $rel ended $phase (${running:-nothing} running)"; return 0 ;; esac
+    [ "$SECONDS" -lt "$end" ] || { unjudged "$name" "the run to $rel didn't settle in 40 minutes (${running:-nothing} in phase ${phase:-unknown}, settled: $(sudo jq -r '.settled // false' "$STATE" 2>/dev/null || echo unknown))"; return 0; }
     sleep "${GRAD_POLL:-5}"
   done
 }
@@ -240,8 +259,9 @@ watch_migrated() { # mark stopfile deadline(epoch)
     done' _ "$STATE" "$1" "$2" "$3"
 }
 
-# One hop with the updater killed the moment its state reads `migrated` (the database is migrated, nothing started): its own restart
-# must resume the run and reach good on <release>. A hop whose release carries a new updater binary is finished by the service, not
+# One hop with the updater killed the moment its state reads `migrated`: the updater writes a phase before it runs it, so the
+# migration is about to run or running, and the kill (systemd stops the unit's whole group) stops the migrator before it commits.
+# Its own restart must resume the run and reach good on <release>. A hop whose release carries a new updater binary is finished by the service, not
 # by the command, so the state is followed, never the command. A hop that never saw the kill is never passed: it is unjudged (it
 # blocks the release, never rejects it), with whether the state file recorded `migrated` at all. A run that stays short of good on
 # a stop that is not the candidate is not the candidate's failure either (unjudged: it blocks, never rejects).
@@ -251,7 +271,7 @@ kill_hop() { # release final(true|false)
   local mark="$GRAD_DIR/killed-$1" stop="$GRAD_DIR/watch-stop-$1" seen
   core_name "$rel"
   rm -f "$mark" "$stop"
-  fail() { if [ "$final" = true ]; then rec "${PHASE}_updated" false "$1"; else unjudged "${PHASE}_updated" "$1 (a stop on the way, not the candidate)"; fi; }
+  fail() { verdict "${PHASE}_updated" "$final" "$1"; }
   watch_migrated "$mark" "$stop" "$(( $(date +%s) + 2400 ))" & wpid=$!
   while [ "$SECONDS" -lt "$end" ]; do
     if [ -z "$pid" ]; then sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 & pid=$!; fi
@@ -261,7 +281,7 @@ kill_hop() { # release final(true|false)
     if { [ "$running" = "$rel" ] && [ "$phase" = good ]; }; then break; fi
     case "$phase" in failed*) break ;; esac
     if ! kill -0 "$pid" 2>/dev/null; then
-      # The previous hop's settings push may still hold the updater's lock (as in update()): retried for up to 5 minutes.
+      # The previous hop's settings push may still hold the updater's lock (as in run_update): retried for up to 5 minutes.
       if grep -q 'another updater command is running' "$out" 2>/dev/null && [ "$SECONDS" -lt "$busy" ]; then log "updater lock busy; retrying"; pid=""; sleep 5; continue; fi
     fi
     sleep "${GRAD_POLL:-1}"
@@ -289,12 +309,16 @@ kill_hop() { # release final(true|false)
   done
 }
 
+# Each hop is performed by its target's own updater: the installed one replaces itself with the target's at `verified`, before
+# anything is stopped, and that binary pulls, migrates and resumes. So only the hop into the candidate runs an updater a fix can
+# still reach, and only that hop is killed; the stops on the way (released updaters, frozen) are plain updates followed to good.
 route() { # release...: every stop in order, the candidate last
   local t=$SECONDS rel
   [ "$#" -gt 0 ] || die "route <release>..."
   local last=${*: -1}
-  for rel in "$@"; do kill_hop "$rel" "$([ "$rel" = "$last" ] && echo true || echo false)" || { timing route $((SECONDS - t)); return 1; }; done
-  rec "${PHASE}_updated" true "$* reached good, the updater killed at migrated on each"
+  for rel in "${@:1:$#-1}"; do api_room; update_to "$rel" "${PHASE}_updated" false || { timing route $((SECONDS - t)); return 1; }; done
+  kill_hop "$last" true || { timing route $((SECONDS - t)); return 1; }
+  rec "${PHASE}_updated" true "$* reached good, the updater killed at migrated on the way to $last"
   timing route $((SECONDS - t))
 }
 
@@ -329,6 +353,7 @@ logs() {
   local dir=${1:?logs <dir>}
   mkdir -p "$dir"
   sudo "$UPDATER" status >"$dir/status.json" 2>&1 || true
+  sudo cat "$STATE" >"$dir/state.json" 2>&1 || true
   sudo journalctl -u aidenhq-updater --no-pager -n 2000 >"$dir/updater.log" 2>&1 || true
   sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' >"$dir/containers.txt" 2>&1 || true
   for c in $(sudo docker ps -a --filter label=com.docker.compose.project --format '{{.Names}}'); do sudo docker logs --tail 500 "$c" >"$dir/$c.log" 2>&1 || true; done

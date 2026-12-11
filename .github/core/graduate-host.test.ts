@@ -17,8 +17,11 @@ const exe = (path: string, body: string) => {
   chmodSync(path, 0o755);
 };
 
-/** A host whose updater answers `update` with `updateOut` and each `status` with the next of `states` (the last one repeats). */
-function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[]; remaining?: number; updateState?: string } = {}) {
+/** A host whose updater answers `update` with `updateOut` and each `status` with the next of `states` (the last one repeats), which
+ * it also leaves as the state file. `updateState`: what `update` writes to the state file instead (on `killAt`'s update only, when
+ * given); `status` then is slow and leaves the file alone, as a run whose phase the watcher must catch, except for a settled
+ * line (a stop on the way that finished), which it leaves as the state file. */
+function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[]; remaining?: number; updateState?: string; killAt?: string } = {}) {
   const d = mkdtempSync(join(tmpdir(), "grad-host-"));
   dirs.push(d);
   const bin = join(d, "bin");
@@ -36,8 +39,8 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
   exe(
     join(d, "updater"),
     `case "$1" in
-  update) ${o.updateState ? `printf '%s' ${JSON.stringify(o.updateState)} >${JSON.stringify(join(d, "state.json"))}; sleep 0.5; ` : ""}printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
-  status) ${o.updateState ? "sleep 0.5; " : ""}f=${JSON.stringify(join(d, "states"))}; head -n 1 "$f"${o.updateState ? "" : ` | tee ${JSON.stringify(join(d, "state.json"))}`}; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
+  update) echo "update $2" >>${JSON.stringify(join(d, "calls"))}; ${o.updateState ? `if [ -z ${JSON.stringify(o.killAt ?? "")} ] || [ "$2" = ${JSON.stringify(o.killAt ?? "")} ]; then printf '%s' ${JSON.stringify(o.updateState)} >${JSON.stringify(join(d, "state.json"))}; sleep 0.5; fi; ` : ""}printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
+  status) f=${JSON.stringify(join(d, "states"))}; line=$(head -n 1 "$f"); if ${o.updateState ? `case "$line" in *'"settled":true'*) false ;; *) true ;; esac` : "false"}; then sleep 0.5; echo "$line"; else echo "$line" | tee ${JSON.stringify(join(d, "state.json"))}; fi; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
 esac`,
   );
   // The installer prints each of `installs` on its successive runs (the last repeats); a line starting "ok" succeeds.
@@ -128,7 +131,28 @@ test("a hop whose migrated phase is shorter than any status poll is still killed
   expect(r.out).toContain("killed the updater at migrated");
   expect(r.code).toBe(0);
   expect(w.check("upgrade_updated").ok).toBe(true);
-  expect(w.calls()).toEqual(["-KILL -x aidenhq-updater", "systemctl start aidenhq-updater"]);
+  expect(w.calls()).toEqual([`update ${ROUTE}`, "-KILL -x aidenhq-updater", "systemctl start aidenhq-updater"]);
+});
+
+// Each hop runs its target's own updater (the installed one replaces itself first): only the candidate's can still be fixed, so
+// only the hop into the candidate is killed.
+test("a route's stops on the way are plain updates followed to good; only the hop into the candidate is killed", () => {
+  const STOP = "core-2026.12.20.1";
+  const w = world({ killAt: REL, updateState: '{"phase":"migrated"}', states: [st(STOP, "pulled"), st(STOP, "good", true), st(REL, "pulled"), st(REL, "good")] });
+  const r = w.run(["route", STOP, REL]);
+  expect(r.out).toContain(`killed the updater at migrated on the way to ${REL}`);
+  expect(r.code).toBe(0);
+  expect(w.check("upgrade_updated")).toMatchObject({ ok: true });
+  expect(w.calls()).toEqual([`update ${STOP}`, `update ${REL}`, "-KILL -x aidenhq-updater", "systemctl start aidenhq-updater"]);
+});
+
+test("a stop on the way that fails is unjudged and ends the route; the candidate's hop is never run", () => {
+  const STOP = "core-2026.12.20.1";
+  const w = world({ killAt: REL, updateState: '{"phase":"migrated"}', states: [st(STOP, "pulled"), st("core-2026.12.8.12", "failed")] });
+  expect(w.run(["route", STOP, REL]).code).not.toBe(0);
+  expect(w.check("upgrade_updated")).toMatchObject({ ok: null });
+  expect(w.check("upgrade_updated").note).toContain("a stop on the way, not the candidate");
+  expect(w.calls()).toEqual([`update ${STOP}`]);
 });
 
 test("a hop that reached good without ever showing migrated is unjudged, never passed", () => {

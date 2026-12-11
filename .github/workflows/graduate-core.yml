@@ -117,13 +117,13 @@ jobs:
         if: matrix.phase == 'upgrade'
         timeout-minutes: 50
         run: bash .github/core/graduate-host.sh update "$TAG" && bash .github/core/graduate-host.sh health "$TAG" upgrade_healthy
-      # The oldest supported install, with data in it, takes the candidate's route stop by stop; the updater is killed at `migrated`
-      # on each hop and must reach good on resume. Then the data and a chat must be there.
+      # The oldest supported install, with data in it, takes the candidate's route stop by stop; on the hop into the candidate the
+      # updater is killed at `migrated` and must reach good on resume. Then the data and a chat must be there.
       - name: Seed data on the oldest start
         if: matrix.phase == 'oldest'
         timeout-minutes: 15
         run: bash .github/core/graduate-host.sh seed
-      - name: Take the route to the candidate, killing the updater at migrated
+      - name: Take the route to the candidate, killing the updater at migrated on its hop
         if: matrix.phase == 'oldest'
         # 100 minutes of work, plus the job's one budget of 65 minutes waiting for GitHub's API limit (api_room).
         timeout-minutes: 165
