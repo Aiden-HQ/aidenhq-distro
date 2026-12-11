@@ -36,7 +36,7 @@ jobs:
       - run: node --check .github/library/check.mjs
       - name: Pinned Bun
         run: sh .github/core/install-bun.sh
-      - run: bun test ./.github/core/notes.test.ts ./.github/library/check.test.mjs ./.github/core/core.test.ts ./.github/core/graduate-host.test.ts
+      - run: bun test ./.github/core/notes.test.ts ./.github/library/check.test.mjs ./.github/core/core.test.ts ./.github/core/graduate-host.test.ts ./.github/core/scan-release-images.test.ts
   # The site build and its share/SEO check (web/check-site.mjs): every page's title, description, canonical, Open Graph
   # and Twitter tags, the og:image file, JSON-LD, headings, internal links, markdown twins and the sitemap.
   site:

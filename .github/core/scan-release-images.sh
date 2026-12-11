@@ -7,9 +7,16 @@ set -u
 inputs=$1 accepted=$2 exceptions=$3
 refs=$(jq -r '.images | to_entries[] | .value | select(startswith("ghcr.io/aiden-hq/"))' "$inputs") || exit 1
 [ -n "$refs" ] || { echo "::error::$inputs names no image this release built"; exit 1; }
-# One flow-style entry per line; comments and other lines carry no entry.
-ids=$({ grep -E '^[[:space:]]*- \{' "$accepted" | grep -Eo 'id: [A-Za-z0-9-]+' | cut -c5-
-        grep -E '^[[:space:]]*- \{' "$exceptions" | grep -Eo 'vulnerability: [A-Za-z0-9-]+' | cut -c16-; } | sort -u)
+# One flow-style entry per line, read up to its `reason` (free text may name anything). A dated entry past its date is no waiver
+# (a rebuild on an older kernel still carries its dates); an undated one holds. The ids cover every image scanned here.
+today=$(date -u +%F)
+ids=$(for file in "$accepted" "$exceptions"; do
+  grep -E '^[[:space:]]*- \{' "$file" | sed -E 's/, reason:.*//' | while IFS= read -r line; do
+    id=$(printf '%s' "$line" | grep -Eo '(id|vulnerability): [A-Za-z0-9-]+' | head -n 1 | cut -d' ' -f2)
+    exp=$(printf '%s' "$line" | grep -Eo 'expires: [0-9-]+' | cut -d' ' -f2)
+    if [ -n "$id" ] && { [ -z "$exp" ] || [[ ! "$exp" < "$today" ]]; }; then echo "$id"; fi
+  done
+done | sort -u)
 config=$(mktemp)
 printf '%s\n' "$ids" | jq -R 'select(length > 0) | {vulnerability: .}' | jq -s '{ignore: .}' > "$config"
 failed=0

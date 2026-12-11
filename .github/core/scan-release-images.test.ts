@@ -15,13 +15,13 @@ afterEach(() => {
 });
 
 /** The fake grype logs `<target> <platform>` and exits 2 when `planted` is not among the config's ignored ids, else `rc`. */
-function run(o: { planted?: string; accepted?: string[]; exceptions?: string[]; rc?: number }) {
+function run(o: { planted?: string; accepted?: string[]; datedAccepted?: string; exceptions?: string[]; rc?: number }) {
   const d = mkdtempSync(join(tmpdir(), "scan-rel-"));
   dirs.push(d);
   Bun.spawnSync(["mkdir", join(d, "bin")]);
   writeFileSync(join(d, "inputs.json"), JSON.stringify({ images: { aidenhq: A, gate: B, caddy: "caddy@sha256:" + "c".repeat(64) } }));
   const accepted = (o.accepted ?? []).map((id) => `  - { id: ${id}, image: x@sha256:${"d".repeat(64)}, reason: "no release fixes it yet" }`);
-  writeFileSync(join(d, "accepted.yaml"), ["# - { id: GO-2026-0000, nope }", "accepted:", ...accepted, ""].join("\n"));
+  writeFileSync(join(d, "accepted.yaml"), ["# - { id: GO-2026-0000, nope }", "accepted:", ...accepted, ...(o.datedAccepted ? [o.datedAccepted] : []), ""].join("\n"));
   writeFileSync(join(d, "exceptions.yaml"), ["exceptions:", ...(o.exceptions ?? []).map((id) => `  - { image: docker, vulnerability: ${id}, reason: "no fixed release" }`), ""].join("\n"));
   writeFileSync(
     join(d, "bin", "grype"),
@@ -43,6 +43,11 @@ test("a planted unaccepted finding fails the release; accepting it (risk or exce
   expect(run({ planted: "CVE-2026-9999" }).code).toBe(1);
   expect(run({ planted: "CVE-2026-9999", accepted: ["CVE-2026-9999"] }).code).toBe(0);
   expect(run({ planted: "GO-2026-6612", exceptions: ["GO-2026-6612"] }).code).toBe(0);
+  // An expired dated entry (an older kernel's) accepts nothing; a future one does; reason text naming an id accepts nothing.
+  const dated = (date: string) => `  - { id: CVE-2026-9999, image: x@sha256:${"d".repeat(64)}, expires: ${date}, reason: "no release fixes it yet" }`;
+  expect(run({ planted: "CVE-2026-9999", datedAccepted: dated("2020-01-01") }).code).toBe(1);
+  expect(run({ planted: "CVE-2026-9999", datedAccepted: dated("2999-01-01") }).code).toBe(0);
+  expect(run({ planted: "CVE-2026-9999", datedAccepted: `  - { id: CVE-2026-1111, image: x@sha256:${"d".repeat(64)}, reason: "not id: CVE-2026-9999" }` }).code).toBe(1);
   // A commented-out entry accepts nothing.
   expect(run({ planted: "GO-2026-0000" }).code).toBe(1);
 }, 30_000);
