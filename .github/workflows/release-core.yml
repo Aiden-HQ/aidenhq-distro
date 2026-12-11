@@ -644,10 +644,28 @@ jobs:
               -d "$(jq -n --arg t "$TAG" '{ref: "main", inputs: {release: $t}}')"
           echo "started mirror-ar on main for $TAG" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # The product repo's counterpart of this pre-release (mirror-product.yml, on main: the releases environment is main's only). Its own
+  # job so a failure doesn't hold graduation; re-run it, or run mirror-product by hand for the tag.
+  product:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
+            | curl -fsS --retry 3 -H @- -X POST "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/mirror-product.yml/dispatches" \
+              -d "$(jq -n --arg t "$TAG" '{ref: "main", inputs: {tag: $t}}')"
+          echo "started mirror-product on main for $TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+
   # A run that failed before publishing leaves no draft and no tag behind (the name is used up: its file is on main). One that failed
   # after publishing leaves the pre-release and says that.
   alert:
-    needs: [decide, image, merge, image-scan, updater, tiers, cut, verify, publish, latest, graduate]
+    needs: [decide, image, merge, image-scan, updater, tiers, cut, verify, publish, latest, graduate, product]
     if: failure() || cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5

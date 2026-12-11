@@ -18,7 +18,7 @@ gitignored `CLAUDE.local.md`, never in this file. The legacy release line is on 
 - `.github/workflows/`: `ci` (installer, release scripts, site), `release-core` (stage 1: build, notes, cut; stage 2 on the tag:
   verify, publish as pre-release), `core-nightly` (the daily cut), `core-weekly` (the security rebuild), `graduate-core` (fresh
   and upgrade installs on hosted runners, then promotion: the channel's newest and GitHub's latest), `mirror-ar` (Artifact
-  Registry mirror), `library`. Their scripts are in `.github/core/` (`changelog.ts` + `notes.mjs` write the release notes;
+  Registry mirror), `mirror-product` (the counterpart release on the product repo), `library`. Their scripts are in `.github/core/` (`changelog.ts` + `notes.mjs` write the release notes;
   `install-bun.sh` pins Bun).
 - `installer/cloud/aidenhq-cloud.sh`: the cloud one-click script the site's cloud guide fills in.
 - `library/`: the library index (`marketplace.json`, `advisories.json`, `CONTRIBUTING.md`, `AUDIT.md`: how third parties list a
