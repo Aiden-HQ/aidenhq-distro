@@ -50,12 +50,12 @@ test("release-core.yml: manual dispatch and core tags only, nothing scheduled, n
   expect(text).toContain('[ "$HANDED_OFF" != true ]');
 });
 
-test("release-core.yml builds each official service image (the adapters, the apps gate, the agent computer, monitoring's Prometheus, Alertmanager and Grafana, the server manager's SSH service, Primer's server and Postgres, the CI runner, Whisper) for both platforms and merges the same set into the manifest", () => {
+test("release-core.yml builds each official service image (the adapters, the apps gate, the agent computer, monitoring's Prometheus and Grafana, the server manager's SSH service, Primer's server and Postgres, the CI runner, Whisper) for both platforms and merges the same set into the manifest", () => {
   const text = readFileSync(join(import.meta.dir, "../workflows/release-core.yml"), "utf8");
   const wf = Bun.YAML.parse(text) as { jobs: Record<string, any> };
   const built: string[] = wf.jobs.service.strategy.matrix.image;
   expect(wf.jobs.service.strategy.matrix.arch).toEqual(["amd64", "arm64"]);
-  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager", "monitoring-grafana", "monitoring-node-exporter", "monitoring-cadvisor", "monitoring-mcp-grafana", "server-manager-ssh", "primer-server", "ci-runner", "voice-whisper", "primer-db", "postgres"]);
+  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-grafana", "monitoring-node-exporter", "monitoring-cadvisor", "monitoring-mcp-grafana", "server-manager-ssh", "primer-server", "ci-runner", "voice-whisper", "primer-db", "postgres"]);
   expect(wf.jobs.merge.needs).toContain("service");
   // The merge step loops over the same images, so no built image is left out of the manifest and none is named that was not built.
   const looped = /for image in ([a-z0-9 -]+); do/.exec(text)?.[1]?.split(" ");
@@ -89,7 +89,7 @@ test("release-core.yml builds each official service image (the adapters, the app
   expect(svc).toContain("REFRESH: ${{ needs.decide.outputs.refresh }}");
   expect(wf.jobs.image.env.REFRESH).toBe("${{ needs.decide.outputs.refresh }}");
   // A kernel without every Dockerfile fails before anything is built, and every new package must be public before the cut.
-  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/alertmanager/Dockerfile", "core/modules/monitoring/grafana/Dockerfile", "core/modules/server-manager/service/Dockerfile", "core/modules/primer/server/Dockerfile", "core/modules/ci/runner/Dockerfile", "core/modules/voice/whisper/Dockerfile", "core/modules/primer/db/Dockerfile", "core/postgres/Dockerfile"]) expect(text).toContain(f);
+  for (const f of ["core/modules/apps-platform/gate/Dockerfile", "core/image/Dockerfile", "core/modules/telegram/adapter/Dockerfile", "core/modules/monitoring/prometheus/Dockerfile", "core/modules/monitoring/grafana/Dockerfile", "core/modules/server-manager/service/Dockerfile", "core/modules/primer/server/Dockerfile", "core/modules/ci/runner/Dockerfile", "core/modules/voice/whisper/Dockerfile", "core/modules/primer/db/Dockerfile", "core/postgres/Dockerfile"]) expect(text).toContain(f);
   expect(text).toContain("https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest");
   // The built Postgres must derive from the pinned digest, or the manifest would silently swap pgvector or the server.
   expect(text).toContain("The built Postgres derives from the pinned one");
