@@ -1,4 +1,4 @@
-# The weekly security rebuild of the new-core line (README "New-core releases"). Images take the distro's security upgrades at build
+# The weekly security rebuild of the new-core line (README "The daily cut"). Images take the distro's security upgrades at build
 # time (release-core.yml passes each build the ISO week as SECURITY_REFRESH, so the registry cache is busted weekly): this cuts the
 # stable newest's own product code again, as a new release through the existing cut. Stage 2 then dispatches graduate-core, which
 # promotes it on a pass; a rebuild that fails graduation changes nothing for installs.
@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - id: pick
         run: bun .github/core/graduate.ts rebuild
       - name: Cut it

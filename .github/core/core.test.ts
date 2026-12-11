@@ -1,15 +1,14 @@
-// The new-core release line: names, cut, tag stage and promotion, offline. Its hard requirement: a legacy installer, updater,
-// nightly or get.aidenhq.ai never sees a `core-*` release.
+// The release line: names, cut, tag stage and promotion, offline. Its hard requirement: a legacy updater never sees a `core-*`
+// release, and GitHub's latest stays the legacy bridge.
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
 import { checkpointProblem, validateManifest } from "./manifest.ts";
 import { decide, noteLines, type Deps as NightlyDeps } from "./nightly.ts";
 import { type CutDeps, type CutInputs, cut, kernelOk, moduleApi, writeManifest } from "./cut.ts";
-import { CHANNEL, CORE_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
-import { type Api, type Channel, assertLatestLegacy, parseChannel, promote, promoted, select, unreachable } from "./promote.ts";
+import { CHANNEL, CORE_NAME, LEGACY_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
+import { type Api, type Channel, assertLatest, parseChannel, promote, promoted, select, unreachable } from "./promote.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
 import { EXPECTED, EXPECTED_OLDEST, baselineOf, judgedFailed, oldestStart, verdict } from "./graduate.ts";
 
@@ -31,13 +30,6 @@ test("legacy NAME rejects core-* tags, and CORE_NAME accepts only them", () => {
     expect(CORE_NAME.test(t)).toBe(true);
   }
   for (const t of ["2026.12.20", "v2026.12.20", "v2026.12.5.7", "core-v2026.12.20", "core-2026.12", "core-2026.12.20.1.2", "core-latest", "xcore-2026.12.20"]) expect(CORE_NAME.test(t)).toBe(false);
-});
-
-test("release.yml's tag filter never matches a core tag (glob read from the workflow)", () => {
-  const wf = Bun.YAML.parse(readFileSync(join(import.meta.dir, "../workflows/release.yml"), "utf8")) as { on: { push: { tags: string[] } } };
-  const re = (g: string) => new RegExp(`^${g.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\[([^\]]*)\]/g, "[$1]")}$`);
-  expect(wf.on.push.tags.length).toBeGreaterThan(0);
-  for (const g of wf.on.push.tags) expect(re(g).test("core-2026.12.20")).toBe(false);
 });
 
 test("release-core.yml: manual dispatch and core tags only, nothing scheduled, never latest, manifests only under core/releases", () => {
@@ -280,6 +272,7 @@ test("bake fills the installer's three lines once and keeps its last line", () =
 function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", descends = true) {
   const m = new Map(Object.entries(files).map(([k, v]) => [k, { text: JSON.stringify(v), sha: "s0" }]));
   const writes: string[] = [];
+  const latestMarked: string[] = [];
   const api: Api = {
     read: async (path) => m.get(path) ?? null,
     write: async (path, text, sha) => {
@@ -287,17 +280,18 @@ function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", desce
       writes.push(path);
       m.set(path, { text, sha: `s${writes.length}` });
     },
-    latest: async () => ({ tag_name: latest }),
+    latest: async () => ({ tag_name: latestMarked.at(-1) ?? latest }),
+    markLatest: async (tag) => void latestMarked.push(tag),
     descends: async () => descends,
   };
-  return { api, writes, channel: (): Channel => JSON.parse(m.get(CHANNEL)!.text) };
+  return { api, writes, latestMarked, channel: (): Channel => JSON.parse(m.get(CHANNEL)!.text) };
 }
 const cutOf = (release: string, min_from: string | null = null) => ({ [manifestPath(release)]: { release, min_from, kernel: KERNEL } });
 /** Every listed release (and the one `m` needs) with no prerequisite of its own: enough for a test that is not about them. */
 const flat = (c: Channel, m: { min_from: string | null }): Record<string, string | null> => Object.fromEntries([...(c.newest ? [c.newest] : []), ...c.stops, ...(m.min_from ? [m.min_from] : [])].map((r) => [r, null]));
 const PASS = (release: string, baseline?: string) => ({ release, passed: true as const, ...(baseline ? { baseline } : {}) });
 
-test("promote writes only the channel: the release becomes newest and the release it needs first becomes a stop", async () => {
+test("promote writes the channel (the release becomes newest, the release it needs first a stop), then makes it GitHub's latest", async () => {
   const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.8.12"), ...cutOf("core-2026.12.9.14", "core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.9.14"), ...cutOf("core-2026.12.21", "core-2026.12.9.14") });
   await promote("core-2026.12.9.14", PASS("core-2026.12.9.14", "core-2026.12.9.12"), r.api);
   expect(r.channel()).toEqual({ newest: "core-2026.12.9.14", stops: ["core-2026.12.8.12"] });
@@ -306,7 +300,12 @@ test("promote writes only the channel: the release becomes newest and the releas
   await promote("core-2026.12.21", PASS("core-2026.12.21", "core-2026.12.20"), r.api);
   expect(r.channel()).toEqual({ newest: "core-2026.12.21", stops: ["core-2026.12.8.12", "core-2026.12.9.14"] });
   expect(r.writes).toEqual([CHANNEL, CHANNEL, CHANNEL]);
-  await expect(assertLatestLegacy(r.api)).resolves.toBe("v2026.12.5.7");
+  expect(r.latestMarked).toEqual(["core-2026.12.9.14", "core-2026.12.20", "core-2026.12.21"]);
+  await expect(assertLatest(r.api)).resolves.toBe("core-2026.12.21");
+  // A re-run once the channel names it (the latest flip failed) only flips latest again.
+  await promote("core-2026.12.21", PASS("core-2026.12.21", "core-2026.12.20"), r.api);
+  expect(r.writes).toEqual([CHANNEL, CHANNEL, CHANNEL]);
+  expect(r.latestMarked.at(-1)).toBe("core-2026.12.21");
 });
 
 // The real manifests of this checkout. Published manifests are never edited: 12.10.2 (the baseline squash, schema 1) was cut with
@@ -383,10 +382,13 @@ test("promote refuses another tag's result, a failing verdict, a non-core tag an
   expect(r.writes).toEqual([]);
 });
 
-test("the channel file on main parses, and assert-latest still holds latest to a legacy name", async () => {
+test("the channel file on main parses, and assert-latest holds latest to the channel's newest or the legacy bridge", async () => {
   const live = parseChannel(readFileSync(join(import.meta.dir, "../../", CHANNEL), "utf8"));
   for (const stop of live.stops) expect(live.newest !== null && compareCore(stop, live.newest) <= 0).toBe(true);
-  await expect(assertLatestLegacy(mainRepo({}, "core-2026.12.20").api)).rejects.toThrow(/not a legacy release/);
+  const ch = { [CHANNEL]: { newest: "core-2026.12.20", stops: [] } };
+  await expect(assertLatest(mainRepo(ch, "v2026.12.10.1").api)).resolves.toBe("v2026.12.10.1");
+  await expect(assertLatest(mainRepo(ch, "core-2026.12.20").api)).resolves.toBe("core-2026.12.20");
+  await expect(assertLatest(mainRepo(ch, "core-2026.12.21").api)).rejects.toThrow(/neither the stable channel's newest/);
 });
 
 test("cut refuses a release that omits a required upstream pin", async () => {
@@ -527,6 +529,6 @@ test("the daily cut: newest green commit, never the same kernel twice, never in 
   const wfy = Bun.YAML.parse(wf("core-nightly.yml")) as { on: { schedule: { cron: string }[] } };
   expect(wfy.on.schedule[0]!.cron).toBe("0 18 * * *");
   expect(wf("core-nightly.yml")).toContain("workflows/release-core.yml/dispatches");
-  // The legacy nightly stays off: a legacy release with no core counterpart would strand hosts.
-  expect(wf("nightly.yml")).toContain("RETIRED");
+  // The legacy line is gone from main (the `legacy` branch keeps it): no workflow can cut a legacy release.
+  for (const f of ["nightly.yml", "release.yml", "graduate.yml", "graduate-fresh.yml"]) expect(existsSync(join(import.meta.dir, "../workflows", f))).toBe(false);
 });

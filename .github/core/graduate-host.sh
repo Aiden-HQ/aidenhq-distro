@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2024  # redirects write the runner's own files
-# The server's side of a core graduation (graduate-core.yml; README "New-core graduation"): a fresh Ubuntu 24.04 server, a
+# The server's side of a core graduation (graduate-core.yml; README "Graduation"): a fresh Ubuntu 24.04 server, a
 # GitHub-hosted runner or a throwaway VM given the same env, installed with a core release's own published installer exactly as
 # a new user runs it, then checked. The owner's side (first run, a chat) is scenario.ts. Run as a user with passwordless sudo.
 #   bash graduate-host.sh prepare              hosted runner only: room for the installer's 60 GB on /var/lib, quieter apt

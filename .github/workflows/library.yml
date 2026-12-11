@@ -48,7 +48,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       # The first library-check run on a head sha marks when it arrived: a `verified` label counts only after it.
       - name: Mark the head commit
         run: gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name=library-check -f head_sha="$HEAD_SHA" -f status=in_progress -f "output[title]=Checking the listing" -f "output[summary]=In progress." >/dev/null
@@ -84,7 +84,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - name: Pinned Codex
         run: sh .github/library/install-codex.sh
       # The model key (GRADUATE_OPENROUTER_KEY, spend-capped) reaches this one step. Codex runs read-only, drops the key
@@ -108,7 +108,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}

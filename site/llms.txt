@@ -50,4 +50,4 @@ user pays for their own server and their model usage.
 
 - [Install reference](https://github.com/Aiden-HQ/aidenhq-distro/blob/main/INSTALL.md): installer options, sizing rules and trust model
 - [Product documentation](https://github.com/Aiden-HQ/AidenHQ/tree/main/docs): concepts, architecture, configuration and operations
-- [Releases](https://github.com/Aiden-HQ/aidenhq-distro/tree/main/releases): release manifests pinning the product commit and prebuilt images
+- [Releases](https://github.com/Aiden-HQ/aidenhq-distro/tree/main/core/releases): release manifests pinning the product commit and prebuilt images

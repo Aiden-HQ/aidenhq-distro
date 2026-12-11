@@ -1,6 +1,6 @@
-// Release notes (README "Nightly releases"). A release file carries two copies:
+// Release notes (README "Release notes"). A cut has two copies:
 //   changelog: the readable notes (an intro, highlights with a short write-up each, then New, Improved and Fixed items and one
-//              Under the hood paragraph), written by changelog.mjs and rendered as the GitHub release body;
+//              Under the hood paragraph), written by changelog.ts and rendered as the GitHub release body;
 //   notes:     the machine copy, a string[] the kernel's updater lists and the owner's "AidenHQ is updated" message quotes
 //              (highlight titles first, then `New: `, `Improved: `, `Fixed: ` items, then one `Under the hood: ` line).
 // A file without a changelog (the commit-title fallback, a hand cut) renders its notes as sections.

@@ -1,4 +1,4 @@
-// The owner's side of a core graduation (graduate-core.yml; README "New-core graduation"): what a new owner does after
+// The owner's side of a core graduation (graduate-core.yml; README "Graduation"): what a new owner does after
 // `curl … | sh`, over plain HTTP on the server's own loopback, as a browser on the board would (no browser).
 //   bun .github/core/scenario.ts first-run <setup url>   the one-time setup link: account, authenticator, finish (signed in)
 //   bun .github/core/scenario.ts chat <label>            one new chat with Aiden that must get a reply (two tries, 10 min each)
