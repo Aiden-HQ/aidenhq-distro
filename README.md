@@ -85,6 +85,12 @@ binaries by digest, its `notes` and, on the published copy, the `tested` stamp:
 - **Stage 2** verifies the tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`,
   then checks that GitHub's latest is still the stable channel's newest (or the legacy bridge, before the first promotion). Its last
   job dispatches graduation. A run that fails before publishing deletes its draft and tag and opens an issue; the name is used up.
+- **Every core release has a counterpart on the product repo** (`Aiden-HQ/AidenHQ` releases): the same tag at the release's kernel
+  commit, the same title and notes plus a link back here, the same pre-release / latest state. [`mirror-product.yml`](.github/workflows/mirror-product.yml)
+  ([`mirror-product.ts`](.github/core/mirror-product.ts), through the releases App, which needs contents and workflows: write on the
+  product repo) is dispatched after publish (a pre-release) and again after graduation promotes or rejects it (a full release and
+  the product's latest; the `graduation: failed` note). It copies the distro release's state, so a re-run updates and never duplicates.
+  By hand: Run workflow with a tag, or `all` to backfill every published core release, oldest first.
 - Published releases are mirrored by digest to Polygon's Artifact Registry for hosted AidenHQ ([`mirror-ar.yml`](.github/workflows/mirror-ar.yml),
   dispatched after publish, or by hand) through Workload Identity Federation, with no secret. It needs the repo variables
   `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT` and `AR_REPOSITORY`; without them it succeeds and logs that it skipped.

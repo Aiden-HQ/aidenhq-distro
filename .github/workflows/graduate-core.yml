@@ -220,3 +220,22 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           TAG: ${{ needs.select.outputs.tag }}
         run: bun .github/core/graduate.ts reject "$TAG" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  # The product repo's counterpart follows the verdict: a full release and its latest after a promotion, the rejection note after a
+  # rejection (mirror-product.yml copies the distro release's state). Its own job: a failure never touches the graduation; re-run it.
+  product:
+    needs: [select, promote, reject]
+    if: ${{ always() && needs.select.outputs.tag != '' && (needs.promote.result == 'success' || needs.reject.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.select.outputs.tag }}
+        run: |
+          printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
+            | curl -fsS --retry 3 -H @- -X POST "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/mirror-product.yml/dispatches" \
+              -d "$(jq -n --arg t "$TAG" '{ref: "main", inputs: {tag: $t}}')"
+          echo "started mirror-product on main for $TAG" | tee -a "$GITHUB_STEP_SUMMARY"

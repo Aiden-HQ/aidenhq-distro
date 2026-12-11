@@ -1,0 +1,48 @@
+# Every core release has a counterpart on the product repo (Aiden-HQ/AidenHQ releases): the same tag at the release's kernel commit,
+# the same title and notes, the same pre-release / latest state (.github/core/mirror-product.ts; the distro release is the source).
+# Dispatched on main by release-core.yml once a release is published (a pre-release), and by graduate-core.yml once it is promoted
+# or rejected (a full release and the product's latest; the rejection note). By hand (Actions > mirror-product > Run workflow):
+# a tag to re-run one, or `all` to backfill every published core release, oldest first. The run is idempotent.
+# The releases App (the `releases` environment, which only main can use) needs contents and workflows: write on the product repo;
+# workflows because GitHub refuses to tag a commit whose workflow files changed since the last tag without it.
+name: mirror-product
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A published core release (e.g. core-2026.12.10.21), or all"
+        required: true
+permissions: {}
+concurrency:
+  # Per tag: GitHub keeps one pending run per group, so a shared group would drop a queued tag. Runs are idempotent copies of the
+  # distro release, so two tags at once cannot disagree.
+  group: mirror-product-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  mirror-product:
+    environment: releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.PRODUCT_RELEASE_APP_ID }}
+          private-key: ${{ secrets.PRODUCT_RELEASE_APP_KEY }}
+          owner: Aiden-HQ
+          repositories: AidenHQ
+          permission-contents: write
+          permission-workflows: write
+      - shell: bash
+        env:
+          DISTRO_TOKEN: ${{ github.token }}
+          PRODUCT_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ inputs.tag }}
+        run: bun .github/core/mirror-product.ts "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"

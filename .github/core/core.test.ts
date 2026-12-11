@@ -529,3 +529,19 @@ test("the daily cut: newest green commit, never the same kernel twice, never in 
   // The legacy line is gone from main (the `legacy` branch keeps it): no workflow can cut a legacy release.
   for (const f of ["nightly.yml", "release.yml", "graduate.yml", "graduate-fresh.yml"]) expect(existsSync(join(import.meta.dir, "../workflows", f))).toBe(false);
 });
+
+test("mirror-product: creates, then updates, the product counterpart; latest only while it is the distro's latest; a moved tag refuses", async () => {
+  const { mirror, bodyOf } = await import("./mirror-product.ts");
+  const rel = { tag_name: "core-2026.12.20", name: "AidenHQ core-2026.12.20", body: "notes\n\ngraduation: failed x", prerelease: true, draft: false, html_url: "https://example.com/r" };
+  const writes: unknown[][] = [];
+  const mk = (tag: string | null, id: number | null) => ({ productTag: async () => tag, productRelease: async () => id, write: async (...a: unknown[]) => { writes.push(a); } });
+  expect(await mirror(rel, KERNEL, async () => "core-2026.12.19", mk(null, null))).toBe("created");
+  expect(await mirror(rel, KERNEL, async () => "core-2026.12.20", mk(KERNEL, 7))).toBe("updated");
+  expect(writes[0]).toEqual([null, rel.tag_name, KERNEL, { name: rel.name, body: bodyOf(rel), prerelease: true, latest: false }]);
+  expect(writes[1]).toEqual([7, rel.tag_name, KERNEL, { name: rel.name, body: bodyOf(rel), prerelease: false, latest: true }]);
+  expect(bodyOf(rel)).toContain("graduation: failed x");
+  expect(bodyOf(rel)).toContain(rel.html_url);
+  await expect(mirror(rel, KERNEL, async () => null, mk(h("2", 40), null))).rejects.toThrow("already has a tag");
+  await expect(mirror({ ...rel, tag_name: "v2026.12.10.1" }, KERNEL, async () => null, mk(null, null))).rejects.toThrow("not a core release");
+  expect(writes.length).toBe(2);
+});
