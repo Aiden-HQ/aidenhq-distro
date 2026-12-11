@@ -30,13 +30,13 @@ jobs:
             sc="$RUNNER_TEMP/shellcheck-v0.11.0/shellcheck"
           fi
           "$sc" --version | head -2
-          "$sc" .github/core/install-bun.sh .github/library/install-codex.sh installer/cloud/aidenhq-cloud.sh core/install.sh core/test.sh .github/core/graduate-host.sh
+          "$sc" .github/core/install-bun.sh .github/library/install-codex.sh installer/cloud/aidenhq-cloud.sh core/install.sh core/test.sh .github/core/graduate-host.sh .github/core/scan-release-images.sh
       - run: sh core/test.sh
       - run: if command -v dash >/dev/null; then dash core/test.sh; else echo "no dash on this runner"; fi
       - run: node --check .github/library/check.mjs
       - name: Pinned Bun
         run: sh .github/core/install-bun.sh
-      - run: bun test ./.github/core/notes.test.ts ./.github/library/check.test.mjs ./.github/core/core.test.ts ./.github/core/graduate-host.test.ts
+      - run: bun test ./.github/core/notes.test.ts ./.github/library/check.test.mjs ./.github/core/core.test.ts ./.github/core/graduate-host.test.ts ./.github/core/scan-release-images.test.ts
   # The site build and its share/SEO check (web/check-site.mjs): every page's title, description, canonical, Open Graph
   # and Twitter tags, the og:image file, JSON-LD, headings, internal links, markdown twins and the sitemap.
   site:
