@@ -1,14 +1,16 @@
-# The new-core release line (README "New-core releases"). Tags are `core-<YYYY.M.D[.N]>`, manifests live in core/releases/ (never
-# releases/, which legacy tools read), and a core release is never GitHub's "latest": get.aidenhq.ai and every legacy updater read
-# latest and would be handed a release they cannot install. Phase 9 switches the line; until then this is manual only.
+# The release line (README "Releases"). Tags are `core-<YYYY.M.D[.N]>`, manifests live in core/releases/ (never releases/, which
+# legacy updaters read at their own tags). A cut is published as a pre-release, never "latest": only graduation's promotion makes a
+# release a full release and GitHub's latest.
 #   Stage 1 (Run workflow on main, kernel = a product main sha): check the kernel, build the aidenhq image and each official service
 #   image (the foreign-runtime adapters, the apps gate and the agent computer) for amd64 and arm64, and
-#   the updater binaries, run the product's release tiers (sandbox and release image, tiers.yml) on the kernel, write core/releases/core-<name>.json, put it on main through the releases App, tag it, and dispatch
+#   the updater binaries, run the product's release tiers (sandbox and release image, tiers.yml) on the kernel, write the release
+#   notes (the `notes` job, the only one with the model key: changelog.ts), write core/releases/core-<name>.json, put it on main through the releases App, tag it, and dispatch
 #   stage 2 on the tag (a tag pushed with GITHUB_TOKEN starts no workflow; a dispatch does). The updater binaries wait as assets of
-#   a DRAFT release until stage 2.
+#   a DRAFT release until stage 2, whose body is the changelog.
 #   Stage 2 (the tag): the tag is on main and its file is the cut file, the kernel is still green on product main, every image is
 #   in the registry for both platforms; then `tested` = this run's URL is stamped into the asset copy, install.sh is baked, and the
-#   draft becomes a pre-release with make_latest "false"; finally latest is re-read and must still be a legacy name.
+#   draft becomes a pre-release with make_latest "false" (the changelog kept, the install and tested lines added); finally latest is
+#   re-read and must be the stable channel's newest (or the legacy bridge, before the first core release is latest).
 # Nothing here is scheduled (core-weekly.yml dispatches it). Stage 2's last job dispatches graduate-core on main with this tag, which
 # promotes through .github/core/promote.ts on a pass.
 # Needs the product to carry core/Dockerfile, core/bin/updater.ts and core/release-pins.json at `kernel` (phases 3b and 5); until it
@@ -64,7 +66,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - name: The kernel is on product main with ci-required green
         run: |
           printf '%s' "$KERNEL" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::kernel must be a full 40-hex sha"; exit 1; }
@@ -285,7 +287,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Aiden-HQ/AidenHQ
@@ -320,8 +322,38 @@ jobs:
     with:
       sha: ${{ inputs.kernel }}
 
+  # The release notes from the product PRs merged since the previous core cut, ranked and written by one model call
+  # (.github/core/changelog.ts); any failure keeps the dispatched notes with a warning in the summary. Beside the builds, so its
+  # minute or two is off the critical path. Only this job sees the model key; it can write nothing.
+  notes:
+    needs: decide
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - name: Release notes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OPENROUTER_API_KEY: ${{ secrets.GRADUATE_OPENROUTER_KEY }}
+          KERNEL: ${{ inputs.kernel }}
+          NOTES: ${{ inputs.notes }}
+        run: bun .github/core/changelog.ts write notes.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.json
+          retention-days: 1
+
   cut:
-    needs: [decide, merge, updater, tiers]
+    needs: [decide, merge, updater, tiers, notes]
+    # A failed notes job never holds the cut (it falls back to the dispatched notes); every build must have passed.
+    if: ${{ !cancelled() && needs.decide.result == 'success' && needs.merge.result == 'success' && needs.updater.result == 'success' && needs.tiers.result == 'success' }}
     outputs:
       handed_off: ${{ steps.handoff.outputs.handed_off }}
     # The App's secrets live in this environment, which only main can use.
@@ -344,7 +376,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image-inputs
@@ -353,12 +385,20 @@ jobs:
         with:
           name: updater
           path: ${{ runner.temp }}/in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: notes
+          path: ${{ runner.temp }}/notes
+      # The notes job's file is checked again here (it came from a job that read untrusted PR text); without it, the dispatched notes.
+      - name: Release notes
+        run: bun .github/core/changelog.ts final "$RUNNER_TEMP/notes/notes.json" "$RUNNER_TEMP/notes.json"
       - name: The manifest (cut.ts re-checks the kernel, the updater digests and the schema)
         run: |
-          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg checkpoint "$CHECKPOINT" --arg legacy "$LEGACY_SHA" --arg notes "$NOTES" \
-            --slurpfile i "$RUNNER_TEMP/in/image-inputs.json" --slurpfile u "$RUNNER_TEMP/in/updater.json" \
+          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg checkpoint "$CHECKPOINT" --arg legacy "$LEGACY_SHA" \
+            --slurpfile i "$RUNNER_TEMP/in/image-inputs.json" --slurpfile u "$RUNNER_TEMP/in/updater.json" --slurpfile n "$RUNNER_TEMP/notes.json" \
             '{release: $release, kernel: $kernel, upgrade: $upgrade, checkpoint: ($checkpoint == "true"), legacy: (if $legacy == "" then null else $legacy end),
-              notes: ($notes | split("\n") | map(select(length > 0))), images: $i[0].images, foreign: $i[0].foreign, schema: $i[0].schema, updater: $u[0]}' > "$RUNNER_TEMP/inputs.json"
+              notes: $n[0].notes, images: $i[0].images, foreign: $i[0].foreign, schema: $i[0].schema, updater: $u[0]}' > "$RUNNER_TEMP/inputs.json"
           bun .github/core/cut.ts manifest "$RUNNER_TEMP/inputs.json" "$PWD"
           [ -z "$(git status --porcelain -uall | grep -vxF "?? core/releases/$REL.json" || true)" ] || { echo "::error::cut wrote something besides core/releases/$REL.json"; exit 1; }
           cat "core/releases/$REL.json"
@@ -376,7 +416,8 @@ jobs:
         run: |
           api() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$@"; }
           R="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
-          id=$(api -X POST "$R/releases" -d "$(jq -n --arg t "$REL" '{tag_name: $t, name: "AidenHQ \($t)", draft: true, prerelease: true, make_latest: "false", target_commitish: "main"}')" | jq -er .id)
+          # The draft carries the changelog as its body; stage 2 keeps it and adds the install and tested lines.
+          id=$(api -X POST "$R/releases" -d "$(jq -n --arg t "$REL" --slurpfile n "$RUNNER_TEMP/notes.json" '{tag_name: $t, name: "AidenHQ \($t)", body: $n[0].body, draft: true, prerelease: true, make_latest: "false", target_commitish: "main"}')" | jq -er .id)
           for a in amd64 arm64; do
             api -X POST -H "Content-Type: application/octet-stream" --data-binary "@$RUNNER_TEMP/in/aidenhq-updater-linux-$a" \
               "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=aidenhq-updater-linux-$a" >/dev/null
@@ -406,7 +447,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - name: The tag is on main, its file is the cut file, its kernel is still green on product main
         run: |
           git fetch --no-tags origin main
@@ -437,7 +478,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - name: Stamp tested, bake install.sh, check the updater binaries
         run: |
           api() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$@"; }
@@ -472,11 +513,14 @@ jobs:
           cmp check/install.sh dist/install.sh
           cmp "check/$TAG.json" "dist/$TAG.json"
           bun .github/core/tag.ts check-asset "core/releases/$TAG.json" "check/$TAG.json"
-          note="Install: \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh | sh\`"$'\n\n'"Tested: $(jq -r .tested "dist/$TAG.json")"
+          # The body: stage 1's changelog (kept), then the install line and the tested run.
+          body=$(api "$R/releases/$ID" | jq -r '.body // ""')
+          note="${body:+$body$'\n\n'}Install: \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh | sh\`"$'\n\n'"Tested: $(jq -r .tested "dist/$TAG.json")"
           api -X PATCH "$R/releases/$ID" -d "$(jq -n --arg n "$note" '{draft: false, prerelease: true, make_latest: "false", body: $n}')" >/dev/null
           echo "published $TAG as a pre-release" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Its own job so a failure here can be re-run alone, after publish: GitHub's latest must still be a legacy release.
+  # Its own job so a failure here can be re-run alone, after publish: GitHub's latest is never a release that has not graduated
+  # (core updaters from before the channel require this job by name on the tag run).
   latest:
     needs: publish
     runs-on: ubuntu-latest
@@ -484,14 +528,15 @@ jobs:
     permissions:
       contents: read
     env:
+      TAG: ${{ github.ref_name }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
-      - run: bun .github/core/promote.ts assert-latest
+        run: sh .github/core/install-bun.sh
+      - run: bun .github/core/promote.ts assert-latest "$TAG"
 
   # A published release graduates itself: graduate-core runs on main with this exact tag and promotes it on a pass. A dispatch made
   # twice (this job re-run) is harmless: graduate-core selects nothing for a tag the channel already has.
@@ -574,8 +619,8 @@ jobs:
           if [ "$HANDED_OFF" = true ]; then
             what="Stage 1 handed $REL to its tag run, which owns the release now; this failure was in stage 1 afterwards. Check the tag run."
           elif [ "$published" = true ]; then
-            what="$REL is published as a pre-release, but a later check failed (see the run; re-run the failed job). If GitHub's latest is a core release, set it back to the newest graduated legacy release."
+            what="$REL is published as a pre-release, but a later check failed (see the run; re-run the failed job). GitHub's latest must be the stable channel's newest (core/stable.json): if it is not, re-run that release's graduate-core promote job."
           else
             what="release-core stopped before publishing: nothing was released."
           fi
-          api -X POST "$R/issues" -d "$(jq -n --arg t "New-core release ${REL:-(undecided)} failed" --arg b "$what Run: $run" '{title: $t, body: $b}')" | jq -r .html_url
+          api -X POST "$R/issues" -d "$(jq -n --arg t "Release ${REL:-(undecided)} failed" --arg b "$what Run: $run" '{title: $t, body: $b}')" | jq -r .html_url

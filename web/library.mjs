@@ -1,10 +1,10 @@
 // The /library page: web/public/library/index.html and index.md, from two lists.
 //   - library/marketplace.json: the community and verified entries (their display fields are already checked against the
 //     listing's module.yaml by the library workflow, so nothing is fetched per entry).
-//   - the official modules and recipes: each modules/*/module.yaml of the latest graduated release's product commit when
-//     RELEASE_READ_TOKEN is set (a deploy), else web/library-fixture.json (local and CI builds, offline).
+//   - the official modules and recipes: each core/modules/*/manifest.yaml of the stable channel's newest release's product commit
+//     when RELEASE_READ_TOKEN is set (a deploy), else web/library-fixture.json (local and CI builds, offline).
 //   node web/library.mjs                           write the page (web/build.sh runs it before the include pass)
-//   node web/library.mjs --fixture <modules-dir>   regenerate web/library-fixture.json from a product checkout's modules/
+//   node web/library.mjs --fixture <modules-dir>   regenerate web/library-fixture.json from a product checkout's core/modules/
 // The page is plain HTML with `<!--#include NAME-->` lines, resolved by web/build.sh like every page.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -23,7 +23,7 @@ const BRANDS = { github: "GitHub", jira: "Jira", slack: "Slack", google: "Google
 const TIERS = { official: ["Official", "on"], verified: ["Verified", "r"], community: ["Community", "w"] };
 const GUIDE = "https://github.com/Aiden-HQ/aidenhq-distro/blob/main/library/CONTRIBUTING.md";
 
-// ---- reading a module.yaml: only the few fields the page shows, no YAML library (the build runs under plain Node) ----
+// ---- reading a module manifest: only the few fields the page shows, no YAML library (the build runs under plain Node) ----
 const scalar = (v) => {
   v = v.trim();
   if (v.startsWith('"')) { try { return JSON.parse(v); } catch { return v.slice(1, -1); } }
@@ -31,7 +31,10 @@ const scalar = (v) => {
 };
 export function readModule(text) {
   const top = (k) => { const m = text.match(new RegExp(`^${k}:[ \\t]*(.*)$`, "m")); return m ? scalar(m[1]) : ""; };
-  const needs = (text.match(/^needs:[ \t]*\[([^\]]*)\]/m)?.[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  // `needs: [a, b?]` or a block list of `- a` lines.
+  const flow = text.match(/^needs:[ \t]*\[([^\]]*)\]/m)?.[1];
+  const block = text.match(/^needs:[ \t]*\n((?:[ \t]+-[^\n]*\n?)+)/m)?.[1];
+  const needs = (flow !== undefined ? flow.split(",") : (block ?? "").split("\n").map((l) => l.replace(/^[ \t]*-/, ""))).map((s) => scalar(s)).filter(Boolean);
   const routines = text.split(/^routines:[ \t]*$/m)[1] ?? "";
   const first = (k) => { const m = routines.match(new RegExp(`^[ \\t-]*${k}:[ \\t]*(.*)$`, "m")); return m ? scalar(m[1]) : ""; };
   return {
@@ -49,17 +52,18 @@ async function api(token, path, raw = false) {
   return raw ? res.text() : res.json();
 }
 async function officialFromRelease(token) {
-  const { tag_name: tag } = await api(token, "repos/Aiden-HQ/aidenhq-distro/releases/latest");
-  const manifest = JSON.parse(await api(token, `repos/Aiden-HQ/aidenhq-distro/contents/releases/${tag}.json`, true));
-  const repo = manifest.kernel_repo || "Aiden-HQ/AidenHQ";
+  const { newest: tag } = JSON.parse(await api(token, "repos/Aiden-HQ/aidenhq-distro/contents/core/stable.json?ref=main", true));
+  if (!/^core-[\d.]+$/.test(String(tag))) throw new Error("library: the stable channel names no release");
+  const manifest = JSON.parse(await api(token, `repos/Aiden-HQ/aidenhq-distro/contents/core/releases/${tag}.json?ref=main`, true));
+  const repo = "Aiden-HQ/AidenHQ";
   const { tree } = await api(token, `repos/${repo}/git/trees/${manifest.kernel}?recursive=1`);
-  const paths = tree.map((t) => t.path).filter((p) => /^modules\/[^/]+\/module\.yaml$/.test(p));
+  const paths = tree.map((t) => t.path).filter((p) => /^core\/modules\/[^/]+\/manifest\.yaml$/.test(p));
   const mods = await Promise.all(paths.map(async (p) => readModule(await api(token, `repos/${repo}/contents/${p}?ref=${manifest.kernel}`, true))));
   console.log(`library: official list from release ${tag} (${manifest.kernel.slice(0, 9)}), ${mods.length} modules`);
   return mods;
 }
 function officialFromDir(dir) {
-  return readdirSync(dir).filter((d) => existsSync(join(dir, d, "module.yaml"))).sort().map((d) => readModule(readFileSync(join(dir, d, "module.yaml"), "utf8")));
+  return readdirSync(dir).filter((d) => existsSync(join(dir, d, "manifest.yaml"))).sort().map((d) => readModule(readFileSync(join(dir, d, "manifest.yaml"), "utf8")));
 }
 
 // ---- entries ----

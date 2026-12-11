@@ -1,23 +1,22 @@
 # Copies a published release's multi-arch images (by digest, from its release file's `images`) to Polygon's Artifact Registry,
-# which hosted AidenHQ deploys from. Dispatched by release.yml's and release-core.yml's mirror jobs once the release is published,
-# or by hand (Actions > mirror-ar > Run workflow, release = the name) to re-run it; the copy is idempotent. A legacy release
-# (2026.11.18) reads releases/<name>.json; a core release (core-2026.12.10.21) reads core/releases/<name>.json, whose images also
-# include the pinned upstream images (postgres, caddy, ...), copied by digest like ours.
+# which hosted AidenHQ deploys from. Dispatched by release-core.yml's mirror job once the release is published, or by hand
+# (Actions > mirror-ar > Run workflow, release = the name) to re-run it; the copy is idempotent. It reads core/releases/<name>.json
+# at the tag, whose images include the pinned upstream images (postgres, caddy, ...), copied by digest like ours.
 # Authenticates with GitHub's OIDC token through Workload Identity Federation: no secret. Three repo variables (Settings >
 # Secrets and variables > Actions > Variables) configure it:
 #   GCP_WORKLOAD_IDENTITY_PROVIDER  the provider's full name (projects/<n>/locations/global/workloadIdentityPools/<pool>/providers/<p>)
 #   GCP_SERVICE_ACCOUNT             the push service account's email
 #   AR_REPOSITORY                   <region>-docker.pkg.dev/<project>/<repo>
-# Until all three are set the run succeeds and says it skipped. A separate workflow from release.yml on purpose: a registry
-# failure must not turn the release run (whose URL is the release file's `tested` stamp) red, and the nightly's call of release.yml
-# needs no id-token permission. Only a published, non-draft release is mirrored. No fetched code runs: only the release file's
+# Until all three are set the run succeeds and says it skipped. A separate workflow from release-core.yml on purpose: a registry
+# failure must not turn the release run (whose URL is the release file's `tested` stamp) red, and the release run needs no
+# id-token permission. Only a published, non-draft release is mirrored. No fetched code runs: only the release file's
 # digests, whose shape is checked below.
 name: mirror-ar
 on:
   workflow_dispatch:
     inputs:
       release:
-        description: "The published release to mirror (e.g. 2026.11.18, or core-2026.12.10.21)"
+        description: "The published release to mirror (e.g. core-2026.12.10.21)"
         required: true
 permissions: {}
 concurrency: mirror-ar-${{ inputs.release }}
@@ -36,8 +35,8 @@ jobs:
     steps:
       - id: gate
         run: |
-          [[ "$TAG" =~ ^(core-|v)?[0-9]{4}\.[0-9]{1,2}(\.[0-9]+){0,2}$ ]] || { echo "::error::$TAG isn't a release name (2026.11.18, 2026.11.18.1, v2026.12.20, core-2026.12.10.21)"; exit 1; }
-          case "$TAG" in core-*) echo "manifest=core/releases/$TAG.json" >> "$GITHUB_OUTPUT" ;; *) echo "manifest=releases/$TAG.json" >> "$GITHUB_OUTPUT" ;; esac
+          [[ "$TAG" =~ ^core-[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]+)?$ ]] || { echo "::error::$TAG isn't a release name (core-2026.12.10.21)"; exit 1; }
+          echo "manifest=core/releases/$TAG.json" >> "$GITHUB_OUTPUT"
           if [ -z "$WIF_PROVIDER" ] || [ -z "$WIF_SERVICE_ACCOUNT" ] || [ -z "$AR_REPOSITORY" ]; then
             msg="mirror-ar skipped: set the repo variables GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and AR_REPOSITORY to mirror $TAG to Artifact Registry"
             echo "::notice::$msg"; echo "### $msg" >> "$GITHUB_STEP_SUMMARY"

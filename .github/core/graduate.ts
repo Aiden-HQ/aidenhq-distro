@@ -1,4 +1,4 @@
-// New-core graduation's decisions (graduate-core.yml; README "New-core graduation"). Never runs a release's code.
+// Graduation's decisions (graduate-core.yml; README "Graduation"). Never runs a release's code.
 //   bun .github/core/graduate.ts select <tag> [<baseline>]   the candidate and the baseline it is updated from; outputs for the
 //                                                             workflow (GITHUB_OUTPUT)
 //   bun .github/core/graduate.ts result <dir> <tag> <baseline>   the checks two test jobs wrote, as the one result.json promote.ts takes

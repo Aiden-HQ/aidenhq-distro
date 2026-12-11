@@ -3,7 +3,7 @@
 # RELEASE_COMMIT into the copy it publishes (.github/core/tag.ts bake). It decides nothing about AidenHQ itself: it checks the
 # host, fetches the release's manifest and the updater binary for this CPU, verifies both by sha256 BEFORE running anything it
 # fetched, installs the updater and hands over to `aidenhq-updater install`, which does the rest. Nothing serves this file at
-# get.aidenhq.ai while the legacy line is latest: it is run from a core release's own asset URL.
+# get.aidenhq.ai serves the stable channel's newest release's baked copy (web/worker.js); each release's own asset URL serves its own.
 #   --exposure <mode>      auto (default), local, public, tailscale or cloudflare        AIDENHQ_EXPOSURE
 #   --domain <name>        the domain for cloudflare                                      AIDENHQ_DOMAIN
 #   --no-tailscale         leave Tailscale out

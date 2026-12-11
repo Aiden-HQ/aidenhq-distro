@@ -1,5 +1,5 @@
-# The installer's and the site's checks on every PR and on main: shellcheck, and installer/test.sh (A17's installer half: the release
-# verification, the baked digest, the setup handover) under sh and dash. On GitHub-hosted runners.
+# The installer's and the site's checks on every PR and on main: shellcheck, core/test.sh (the core installer's release checks)
+# under sh and dash, and the release scripts' tests. On GitHub-hosted runners.
 name: ci
 on:
   pull_request:
@@ -30,18 +30,13 @@ jobs:
             sc="$RUNNER_TEMP/shellcheck-v0.11.0/shellcheck"
           fi
           "$sc" --version | head -2
-          "$sc" install.sh installer/test.sh .github/release/test-set.sh .github/release/gh-get.sh .github/release/gh-get.test.sh .github/release/upgrade.sh .github/release/kpath.sh .github/release/graduate-instance.sh .github/release/graduate-remote.sh .github/release/graduation-host.sh .github/release/install-bun.sh .github/release/kinstall.sh .github/library/install-codex.sh installer/cloud/aidenhq-cloud.sh core/install.sh core/test.sh .github/core/graduate-host.sh
-      - run: sh installer/test.sh
+          "$sc" .github/core/install-bun.sh .github/library/install-codex.sh installer/cloud/aidenhq-cloud.sh core/install.sh core/test.sh .github/core/graduate-host.sh
       - run: sh core/test.sh
-      - run: if command -v dash >/dev/null; then dash installer/test.sh; else echo "no dash on this runner"; fi
       - run: if command -v dash >/dev/null; then dash core/test.sh; else echo "no dash on this runner"; fi
-      - run: node --check .github/release/graduate-scenario.mjs && node --check .github/release/graduate-checks.mjs && node --check .github/library/check.mjs
+      - run: node --check .github/library/check.mjs
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
-      - run: bun test ./.github/release/graduate.test.mjs ./.github/release/image-key.test.mjs ./.github/release/notes.test.mjs ./.github/library/check.test.mjs ./.github/core/core.test.ts ./.github/core/graduate-host.test.ts
-      # release.yml runs on these runners too: the tools it needs are here.
-      - name: Release tools on this runner
-        run: for t in git jq python3 sha256sum curl base64 cmp; do command -v "$t" >/dev/null || { echo "::error::no $t on this runner (release.yml needs it)"; exit 1; }; done; git --version
+        run: sh .github/core/install-bun.sh
+      - run: bun test ./.github/core/notes.test.ts ./.github/library/check.test.mjs ./.github/core/core.test.ts ./.github/core/graduate-host.test.ts
   # The site build and its share/SEO check (web/check-site.mjs): every page's title, description, canonical, Open Graph
   # and Twitter tags, the og:image file, JSON-LD, headings, internal links, markdown twins and the sitemap.
   site:
@@ -56,5 +51,5 @@ jobs:
           node-version: 24.x
       - run: sh web/build.sh
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - run: bun test ./web/worker.test.mjs

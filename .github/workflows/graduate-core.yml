@@ -1,14 +1,14 @@
-# New-core graduation (README "New-core graduation"). release-core.yml publishes every core cut as a pre-release; this workflow
-# tests the one a person names as a new user and an existing core install meet it, and only then promotes it: promote.ts makes
-# it the stable channel's newest (core/stable.json on main), the one file installed core updaters read. GitHub's pre-release
-# flag and "latest" are never touched.
+# Graduation (README "Graduation"). release-core.yml publishes every cut as a pre-release; this workflow tests the one a person
+# names as a new user and an existing install meet it, and only then promotes it: promote.ts makes it the stable channel's newest
+# (core/stable.json on main, the one file installed updaters read), then a full release and GitHub's latest.
 #   select   (contents: read) the named candidate (published, not marked `graduation: failed`, not a manual upgrade, reachable
 #            from the channel) and its baseline: the channel's newest, or for the first graduation the baseline input.
 #   fresh    (no token) a fresh GitHub-hosted Ubuntu 24.04: the candidate's own install.sh, first run, health, a chat reply.
 #   upgrade  (no token) another: the baseline's install.sh, first run, health, the installed updater's move to the candidate,
 #            health on the candidate, a chat reply. Both run side by side; each hands back only its checks and timings.
 #   result   every expected check ran and said yes → result.json {release, passed: true, …}.
-#   promote  (the releases App) promote.ts with that result writes the channel on main; it refuses any other tag or verdict.
+#   promote  (the releases App) promote.ts with that result writes the channel on main and makes the release latest; it refuses
+#            any other tag or verdict.
 #   reject   (contents: write) only when a check ran and said no: the candidate's notes get `graduation: failed <run>`, so it is
 #            refused until that line is deleted. A harness failure (a step cut short, a missing check) marks nothing.
 # Dispatched by release-core's stage 2 with the exact tag (or by hand: Actions > graduate-core > Run workflow); from main; one run
@@ -50,7 +50,7 @@ jobs:
           ref: main
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - id: pick
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -88,7 +88,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - name: Scratch and disk
         timeout-minutes: 15
         env:
@@ -168,7 +168,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: graduate-*
@@ -202,7 +202,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: result
@@ -232,7 +232,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - env:
           GITHUB_TOKEN: ${{ github.token }}
           TAG: ${{ needs.select.outputs.tag }}

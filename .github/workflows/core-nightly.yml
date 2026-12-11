@@ -1,9 +1,9 @@
-# The daily new-core cut (README "New-core releases"). Each evening, when product main has a commit newer than every core release whose
+# The daily new-core cut (README "The daily cut"). Each evening, when product main has a commit newer than every core release whose
 # `ci-required` is green (the newest such), this dispatches release-core.yml with that sha, as a person does by hand: stage 2 then dispatches
 # graduate-core, which promotes on a pass. It never cuts a sha twice, and never while a release-core run (a manual cut, or a tag run)
 # is queued or in progress.
 #   bun .github/core/nightly.ts decide   says skip, or the kernel and the notes (the product's merged changes since the last cut)
-# The legacy nightly.yml is retired and stays disabled; this is the only scheduled cut.
+# This is the only scheduled cut (besides core-weekly.yml's rebuild).
 # Hold it: `gh workflow disable core-nightly.yml -R Aiden-HQ/aidenhq-distro`. Preview: run it with dry_run.
 name: core-nightly
 on:
@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pinned Bun
-        run: sh .github/release/install-bun.sh
+        run: sh .github/core/install-bun.sh
       - id: pick
         run: bun .github/core/nightly.ts decide
       - name: Cut it
@@ -59,3 +59,19 @@ jobs:
         env:
           WHY: ${{ steps.pick.outputs.skip }}
         run: echo "skipped, $WHY" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The decision or the dispatch failed (a skip is not a failure): say so where the owner sees it. release-core opens its own issue.
+  alert:
+    needs: cut
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GH_TOKEN" | curl -fsS -H @- -X POST "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues" \
+            -d "$(jq -n --arg b "The daily cut stopped before dispatching release-core: nothing was cut. Run: $run" '{title: "Daily core cut failed", body: $b}')" | jq -r .html_url

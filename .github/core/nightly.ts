@@ -1,4 +1,4 @@
-// The daily new-core cut's decision (core-nightly.yml; README "New-core releases"). Never runs a release's code.
+// The daily new-core cut's decision (core-nightly.yml; README "The daily cut"). Never runs a release's code.
 //   bun .github/core/nightly.ts decide   outputs for the workflow (GITHUB_OUTPUT): `skip` (the reason, empty to cut), `kernel`, and
 //                                        the release notes in ./core-nightly-notes.txt (one per line)
 // The cut is the one a person starts by hand: release-core.yml dispatched with kernel = product main's head, once `ci-required` is green

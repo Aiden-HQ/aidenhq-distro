@@ -1,17 +1,11 @@
 // aidenhq.ai serves the site; get.aidenhq.ai serves the installer as plain text, so `curl -fsSL get.aidenhq.ai | sh` works.
 // On `/`, an agent that asks for markdown (Accept: text/markdown, or text/plain without text/html) gets /index.md.
-// Which line it installs is the INSTALLER var in wrangler.jsonc (README "get.aidenhq.ai"):
-//   legacy: GitHub's latest release's install.sh. latest is the newest graduated legacy release (graduate.yml); core
-//           releases never are.
-//   core:   the install.sh of the stable channel's newest release (core/stable.json on main, which only graduate-core's
-//           promote writes). A cold cache that can't fetch it serves the last good core copy or nothing, never legacy.
+// The installer is the install.sh of the stable channel's newest release (core/stable.json on main, which only graduate-core's
+// promote writes; README "get.aidenhq.ai"). A cold cache that can't fetch it serves the last good copy, or nothing.
 const REPO = "Aiden-HQ/aidenhq-distro";
-const LATEST = `https://github.com/${REPO}/releases/latest/download/install.sh`;
 const CHANNEL = `https://raw.githubusercontent.com/${REPO}/main/core/stable.json`;
 const ASSET = (tag) => `https://github.com/${REPO}/releases/download/${tag}/install.sh`;
-// Cache API keys: a fresh copy for a few minutes, and the last good one for when GitHub fails; the core line has its own.
-const FRESH = "https://get.aidenhq.ai/.installer/fresh";
-const LAST = "https://get.aidenhq.ai/.installer/last";
+// Cache API keys: a fresh copy for a few minutes, and the last good one for when GitHub fails.
 const CORE_FRESH = "https://get.aidenhq.ai/.installer/core-fresh";
 const CORE_LAST = "https://get.aidenhq.ai/.installer/core-last";
 const LINK = '</index.md>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/plain"';
@@ -34,11 +28,6 @@ function wantsMarkdown(accept) {
   return (md > 0 && md >= html) || (html === 0 && q(accept, "text/plain") > 0);
 }
 
-/** A cut legacy installer: release.yml bakes its release, the release file's sha256 and the distro commit in; the repo's copy has none. */
-export function isCut(text) {
-  return /^DEFAULT_RELEASE=v?\d{4}\.\d{1,2}(\.\d+){0,2}$/m.test(text) && /^RELEASE_SHA256="[0-9a-f]{64}"$/m.test(text)
-    && /^RELEASE_COMMIT="[0-9a-f]{40}"$/m.test(text) && text.trimEnd().endsWith('main "$@"');
-}
 /** A cut core installer baked for exactly `tag` (release-core.yml, .github/core/tag.ts bake); core/install.sh itself has none. */
 export function isCutCore(text, tag) {
   return CORE_NAME.test(tag) && text.split("\n").includes(`DEFAULT_RELEASE=${tag}`) && /^RELEASE_SHA256="[0-9a-f]{64}"$/m.test(text)
@@ -70,30 +59,12 @@ export async function coreInstaller(cache, get = fetch) {
   return last ? last.text() : null;
 }
 
-/** The legacy installer: the cached fresh copy, else GitHub's latest (cached), else the last good copy; null when none. */
-export async function installer(cache, get = fetch) {
-  const fresh = await cache.match(FRESH);
-  if (fresh) return fresh.text();
-  try {
-    const res = await get(LATEST, { redirect: "follow" });
-    const text = res.ok ? await res.text() : "";
-    if (isCut(text)) {
-      await Promise.all([cache.put(FRESH, kept(text, 300)), cache.put(LAST, kept(text, 30 * 86400))]);
-      return text;
-    }
-  } catch {
-    // GitHub unreachable: the last good copy below.
-  }
-  const last = await cache.match(LAST);
-  return last ? last.text() : null;
-}
-
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.hostname.startsWith("get.")) {
       if (url.pathname !== "/" && url.pathname !== "/install.sh") return new Response("Not found\n", { status: 404 });
-      const body = await (env.INSTALLER === "core" ? coreInstaller : installer)(caches.default);
+      const body = await coreInstaller(caches.default);
       if (body === null) return new Response("The installer is unavailable; try again shortly.\n", { status: 502 });
       return new Response(body, {
         status: 200,

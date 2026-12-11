@@ -52,7 +52,7 @@ export function checkAsset(fileAtTag: string, asset: string): void {
   if (!isDeepStrictEqual(rest, base)) throw new Error("the published asset differs from the file at the tag by more than its tested stamp");
 }
 
-/** The installer with its release, the asset's sha256 and the tag's commit baked in (legacy release.yml's bake). */
+/** The installer with its release, the asset's sha256 and the tag's commit baked in (the installer refuses an unbaked copy). */
 export function bake(installer: string, o: { tag: string; assetSha256: string; commit: string }): string {
   if (!CORE_NAME.test(o.tag) || !/^[0-9a-f]{64}$/.test(o.assetSha256) || !SHA40.test(o.commit)) throw new Error("bake: malformed tag, sha256 or commit");
   if (!/^DEFAULT_RELEASE=.*$/m.test(installer) || !/^RELEASE_SHA256=""$/m.test(installer) || !/^RELEASE_COMMIT=""$/m.test(installer)) throw new Error("the installer wasn't baked (its DEFAULT_RELEASE line is missing, or RELEASE_SHA256 or RELEASE_COMMIT is not blank)");

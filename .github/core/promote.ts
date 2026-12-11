@@ -1,11 +1,11 @@
-// Promote a graduated core release (README "New-core releases"): the stable channel, core/stable.json on main, is the only thing
-// it writes. Installed core updaters read only that file; GitHub's pre-release flag and "latest" are never touched, so updaters
-// from before the channel (and every legacy updater, which reads latest) never take a core release by themselves.
+// Promote a graduated core release (README "Releases"): it becomes the stable channel's newest (core/stable.json on main, the file
+// installed core updaters read), then a full release and GitHub's "latest". No updater reads "latest": legacy updaters list only
+// legacy-named tags, and core updaters from before the channel take only a release whose `min_from` they have reached, which no
+// release after the core-2026.12.10.22 stop gives them.
 //   bun .github/core/promote.ts <tag> <result.json>     (GITHUB_TOKEN: the releases App's; PRODUCT_READ_TOKEN; GITHUB_REPOSITORY)
-//   bun .github/core/promote.ts assert-latest            latest is still a legacy name (release-core.yml's latest job)
+//   bun .github/core/promote.ts assert-latest [<tag>]    latest is graduated and not <tag> (release-core.yml's latest job)
 import { readFileSync } from "node:fs";
-import { CHANNEL, CORE_NAME, compareCore, manifestPath } from "./names.ts";
-import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
+import { CHANNEL, CORE_NAME, LEGACY_NAME, compareCore, manifestPath } from "./names.ts";
 import { PRODUCT } from "./cut.ts";
 
 export type Channel = { newest: string | null; stops: string[] };
@@ -95,6 +95,8 @@ export interface Api {
   /** Write a file on main, only if it is still at `sha` (null: a new file). */
   write(path: string, text: string, sha: string | null, message: string): Promise<void>;
   latest(): Promise<{ tag_name: string } | null>;
+  /** The release of `tag` becomes a full release and GitHub's latest. */
+  markLatest(tag: string): Promise<void>;
   /** Product commit `to` is `from` or descends from it. */
   descends(from: string, to: string): Promise<boolean>;
 }
@@ -115,13 +117,15 @@ export async function minFromOf(api: Pick<Api, "read">, c: Channel, m: Pick<Cut,
   return out;
 }
 
-export async function promote(tag: string, result: Result, api: Pick<Api, "read" | "write" | "descends">): Promise<Channel> {
+export async function promote(tag: string, result: Result, api: Pick<Api, "read" | "write" | "descends" | "markLatest">): Promise<Channel> {
   if (!CORE_NAME.test(tag)) throw new Error(`${tag} is not a core release`);
   if (result?.release !== tag) throw new Error(`the result names ${String(result?.release)}, not ${tag}: refused`);
   if (result.passed !== true) throw new Error(`the result for ${tag} is not a passing graduation verdict: refused`);
   const m = await cutOn(api, tag);
   const now = await api.read(CHANNEL);
   const c = now ? parseChannel(now.text) : { newest: null, stops: [] };
+  // A re-run after the channel was written (the latest flip failed): only the flip is left.
+  if (c.newest === tag) { await api.markLatest(tag); return c; }
   const after = promoted(c, m, await minFromOf(api, c, m));
   // The update was tested from what installs run now: a promotion since then makes this verdict stale.
   if (c.newest && result.baseline !== c.newest) throw new Error(`${tag} was tested from ${result.baseline ?? "nothing"}, and the channel's newest is now ${c.newest}: graduate it again`);
@@ -131,14 +135,21 @@ export async function promote(tag: string, result: Result, api: Pick<Api, "read"
     if (!(await api.descends(was.kernel, m.kernel))) throw new Error(`${tag}'s kernel ${m.kernel.slice(0, 12)} does not descend from ${c.newest}'s ${was.kernel.slice(0, 12)}`);
   }
   await api.write(CHANNEL, channelText(after), now?.sha ?? null, `chore(release): promote ${tag} to stable`);
+  await api.markLatest(tag);
   return after;
 }
 
-/** release-core's check after publishing: GitHub's latest is still a legacy release. */
-export async function assertLatestLegacy(api: Pick<Api, "latest">): Promise<string> {
+/** release-core's check after publishing `tag` as a pre-release: GitHub's latest is never it, and is either the legacy bridge
+ * (before the first promotion flips it) or a core release no newer than the channel's newest (a promotion racing this check, or one
+ * whose latest flip failed: re-running that promotion flips it). */
+export async function assertLatest(api: Pick<Api, "latest" | "read">, tag?: string): Promise<string> {
   const l = await api.latest();
-  if (!l || !LEGACY_NAME.test(l.tag_name)) throw new Error(`GitHub's latest is ${l?.tag_name ?? "(none)"}, not a legacy release`);
-  return l.tag_name;
+  const now = await api.read(CHANNEL);
+  const newest = now ? parseChannel(now.text).newest : null;
+  const name = l?.tag_name ?? "";
+  const ok = name !== tag && (LEGACY_NAME.test(name) || (CORE_NAME.test(name) && newest !== null && compareCore(name, newest) <= 0));
+  if (!ok) throw new Error(`GitHub's latest is ${name || "(none)"}: not a graduated release (the stable channel's newest is ${newest ?? "none"}); make the channel's newest latest again by re-running its promotion`);
+  return name;
 }
 
 function ghApi(repo: string, token: string): Api {
@@ -157,6 +168,10 @@ function ghApi(repo: string, token: string): Api {
       await call(`contents/${path}`, { method: "PUT", body: JSON.stringify({ message, content: Buffer.from(text).toString("base64"), branch: "main", ...(sha ? { sha } : {}) }) });
     },
     latest: () => call("releases/latest", {}, true),
+    async markLatest(tag) {
+      const rel = await call(`releases/tags/${tag}`);
+      await call(`releases/${rel.id}`, { method: "PATCH", body: JSON.stringify({ prerelease: false, make_latest: "true" }) });
+    },
     async descends(from, to) {
       // The product is public: the workflow's own token reads it (the releases App's is for this repository only).
       const read = process.env.PRODUCT_READ_TOKEN;
@@ -172,7 +187,7 @@ if (import.meta.main) {
   const [tag, file] = process.argv.slice(2);
   const api = ghApi(process.env.GITHUB_REPOSITORY ?? "Aiden-HQ/aidenhq-distro", process.env.GITHUB_TOKEN ?? "");
   if (tag === "assert-latest") {
-    console.log(`latest is still ${await assertLatestLegacy(api)}`);
+    console.log(`latest is ${await assertLatest(api, file)}`);
     process.exit(0);
   }
   if (!tag || !file) { console.error("usage: promote.ts <tag> <result.json>"); process.exit(2); }

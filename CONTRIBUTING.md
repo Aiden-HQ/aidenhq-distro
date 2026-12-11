@@ -9,7 +9,7 @@ The full rules live in the product repo's
   becomes the commit. The body says why.
 - Supply chain: unless it is a security fix, do not adopt a dependency, package, image or action published less than 7
   days ago. Pin versions exactly and state the release date of any pin you bump.
-- Do not edit a cut release manifest by hand. Releases are cut by `core-nightly.yml` (README "New-core releases"); the legacy nightly is retired.
+- Do not edit a cut release manifest by hand. Releases are cut by `core-nightly.yml` (README "The daily cut"); the legacy line is on the `legacy` branch.
 - Use neutral examples (`acme`, `example.com`). No real names, emails, hostnames or IPs.
 
-Run `sh installer/test.sh` before opening a PR that touches `install.sh`.
+Run `sh core/test.sh` before opening a PR that touches `core/install.sh`.

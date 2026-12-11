@@ -1,4 +1,4 @@
-// Cut a new-core release manifest (README "New-core releases"). Pure checks with injected deps, so the tests run offline; the
+// Cut a new-core release manifest (README "Releases"). Pure checks with injected deps, so the tests run offline; the
 // CLI at the bottom wires them to GitHub and Docker for release-core.yml's `cut` job.
 //   bun .github/core/cut.ts name                         print the next release name (needs GITHUB_TOKEN)
 //   bun .github/core/cut.ts check-kernel <sha>           kernel on product main with ci-required green
@@ -17,7 +17,7 @@ export type CutInputs = {
   /** The legacy product sha the image's importer reads (`legacy_sha`); unset or empty: the release carries no cutover. */
   legacy?: string | null;
   /** The aidenhq image by digest plus the pinned upstream (postgres, caddy, cloudflared), foreign-runtime and sandbox base images;
-   * read from the product at `kernel` (see README "New-core releases": what phases 3b and 5 fill in). */
+   * read from the product at `kernel` (see README "Releases": what phases 3b and 5 fill in). */
   images: Record<string, string>; foreign?: Record<string, unknown>;
   updater: Record<string, string>;
   /** What the images job read from the image. cut re-reads it and refuses a mismatch. */
