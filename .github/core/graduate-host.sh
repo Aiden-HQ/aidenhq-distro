@@ -50,6 +50,9 @@ manifest() { # release: its published manifest, cached
 prepare() {
   [ "${GITHUB_ACTIONS:-}" = true ] || { log "not a hosted runner: nothing to prepare"; return 0; }
   echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-aidenhq-retries >/dev/null
+  # The image's own third-party apt sources (Microsoft, Azure CLI, PPAs) aren't the install's: one that breaks upstream fails or
+  # stalls every apt-get update. Only Ubuntu's sources stay; the installer adds the ones it needs.
+  sudo find /etc/apt/sources.list.d -type f ! -name ubuntu.sources -delete
   # The image's firefox shim upgrades through snap (minutes, never used) and needrestart restarts services after each package
   # step: held and list-only, as graduate-instance.sh does.
   sudo apt-mark hold firefox >/dev/null 2>&1 || true
