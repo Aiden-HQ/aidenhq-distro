@@ -1,7 +1,7 @@
 # aidenhq-distro: guide for coding agents and contributors
 
 How AidenHQ reaches a server: the installer (`curl -fsSL https://get.aidenhq.ai | sh`), the aidenhq.ai site and its
-Worker, and the release manifests that pin one tested product commit. The product itself (kernel, runner, board,
+Worker, and the release manifests that pin one tested product commit. The product itself (kernel, board,
 official modules) lives in [Aiden-HQ/AidenHQ](https://github.com/Aiden-HQ/AidenHQ); its `CLAUDE.md` "Conventions"
 section applies here too.
 
