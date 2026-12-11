@@ -36,27 +36,76 @@ export function isCutCore(text, tag) {
 
 const kept = (text, seconds) => new Response(text, { headers: { "cache-control": `public, max-age=${seconds}` } });
 
+const MAX_BYTES = 1 << 20;
+/** The body as text, read while streaming; over `max` bytes is an error, so a hostile or broken origin can't fill memory. */
+export async function readCapped(res, max = MAX_BYTES) {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      throw new Error(`body over ${max} bytes`);
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { all.set(c, at); at += c.byteLength; }
+  return new TextDecoder().decode(all);
+}
+
+/** A cached copy's text; a failed read is a miss. */
+async function cached(cache, key, log) {
+  try {
+    const hit = await cache.match(key);
+    return hit ? await readCapped(hit) : null;
+  } catch (e) {
+    log("installer-cache-read-failed", { key, error: String(e) });
+    return null;
+  }
+}
+
 /** The core installer: the cached fresh copy, else the channel's newest release's (cached), else the last good core copy; null
- * when none (nothing promoted, or GitHub fails before any copy was kept). */
-export async function coreInstaller(cache, get = fetch) {
-  const fresh = await cache.match(CORE_FRESH);
-  if (fresh) return fresh.text();
+ * when none (nothing promoted, or GitHub fails before any copy was kept). A valid fresh installer is served even when the cache
+ * can't keep it; every failure and the serving source are logged. */
+export async function coreInstaller(cache, get = fetch, log = (event, data) => console.log(JSON.stringify({ event, ...data }))) {
+  const fresh = await cached(cache, CORE_FRESH, log);
+  if (fresh) {
+    log("installer-served", { source: "fresh" });
+    return fresh;
+  }
+  let text = null;
   try {
     const res = await get(CHANNEL);
-    const tag = res.ok ? (await res.json()).newest : null;
+    const tag = res.ok ? JSON.parse(await readCapped(res)).newest : null;
     if (typeof tag === "string" && CORE_NAME.test(tag)) {
       const asset = await get(ASSET(tag), { redirect: "follow" });
-      const text = asset.ok ? await asset.text() : "";
-      if (isCutCore(text, tag)) {
-        await Promise.all([cache.put(CORE_FRESH, kept(text, 300)), cache.put(CORE_LAST, kept(text, 30 * 86400))]);
-        return text;
-      }
+      const body = asset.ok ? await readCapped(asset) : "";
+      if (isCutCore(body, tag)) text = body;
+      else log("installer-fetch-failed", { tag, status: asset.status });
+    } else {
+      log("installer-fetch-failed", { status: res.status });
     }
-  } catch {
-    // GitHub unreachable: the last good copy below.
+  } catch (e) {
+    log("installer-fetch-failed", { error: String(e) });
   }
-  const last = await cache.match(CORE_LAST);
-  return last ? last.text() : null;
+  if (text !== null) {
+    try {
+      await Promise.all([cache.put(CORE_FRESH, kept(text, 300)), cache.put(CORE_LAST, kept(text, 30 * 86400))]);
+    } catch (e) {
+      log("installer-cache-put-failed", { error: String(e) });
+    }
+    log("installer-served", { source: "github" });
+    return text;
+  }
+  const last = await cached(cache, CORE_LAST, log);
+  log("installer-served", { source: last ? "last" : "none" });
+  return last;
 }
 
 export default {
