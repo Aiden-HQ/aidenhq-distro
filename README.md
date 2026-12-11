@@ -73,6 +73,11 @@ and drops the instance's obsolete `aidenhq` marketplace entry in that commit; ot
 
 ### Nightly releases
 
+**Retired.** The legacy nightly ended with the bridge (`v2026.12.10.1`, whose core release is `core-2026.12.10.22`). `nightly.yml`
+stays in the repo, disabled and without its schedule, and must never be re-enabled: a new legacy release would have no core counterpart and strand hosts.
+Releases are cut by `core-nightly.yml` (see "New-core releases"). The rest of this section describes the legacy line and its
+tooling (the bridge's installs still update through it).
+
 Releases are named by their cut date (`2026.11.18`, UTC). A second cut on the same day is `2026.11.18.1`, then `.2`.
 Names compare part by part as numbers, so `2026.11.2` < `2026.11.18` < `2026.11.18.1` < `2026.11.19`. A kernel that
 predates four-part names ignores a day's second cut and takes the next day's release.
@@ -327,8 +332,8 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
 
 - Tags are `core-<YYYY.M.D[.N]>` (`core-2026.12.20`, `core-2026.12.20.1`). The legacy `NAME` (`^v?\d{4}…`) and `release.yml`'s
   tag filter reject them by construction, and the manifests live in `core/releases/` so nothing that reads `releases/` sees them.
-- `release-core.yml` is dispatched by hand on main (`kernel` = a product main sha with `ci-required` green). Nothing schedules
-  it until phase 9. A cutover candidate also names `legacy_sha`, the legacy product sha its importer reads (baked into the
+- `release-core.yml` is dispatched on main (`kernel` = a product main sha with `ci-required` green), by hand or by
+  `core-nightly.yml`. A cutover candidate also names `legacy_sha`, the legacy product sha its importer reads (baked into the
   image as `AIDENHQ_LEGACY_SHA`, and written into the manifest as `legacy`); without it the image refuses every import. The cut
   also writes `module_api`, the product's `core/sdk/package.json` version at `kernel` (its `MODULE_API`), which installed
   kernels check their own local and third-party modules against before they take the release. A legacy
@@ -340,6 +345,15 @@ The rebuilt core ships as a separate release line, cut from the same product `ma
   `core/releases/core-<name>.json` through the releases App, tags it and dispatches stage 2 on the tag. Stage 2 verifies the
   tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`, then re-reads
   GitHub's latest and fails if it is not a legacy name.
+- **The daily cut.** [`core-nightly.yml`](.github/workflows/core-nightly.yml) runs at 18:00 UTC (and by hand, with `dry_run` to only
+  decide). [`.github/core/nightly.ts`](.github/core/nightly.ts) skips, with the reason in the step summary, while a `release-core` run
+  is queued or in progress (a manual cut or a tag run). Otherwise it walks product main's newest 30 commits, head first, and takes
+  the first whose `ci-required` completed green (the head is often still in CI; a pending or failed commit is walked past). It
+  stops and skips the day on reaching a commit any core release was already cut from (nothing new is ready; never the same kernel
+  twice, since a second build would clobber its image digests). It then dispatches `release-core.yml` with `kernel` = that sha,
+  `upgrade: auto` and the notes: the product's commit subjects between the newest core release's kernel and that sha. Stage 2 then
+  graduates it like any cut. It has no signal for a product `main` that is half-merged across a contract change: hold it with
+  `gh workflow disable core-nightly.yml` while one lands.
 - **The stable channel**, [`core/stable.json`](core/stable.json) on main: `{ "newest": <release> | null, "stops": [<release>, …] }`.
   Installed core updaters take only what it names (the product's `docs/design/core-releases.md`: the channel, the manifest
   read from `core/releases/<name>.json` on main, and the binaries and images it pins are the contract every install depends

@@ -1,0 +1,61 @@
+# The daily new-core cut (README "New-core releases"). Each evening, when product main has a commit newer than every core release whose
+# `ci-required` is green (the newest such), this dispatches release-core.yml with that sha, as a person does by hand: stage 2 then dispatches
+# graduate-core, which promotes on a pass. It never cuts a sha twice, and never while a release-core run (a manual cut, or a tag run)
+# is queued or in progress.
+#   bun .github/core/nightly.ts decide   says skip, or the kernel and the notes (the product's merged changes since the last cut)
+# The legacy nightly.yml is retired and stays disabled; this is the only scheduled cut.
+# Hold it: `gh workflow disable core-nightly.yml -R Aiden-HQ/aidenhq-distro`. Preview: run it with dry_run.
+name: core-nightly
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only decide: print what tonight's cut would be"
+        type: boolean
+        default: false
+permissions: {}
+concurrency:
+  group: core-nightly
+  cancel-in-progress: false
+jobs:
+  cut:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/release/install-bun.sh
+      - id: pick
+        run: bun .github/core/nightly.ts decide
+      - name: Cut it
+        if: steps.pick.outputs.skip == '' && !inputs.dry_run
+        env:
+          KERNEL: ${{ steps.pick.outputs.kernel }}
+        run: |
+          printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
+            | curl -fsS -H @- -X POST "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/release-core.yml/dispatches" \
+              -d "$(jq -n --arg k "$KERNEL" --rawfile n core-nightly-notes.txt '{ref: "main", inputs: {kernel: $k, upgrade: "auto", notes: $n}}')"
+          echo "cut, started release-core for $KERNEL" | tee -a "$GITHUB_STEP_SUMMARY"
+          sed 's/^/- /' core-nightly-notes.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Dry run
+        if: steps.pick.outputs.skip == '' && inputs.dry_run
+        env:
+          KERNEL: ${{ steps.pick.outputs.kernel }}
+        run: |
+          echo "dry run, would cut $KERNEL" | tee -a "$GITHUB_STEP_SUMMARY"
+          sed 's/^/- /' core-nightly-notes.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Skipped
+        if: steps.pick.outputs.skip != ''
+        env:
+          WHY: ${{ steps.pick.outputs.skip }}
+        run: echo "skipped, $WHY" | tee -a "$GITHUB_STEP_SUMMARY"
