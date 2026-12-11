@@ -127,12 +127,14 @@ export function checkNotes(raw: unknown): Notes {
   return { notes, body: x.body };
 }
 
-/** The range a cut covers, read from the checkout: the newest core cut's kernel before this one (a failed cut's file stays on main,
- * so the notes never repeat), and the compare link from the stable channel's newest (what an updating install runs). */
+/** The range a cut covers, read from the checkout: the newest core cut's kernel before this one that is not a rebuild (a failed
+ * cut's file stays on main, so the notes never repeat), and the compare link from the stable channel's newest (what an updating install runs). */
 export function rangeIn(root: string, kernel: string, fallback: string[]): Range {
   const cuts = readdirSync(join(root, CORE_MANIFEST_DIR)).map((f) => f.replace(/\.json$/, "")).filter((n) => CORE_NAME.test(n)).sort(compareCore);
   const kernelOf = (n: string) => String((JSON.parse(readFileSync(join(root, manifestPath(n)), "utf8")) as { kernel?: string }).kernel ?? "");
-  const prev = cuts.length ? kernelOf(cuts.at(-1)!) : null;
+  // The newest cut of new product code: a weekly rebuild repeats an earlier cut's kernel, so it never resets the range.
+  const kernels = cuts.map(kernelOf);
+  const prev = kernels.findLast((k, i) => !kernels.slice(0, i).includes(k)) ?? null;
   const channel = join(root, CHANNEL);
   const newest = existsSync(channel) ? (JSON.parse(readFileSync(channel, "utf8")) as { newest?: string | null }).newest : null;
   const from = newest && CORE_NAME.test(newest) && existsSync(join(root, manifestPath(newest))) ? kernelOf(newest) : "";

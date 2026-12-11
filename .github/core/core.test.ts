@@ -382,13 +382,17 @@ test("promote refuses another tag's result, a failing verdict, a non-core tag an
   expect(r.writes).toEqual([]);
 });
 
-test("the channel file on main parses, and assert-latest holds latest to the channel's newest or the legacy bridge", async () => {
+test("the channel file on main parses, and assert-latest holds latest to a graduated release", async () => {
   const live = parseChannel(readFileSync(join(import.meta.dir, "../../", CHANNEL), "utf8"));
   for (const stop of live.stops) expect(live.newest !== null && compareCore(stop, live.newest) <= 0).toBe(true);
   const ch = { [CHANNEL]: { newest: "core-2026.12.20", stops: [] } };
   await expect(assertLatest(mainRepo(ch, "v2026.12.10.1").api)).resolves.toBe("v2026.12.10.1");
   await expect(assertLatest(mainRepo(ch, "core-2026.12.20").api)).resolves.toBe("core-2026.12.20");
-  await expect(assertLatest(mainRepo(ch, "core-2026.12.21").api)).rejects.toThrow(/neither the stable channel's newest/);
+  // A promotion racing the check (latest still the previous newest) passes; the release being published, or anything newer than
+  // the channel's newest, never does.
+  await expect(assertLatest(mainRepo(ch, "core-2026.12.10.23").api, "core-2026.12.21")).resolves.toBe("core-2026.12.10.23");
+  await expect(assertLatest(mainRepo(ch, "core-2026.12.21").api)).rejects.toThrow(/not a graduated release/);
+  await expect(assertLatest(mainRepo({ [CHANNEL]: { newest: "core-2026.12.21", stops: [] } }, "core-2026.12.21").api, "core-2026.12.21")).rejects.toThrow(/not a graduated release/);
 });
 
 test("cut refuses a release that omits a required upstream pin", async () => {

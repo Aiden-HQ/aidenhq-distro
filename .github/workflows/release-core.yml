@@ -528,6 +528,7 @@ jobs:
     permissions:
       contents: read
     env:
+      TAG: ${{ github.ref_name }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -535,7 +536,7 @@ jobs:
           persist-credentials: false
       - name: Pinned Bun
         run: sh .github/core/install-bun.sh
-      - run: bun .github/core/promote.ts assert-latest
+      - run: bun .github/core/promote.ts assert-latest "$TAG"
 
   # A published release graduates itself: graduate-core runs on main with this exact tag and promotes it on a pass. A dispatch made
   # twice (this job re-run) is harmless: graduate-core selects nothing for a tag the channel already has.
@@ -618,7 +619,7 @@ jobs:
           if [ "$HANDED_OFF" = true ]; then
             what="Stage 1 handed $REL to its tag run, which owns the release now; this failure was in stage 1 afterwards. Check the tag run."
           elif [ "$published" = true ]; then
-            what="$REL is published as a pre-release, but a later check failed (see the run; re-run the failed job). If GitHub's latest is a core release, set it back to the newest graduated legacy release."
+            what="$REL is published as a pre-release, but a later check failed (see the run; re-run the failed job). GitHub's latest must be the stable channel's newest (core/stable.json): if it is not, re-run that release's graduate-core promote job."
           else
             what="release-core stopped before publishing: nothing was released."
           fi

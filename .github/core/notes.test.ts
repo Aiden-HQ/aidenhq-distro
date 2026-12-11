@@ -1,7 +1,10 @@
 // Release notes: assembly order, the sanitiser and escaped rendering, graduation's mark, and the fallback when the model fails.
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { checkNotes, fallbackNotes, notesFor } from "./changelog.ts";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkNotes, fallbackNotes, notesFor, rangeIn } from "./changelog.ts";
 import { REJECTED } from "./graduate.ts";
 import { assemble, clean, renderBody, tidy } from "./notes.mjs";
 
@@ -90,4 +93,16 @@ test("checkNotes: the notes job's file is checked again before the cut uses it",
   for (const bad of [null, { notes: "x", body: "" }, { notes: ["a\nb"], body: "" }, { notes: ["graduation: failed x"], body: "" }, { notes: [""], body: "" },
     { notes: ["a"], body: "ok\ngraduation: failed https://x" }, { notes: ["a"], body: "x".repeat(20_001) }, { notes: Array(31).fill("a"), body: "" }])
     assert.throws(() => checkNotes(bad), JSON.stringify(bad)?.slice(0, 40));
+});
+
+test("rangeIn: notes start at the newest cut of new product code (a weekly rebuild never resets them); the link at the channel's newest", () => {
+  const root = mkdtempSync(join(tmpdir(), "range-"));
+  mkdirSync(join(root, "core/releases"), { recursive: true });
+  const k = (c: string) => c.repeat(40);
+  const put = (release: string, kernel: string) => writeFileSync(join(root, `core/releases/${release}.json`), JSON.stringify({ release, kernel }));
+  put("core-2026.12.20", k("1")); put("core-2026.12.21", k("2")); put("core-2026.12.22", k("1")); // 12.21 failed graduation; 12.22 rebuilds 12.20
+  writeFileSync(join(root, "core/stable.json"), JSON.stringify({ newest: "core-2026.12.22", stops: [] }));
+  const r = rangeIn(root, k("3"), ["x"]);
+  assert.equal(r.prev, k("2"));
+  assert.equal(r.compare, `https://github.com/Aiden-HQ/AidenHQ/compare/${k("1").slice(0, 12)}...${k("3").slice(0, 12)}`);
 });
