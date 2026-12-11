@@ -1,16 +1,16 @@
 # Listing in the AidenHQ library
 
-The library is the list of recipes and modules anyone can install from their board (Fleet, Library) or from
+The library is the list of recipes and modules anyone can install from their board (Agents, Library) or from
 aidenhq.ai/library. It is `marketplace.json` in this folder: each entry points at a public GitHub repository and one exact
 commit. The official ones live in the product repo; this index lists everyone else's.
 
 A recipe is a small module with one routine: a prompt, a schedule and the connections it needs. Start from an official
-recipe in [Aiden-HQ/AidenHQ `modules/`](https://github.com/Aiden-HQ/AidenHQ/tree/main/modules) (the ones with
-`kind: recipe` in their `module.yaml`) and see its `modules/AGENTS.md` for the module format.
+recipe in [Aiden-HQ/AidenHQ `core/modules/`](https://github.com/Aiden-HQ/AidenHQ/tree/main/core/modules) (the ones with
+`kind: recipe` in their `manifest.yaml`), or from your board's module kits, for the module format.
 
 ## How to list
 
-1. Publish your module in a public GitHub repository (the module's `module.yaml` at the root, or in a folder).
+1. Publish your module in a public GitHub repository (the module's `manifest.yaml` at the root, or in a folder).
 2. Fork [Aiden-HQ/aidenhq-distro](https://github.com/Aiden-HQ/aidenhq-distro) and add one entry to `plugins` in
    `library/marketplace.json`:
 
@@ -31,7 +31,7 @@ recipe in [Aiden-HQ/AidenHQ `modules/`](https://github.com/Aiden-HQ/AidenHQ/tree
    - `source` is `github` (`repo`), `url` (`https://github.com/<owner>/<repo>`) or `git-subdir` (`url` and `path`, for a
      module in a folder), always with the full `sha`. A branch or tag is refused: the sha is what gets audited and
      what instances run.
-   - `name`, `kind`, `summary`, `needs` and `sample` repeat what your `module.yaml` says (`name`, `kind`,
+   - `name`, `kind`, `summary`, `needs` and `sample` repeat what your `manifest.yaml` says (`name`, `kind`,
      `description`, `needs`, `sample`); the check compares them, so the page and the board show what the module declares.
    - `group` is the outcome it serves: "Start your day", "Stay on top of code", "Never drop a follow-up", "Prepare for
      meetings", or a new short one. A recipe needs a `sample`: a few lines of what the owner receives.
@@ -44,7 +44,7 @@ recipe in [Aiden-HQ/AidenHQ `modules/`](https://github.com/Aiden-HQ/AidenHQ/tree
 The `library` workflow runs from the base branch's trusted scripts; your PR is read as data and nothing of it runs.
 
 - **The listing check** (`library-check`): the entry's shape, a unique name, the sha is a commit of your repository,
-  `module.yaml` parses, its name matches, and the display fields equal the manifest.
+  `manifest.yaml` parses, its name matches, and the display fields equal the manifest.
 - **The audit** (`library-audit`): an AI security audit of your module's tree at that sha, with
   [AUDIT.md](AUDIT.md) as its brief. It looks for:
   - exfiltration: instructions or settings that send the owner's data somewhere the module does not disclose;

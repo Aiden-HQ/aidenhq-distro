@@ -1,10 +1,10 @@
 // The library index's listing check (library/CONTRIBUTING.md), run by .github/workflows/library.yml from the BASE branch.
 // A pull request's library/marketplace.json is data here: read, validated, never executed; each new or changed entry's
 // module tree is fetched by sha (read-only git, nothing built or run) and read as text.
-//   check   the schema, unique names, the sha is a commit of the URL, module.yaml matches the entry, the verified stamp
+//   check   the schema, unique names, the sha is a commit of the URL, manifest.yaml matches the entry, the verified stamp
 //   audit   Codex (Sol, through OpenRouter) reads each tree with library/AUDIT.md and gives a verdict
 //   report  the library-check and library-audit checks and the one PR comment
-// Runs under Bun (Bun.YAML parses module.yaml), the pinned one install-bun.sh gives.
+// Runs under Bun (Bun.YAML parses manifest.yaml, the core module manifest), the pinned one install-bun.sh gives.
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -108,22 +108,23 @@ export function changedEntries(base, head) {
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 const asText = (v) => (Array.isArray(v) ? v.join("\n") : String(v ?? ""));
 
-/** An entry's problems against the module it points at: `fetchTree(where)` returns the folder holding module.yaml. */
+/** An entry's problems against the module it points at: `fetchTree(where)` returns the folder holding manifest.yaml (the core
+ * module format, the file the core reads from a listed module's folder). */
 export async function entryProblems(entry, { fetchTree, local }) {
   const label = plain(entry.name, 64);
   let root;
   try { root = await fetchTree(whereOf(entry.source, label, { local })); } catch (e) { return [`${label}: ${plain(e.message, 500)}`]; }
   let m;
-  try { m = Bun.YAML.parse(readFileSync(join(root, "module.yaml"), "utf8")); } catch (e) { return [`${label}: module.yaml at the sha does not parse (${plain(e.message, 200)})`]; }
-  if (!isMap(m)) return [`${label}: module.yaml must be a map`];
+  try { m = Bun.YAML.parse(readFileSync(join(root, "manifest.yaml"), "utf8")); } catch (e) { return [`${label}: manifest.yaml at the sha does not parse (${plain(e.message, 200)})`]; }
+  if (!isMap(m)) return [`${label}: manifest.yaml must be a map`];
   const out = [];
-  if (m.name !== entry.name) out.push(`${label}: module.yaml name is ${plain(m.name, 64)}, not ${label}`);
+  if (m.name !== entry.name) out.push(`${label}: manifest.yaml name is ${plain(m.name, 64)}, not ${label}`);
   if (m.apps != null) out.push(`${label}: a listed module has no apps (it would ship code the host runs)`);
   for (const [k, s] of Object.entries(isMap(m.services) ? m.services : {})) if (isMap(s) && s.build != null) out.push(`${label}: service ${plain(k, 40)} has a build (a listed module ships no code the host builds)`);
-  if ((m.kind ?? "module") !== entry.kind) out.push(`${label}: kind is ${plain(m.kind ?? "module", 20)} in module.yaml, ${plain(entry.kind, 20)} in the entry`);
-  if (norm(m.description) !== entry.summary) out.push(`${label}: summary must equal module.yaml's description`);
-  if (JSON.stringify(m.needs ?? []) !== JSON.stringify(entry.needs)) out.push(`${label}: needs must equal module.yaml's needs`);
-  if (m.sample == null ? entry.sample != null : norm(asText(m.sample)) !== norm(entry.sample)) out.push(`${label}: sample must equal module.yaml's sample`);
+  if ((m.kind ?? "module") !== entry.kind) out.push(`${label}: kind is ${plain(m.kind ?? "module", 20)} in manifest.yaml, ${plain(entry.kind, 20)} in the entry`);
+  if (norm(m.description) !== entry.summary) out.push(`${label}: summary must equal manifest.yaml's description`);
+  if (JSON.stringify(m.needs ?? []) !== JSON.stringify(entry.needs)) out.push(`${label}: needs must equal manifest.yaml's needs`);
+  if (m.sample == null ? entry.sample != null : norm(asText(m.sample)) !== norm(entry.sample)) out.push(`${label}: sample must equal manifest.yaml's sample`);
   return out;
 }
 

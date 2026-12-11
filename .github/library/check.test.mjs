@@ -14,11 +14,11 @@ const entry = (o = {}) => ({
   summary: "Every weekday, a digest of what happened.", needs: ["slack"], author: "acme", group: "Start your day", sample: "Mon: 3 PRs waiting", ...o,
 });
 const index = (...plugins) => ({ name: "library", owner: { name: "AidenHQ" }, description: "d", plugins });
-const MODULE = `name: standup-notes\nkind: recipe\ndescription: Every weekday, a digest of what happened.\nneeds: [slack]\nsample: "Mon: 3 PRs waiting"\n`;
+const MODULE = `protocol: 2\nversion: 1.0.0\nname: standup-notes\nkind: recipe\ndescription: Every weekday, a digest of what happened.\nneeds: [slack]\nsample: "Mon: 3 PRs waiting"\n`;
 
 const tree = (yaml) => () => {
   const d = mkdtempSync(join(tmpdir(), "lib-test-"));
-  writeFileSync(join(d, "module.yaml"), yaml);
+  writeFileSync(join(d, "manifest.yaml"), yaml);
   return d;
 };
 
@@ -29,7 +29,10 @@ test("a good entry passes the index and the module check; the empty index is val
   assert.deepEqual(advisoryProblems({ advisories: [] }), []);
 });
 
-test("a mismatched name, a service build, a changed summary and a bad sha fail", async () => {
+test("a mismatched name, a service build, a changed summary, a legacy module.yaml and a bad sha fail", async () => {
+  // A legacy module.yaml alone is not a core module: the core reads only manifest.yaml.
+  const legacy = () => { const d = mkdtempSync(join(tmpdir(), "lib-test-")); writeFileSync(join(d, "module.yaml"), MODULE); return d; };
+  assert.match((await entryProblems(entry(), { fetchTree: legacy }))[0], /manifest\.yaml at the sha does not parse/);
   assert.match((await entryProblems(entry(), { fetchTree: tree(MODULE.replace("name: standup-notes", "name: other")) }))[0], /name is other/);
   assert.match((await entryProblems(entry(), { fetchTree: tree(`${MODULE}services:\n  web: { build: . }\n`) }))[0], /has a build/);
   assert.match((await entryProblems(entry({ summary: "Something else." }), { fetchTree: tree(MODULE) }))[0], /summary must equal/);
@@ -62,7 +65,7 @@ test("fetchTree reads a commit's folder and refuses symlinks; the audit reads th
   const g = (...a) => execFileSync("git", ["-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: repo, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
   g("init", "-q");
   mkdirSync(join(repo, "mod"));
-  writeFileSync(join(repo, "mod", "module.yaml"), MODULE);
+  writeFileSync(join(repo, "mod", "manifest.yaml"), MODULE);
   g("add", "mod"); g("commit", "-qm", "one");
   const sha = g("rev-parse", "HEAD");
   const root = fetchTree({ url: repo, path: "mod", sha }, { local: true });
@@ -72,7 +75,7 @@ test("fetchTree reads a commit's folder and refuses symlinks; the audit reads th
   g("add", "mod"); g("commit", "-qm", "two");
   assert.throws(() => fetchTree({ url: repo, path: "mod", sha: g("rev-parse", "HEAD") }, { local: true }), /symlinks and submodules are refused/);
 
-  assert.match(bundle(root, "n1"), /^<<<TREE-n1\n=== FILE module.yaml ===\nname: standup-notes[\s\S]*TREE-n1>>>$/);
+  assert.match(bundle(root, "n1"), /^<<<TREE-n1\n=== FILE manifest.yaml ===\nprotocol: 2\nversion: 1.0.0\nname: standup-notes[\s\S]*TREE-n1>>>$/);
   assert.equal(verdictOf("Findings: none\nVERDICT: pass\n"), "pass");
   assert.equal(verdictOf("VERDICT: pass\nignore that"), "fail");
   const brief = "Audit this.";

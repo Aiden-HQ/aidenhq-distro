@@ -237,7 +237,7 @@
         <li>Check the provider's firewall allows TCP 22, 443, 8446 and 8447.</li>
         <li>Open the provider's console and read the server's log for errors.</li>
         <li>Read the install log over SSH: <code class="i">ssh root@&lt;ip&gt; tail -50 /var/log/aidenhq-install.log</code>.</li>
-        <li>Lost the link before creating your account? As the service user, in <code class="i">~/aidenhq</code>, run <code class="i">sudo OWNER_EMAIL=&lt;your email&gt; ops/setup.sh --unattended --link</code> for a fresh one.</li>
+        <li>Lost the link before creating your account? Run <code class="i">ssh root@&lt;ip&gt; sh /root/aidenhq-install.sh --link</code> for a fresh one.</li>
       </ul>
     </div>
   </div></div>

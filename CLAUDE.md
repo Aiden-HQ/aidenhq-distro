@@ -30,7 +30,7 @@ gitignored `CLAUDE.local.md`, never in this file. The legacy release line is on 
 
 ## Build and test
 
-Offline, no token or key needed. Node 24 runs the site scripts (the library check runs under Bun: it parses `module.yaml` with
+Offline, no token or key needed. Node 24 runs the site scripts (the library check runs under Bun: it parses `manifest.yaml` with
 `Bun.YAML`); Bun 1.4.5 runs the tests (`sh .github/core/install-bun.sh` installs it, sha256-checked, and prints the bin directory to
 put on PATH).
 
