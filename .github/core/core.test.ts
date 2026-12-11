@@ -55,7 +55,7 @@ test("release-core.yml builds each official service image (the adapters, the app
   const wf = Bun.YAML.parse(text) as { jobs: Record<string, any> };
   const built: string[] = wf.jobs.service.strategy.matrix.image;
   expect(wf.jobs.service.strategy.matrix.arch).toEqual(["amd64", "arm64"]);
-  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager", "monitoring-grafana", "server-manager-ssh", "primer-server", "ci-runner", "voice-whisper", "primer-db", "postgres"]);
+  expect(built).toEqual(["telegram-adapter", "whatsapp-adapter", "gate", "computer", "monitoring-prometheus", "monitoring-alertmanager", "monitoring-grafana", "monitoring-node-exporter", "monitoring-cadvisor", "monitoring-mcp-grafana", "server-manager-ssh", "primer-server", "ci-runner", "voice-whisper", "primer-db", "postgres"]);
   expect(wf.jobs.merge.needs).toContain("service");
   // The merge step loops over the same images, so no built image is left out of the manifest and none is named that was not built.
   const looped = /for image in ([a-z0-9 -]+); do/.exec(text)?.[1]?.split(" ");
@@ -69,6 +69,11 @@ test("release-core.yml builds each official service image (the adapters, the app
   // Monitoring's three keep the public repositories legacy published them in (no new package to make public).
   expect(text).toContain('monitoring-*) ctx="core/modules/monitoring/${IMAGE#monitoring-}" file="$ctx/Dockerfile" repo="ghcr.io/aiden-hq/$IMAGE" ;;');
   expect(text).toContain('case "$image" in monitoring-*|server-manager-ssh|primer-server|ci-runner|voice-whisper|primer-db) pkg="$image" ;; esac');
+  // Node exporter, cAdvisor and mcp-grafana are built only when the kernel has their Dockerfile (otherwise the pinned image stays), by the build and the merge alike.
+  expect(text).toContain('monitoring-node-exporter|monitoring-cadvisor|monitoring-mcp-grafana) [ -f "core/modules/monitoring/${image#monitoring-}/Dockerfile" ]');
+  expect(text).toContain('[ -f "core/modules/monitoring/${IMAGE#monitoring-}/Dockerfile" ]');
+  // The merge job's sparse checkout carries those Dockerfiles, or its existence check would always skip them and keep the old pin.
+  for (const n of ["node-exporter", "cadvisor", "mcp-grafana"]) expect(wf.jobs.merge.steps[0].with["sparse-checkout"]).toContain(`core/modules/monitoring/${n}/Dockerfile`);
   // The server manager's SSH service, Primer's server and the CI runner keep legacy's public repositories too, each built from its own folder.
   expect(text).toContain('server-manager-ssh) ctx=core/modules/server-manager/service file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/server-manager-ssh ;;');
   expect(text).toContain('primer-server) ctx=core/modules/primer/server file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/primer-server ;;');

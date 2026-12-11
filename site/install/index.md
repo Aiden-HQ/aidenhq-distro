@@ -48,9 +48,9 @@ No terminal. Create a server at Hetzner, DigitalOcean or Hostinger with one past
 
 ### Step by step
 
-Prefer to see every step? The setup guide walks through each one by hand, with a check after every step.
+Prefer to read first? The setup guide covers the install, the one-time sign-in link and the first steps on the board.
 
-[Read the step-by-step setup guide](https://github.com/Aiden-HQ/AidenHQ/blob/main/docs/setup.md)
+[Read the setup guide](https://github.com/Aiden-HQ/AidenHQ/blob/main/SETUP.md)
 
 ## What you need.
 
