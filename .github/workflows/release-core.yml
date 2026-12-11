@@ -250,13 +250,31 @@ jobs:
           password: ${{ github.token }}
       - name: Merge, read the digest and the packaged schema
         run: |
+          # GHCR can serve a manifest a few seconds after its push: retry each read that follows one.
+          retry() {
+            local attempt=1 out err
+            err=$(mktemp)
+            until out=$("$@" 2>"$err"); do
+              if [ "$attempt" -ge 8 ]; then
+                cat "$err" >&2
+                printf '%s\n' "$out" >&2
+                rm -f "$err"
+                echo "::error::registry read failed after 8 attempts" >&2
+                return 1
+              fi
+              attempt=$((attempt+1))
+              sleep 3
+            done
+            rm -f "$err"
+            printf '%s\n' "$out"
+          }
           repo=ghcr.io/aiden-hq/aidenhq
           docker buildx imagetools create --tag "$repo:$NAME" "$repo:$NAME-amd64" "$repo:$NAME-arm64"
-          digest=$(docker buildx imagetools inspect "$repo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
+          digest=$(retry docker buildx imagetools inspect "$repo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
           ref="$repo@$digest"
-          archs=$(docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
+          archs=$(retry docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
           [ "$archs" = "amd64,arm64" ] || { echo "::error::$ref has linux platforms '$archs'"; exit 1; }
-          schema=$(docker run --rm "$ref" schema --packaged)
+          schema=$(retry docker run --rm "$ref" schema --packaged)
           printf '%s' "$schema" | grep -Eqx '[0-9]+' || { echo "::error::schema --packaged printed '$schema'"; exit 1; }
           mkdir -p out
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
@@ -268,14 +286,14 @@ jobs:
             case "$image" in monitoring-*|server-manager-ssh|primer-server|ci-runner|voice-whisper|primer-db) pkg="$image" ;; esac
             arepo="ghcr.io/aiden-hq/$pkg"
             docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
-            adigest=$(docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
-            aarchs=$(docker buildx imagetools inspect --raw "$arepo@$adigest" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
+            adigest=$(retry docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
+            aarchs=$(retry docker buildx imagetools inspect --raw "$arepo@$adigest" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
             [ "$aarchs" = "amd64,arm64" ] || { echo "::error::$arepo@$adigest has linux platforms '$aarchs'"; exit 1; }
             # A pin the workflow also builds is stale: the built digest wins below (the product drops such pins in its own PR).
             jq -e --arg k "$image" '.images | has($k) | not' core/release-pins.json >/dev/null || echo "::warning::core/release-pins.json still names images.$image: ignored, this release builds it"
             # A new package is private until someone makes it public once; stage 2 reads every image anonymously, so check that now.
             tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:aiden-hq/$pkg:pull" | jq -er .token)
-            curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest" \
+            retry curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest" \
               || { echo "::error::$arepo isn't publicly readable: make the package public (Package settings > Change visibility), then re-run"; exit 1; }
             services=$(jq -c --arg k "$image" --arg ref "$arepo@$adigest" '. + {($k): $ref}' <<<"$services")
           done
