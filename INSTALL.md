@@ -62,8 +62,7 @@ Pass options with `sh -s --`, for example `curl -fsSL https://get.aidenhq.ai | s
 
 | Flag | Environment | |
 |---|---|---|
-| `--exposure <mode>` | `AIDENHQ_EXPOSURE` | how you reach the board: `auto` (default), `public` (HTTPS on the server's public IP, behind your password and authenticator), `tailscale` (your tailnet), `cloudflare` (your own domain through a Cloudflare tunnel; needs `--domain`) or `local` (loopback, through the SSH tunnel the installer prints). Run again with another mode to switch |
-| `--domain <zone>` | `AIDENHQ_DOMAIN` | a domain on your Cloudflare account, for `--exposure cloudflare` |
+| `--exposure <mode>` | `AIDENHQ_EXPOSURE` | how you reach the board: `auto` (default), `public` (HTTPS on the server's public IP, behind your password and authenticator), `tailscale` (your tailnet) or `local` (loopback, through the SSH tunnel the installer prints). Run again with another mode to switch |
 | `--no-tailscale` | `AIDENHQ_NO_TAILSCALE=1` | leave Tailscale out |
 | `--one-click` | `AIDENHQ_ONE_CLICK=1` | the cloud one-click install (`installer/cloud/aidenhq-cloud.sh`): needs `--setup-token-hash`, and fails instead of falling back to local |
 | `--setup-token-hash <hex>` | `AIDENHQ_SETUP_TOKEN_HASH` | the SHA-256 (64 lowercase hex) of the setup token you hold; only the hash reaches the server |
