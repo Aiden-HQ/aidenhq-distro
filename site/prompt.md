@@ -73,7 +73,9 @@ It checks the server and the release, and changes nothing.
 ssh <target> 'curl -fsSLo ~/aidenhq-install.sh https://get.aidenhq.ai && sh ~/aidenhq-install.sh --dry-run'
 ```
 
-It ends with `dry run: <release> ... checks out` when the server can host AidenHQ. `error: this machine cannot run AidenHQ:`
+On a server it ends with `dry run: <release> ... checks out` when the server can host AidenHQ (the host and the release's
+digests checked). On a Mac it ends with `dry run: the Linux installer would now run inside the VM`: only the Mac was checked
+(Lima, size, ports); the server checks run inside the VM during the install. `error: this machine cannot run AidenHQ:`
 lists every blocker at once: fix them or tell the user.
 
 ## 5. Install
@@ -166,11 +168,14 @@ it (`sudo tailscale up`), then run the installer again with `--exposure tailscal
 - `sudo: a password is required`: connect as root, or give that user passwordless sudo.
 - `install refused: …`, `install failed at <step>: …`, `install did not finish …`: the line says why; the full output is in
   `/var/log/aidenhq-install.log` (root-only). Fix the cause and rerun.
-- `… needs core-… installed first, and this server runs a legacy AidenHQ`: an older AidenHQ is on this server. Run the
-  printed `aidenhq-updater cutover` command instead of installing.
+- `… needs core-… installed first, and this server runs a legacy AidenHQ`: an older AidenHQ is on this server. Don't
+  install over it: its own updater moves it onto the new core by itself (its board shows the move under Settings, Instance).
+  Tell the user.
 - A `--exposure tailscale` run that can't join the tailnet: the user chose Tailscale, so add `TS_AUTHKEY` (step 3) or join first (`sudo tailscale up`). Otherwise rerun without it: a server needs no tailnet.
-- Later: a new one-time setup link, `sh ~/aidenhq-install.sh --link`; locked out, `sh ~/aidenhq-install.sh --reset <email>`
-  (ends that owner's sessions and prints a recovery link). A model key is added or replaced on the board, never here.
+- Later: a new one-time setup link, `sh ~/aidenhq-install.sh --link`; a lost authenticator, `sh ~/aidenhq-install.sh --reset
+  <email>` (ends that owner's sessions and lifts a lockout; the owner sets up their authenticator again). Each prints a link:
+  when it starts with `/setup`, put the board's address (`AIDENHQ_BOARD_URL`) in front. Hand it to the user; never open it.
+  A model key is added or replaced on the board, never here.
 - Remove: `sh ~/aidenhq-install.sh --uninstall`. It stops AidenHQ and removes its service; data, secrets and the master
   key stay under `/var/lib/aidenhq`. On a Mac it runs inside the VM, which stays: `limactl stop aidenhq` pauses it, and
   `launchctl kickstart gui/$(id -u)/ai.aidenhq.vm` (or the next login) starts it again.

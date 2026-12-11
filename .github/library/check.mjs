@@ -118,6 +118,11 @@ export async function entryProblems(entry, { fetchTree, local }) {
   try { m = Bun.YAML.parse(readFileSync(join(root, "manifest.yaml"), "utf8")); } catch (e) { return [`${label}: manifest.yaml at the sha does not parse (${plain(e.message, 200)})`]; }
   if (!isMap(m)) return [`${label}: manifest.yaml must be a map`];
   const out = [];
+  // The core manifest's header (the SDK's MANIFEST_HEADER shape); the full schema is the board's to enforce at install, with its reason.
+  if (m.protocol !== 2) out.push(`${label}: manifest.yaml needs protocol: 2 (the core module format; a legacy module.yaml is not one)`);
+  if (typeof m.version !== "string" || !/^\d+\.\d+\.\d+$/.test(m.version)) out.push(`${label}: manifest.yaml needs a version (MAJOR.MINOR.PATCH)`);
+  if (typeof m.core !== "string" || !/^\^\d+\.\d+\.\d+$/.test(m.core)) out.push(`${label}: manifest.yaml needs core: ^<module API> (e.g. ^2.0.0)`);
+  if (typeof m.title !== "string" || !m.title.trim()) out.push(`${label}: manifest.yaml needs a title`);
   if (m.name !== entry.name) out.push(`${label}: manifest.yaml name is ${plain(m.name, 64)}, not ${label}`);
   if (m.apps != null) out.push(`${label}: a listed module has no apps (it would ship code the host runs)`);
   for (const [k, s] of Object.entries(isMap(m.services) ? m.services : {})) if (isMap(s) && s.build != null) out.push(`${label}: service ${plain(k, 40)} has a build (a listed module ships no code the host builds)`);

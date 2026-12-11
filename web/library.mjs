@@ -102,7 +102,7 @@ const DAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Frid
 const hhmm = (h, m) => `${h}:${String(m).padStart(2, "0")}`;
 const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
 export function cronText(cron) {
-  const f = cron.trim().split(/\s+/);
+  const f = cron.trim().toUpperCase().split(/\s+/);
   if (f.length !== 5 || f[2] !== "*" || f[3] !== "*" || !/^\d{1,2}$/.test(f[0])) return "";
   const [min, hour, , , dow] = [Number(f[0]), f[1], f[2], f[3], f[4]];
   let days;
@@ -118,7 +118,9 @@ export function cronText(cron) {
   else return "";
   return cap(`${days} ${at}`);
 }
-const when = (e) => (!e.schedule ? "" : /^[\d*/,-]+( [\d*/,-]+){4}$/.test(e.schedule.trim()) ? cronText(e.schedule) : cap(e.schedule));
+// Cron: five fields, the first a minute (digits, *, /, -, ,); anything else is prose, which never starts that way.
+const isCron = (s) => /^[\d*/,-]+(\s+[\w*/,-]+){4}$/.test(s.trim());
+export const when = (e) => (!e.schedule ? "" : isCron(e.schedule) ? cronText(e.schedule) : cap(e.schedule));
 // [anchor, label, entries]: the known groups, then any group a listing names (anchor g1, g2, …, never its raw text), then the ungrouped.
 const groupsOf = (recipes) => {
   const extra = [...new Set(recipes.map((e) => e.group))].filter((g) => g && !GROUPS.some(([s]) => s === g));

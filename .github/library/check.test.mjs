@@ -14,7 +14,7 @@ const entry = (o = {}) => ({
   summary: "Every weekday, a digest of what happened.", needs: ["slack"], author: "acme", group: "Start your day", sample: "Mon: 3 PRs waiting", ...o,
 });
 const index = (...plugins) => ({ name: "library", owner: { name: "AidenHQ" }, description: "d", plugins });
-const MODULE = `protocol: 2\nversion: 1.0.0\nname: standup-notes\nkind: recipe\ndescription: Every weekday, a digest of what happened.\nneeds: [slack]\nsample: "Mon: 3 PRs waiting"\n`;
+const MODULE = `protocol: 2\nversion: 1.0.0\ncore: ^2.0.0\nname: standup-notes\ntitle: Standup notes\nkind: recipe\ndescription: Every weekday, a digest of what happened.\nneeds: [slack]\nsample: "Mon: 3 PRs waiting"\n`;
 
 const tree = (yaml) => () => {
   const d = mkdtempSync(join(tmpdir(), "lib-test-"));
@@ -33,6 +33,9 @@ test("a mismatched name, a service build, a changed summary, a legacy module.yam
   // A legacy module.yaml alone is not a core module: the core reads only manifest.yaml.
   const legacy = () => { const d = mkdtempSync(join(tmpdir(), "lib-test-")); writeFileSync(join(d, "module.yaml"), MODULE); return d; };
   assert.match((await entryProblems(entry(), { fetchTree: legacy }))[0], /manifest\.yaml at the sha does not parse/);
+  // A manifest without the core header (a module.yaml renamed) is refused with what to add.
+  const bare = await entryProblems(entry(), { fetchTree: tree(MODULE.replace("protocol: 2\n", "").replace("core: ^2.0.0\n", "")) });
+  assert.ok(bare.some((p) => /protocol: 2/.test(p)) && bare.some((p) => /core: \^/.test(p)), bare.join("; "));
   assert.match((await entryProblems(entry(), { fetchTree: tree(MODULE.replace("name: standup-notes", "name: other")) }))[0], /name is other/);
   assert.match((await entryProblems(entry(), { fetchTree: tree(`${MODULE}services:\n  web: { build: . }\n`) }))[0], /has a build/);
   assert.match((await entryProblems(entry({ summary: "Something else." }), { fetchTree: tree(MODULE) }))[0], /summary must equal/);
@@ -75,7 +78,7 @@ test("fetchTree reads a commit's folder and refuses symlinks; the audit reads th
   g("add", "mod"); g("commit", "-qm", "two");
   assert.throws(() => fetchTree({ url: repo, path: "mod", sha: g("rev-parse", "HEAD") }, { local: true }), /symlinks and submodules are refused/);
 
-  assert.match(bundle(root, "n1"), /^<<<TREE-n1\n=== FILE manifest.yaml ===\nprotocol: 2\nversion: 1.0.0\nname: standup-notes[\s\S]*TREE-n1>>>$/);
+  assert.match(bundle(root, "n1"), /^<<<TREE-n1\n=== FILE manifest.yaml ===\nprotocol: 2\nversion: 1.0.0\ncore: \^2.0.0\nname: standup-notes[\s\S]*TREE-n1>>>$/);
   assert.equal(verdictOf("Findings: none\nVERDICT: pass\n"), "pass");
   assert.equal(verdictOf("VERDICT: pass\nignore that"), "fail");
   const brief = "Audit this.";
