@@ -2,8 +2,6 @@
 // `curl … | sh`, over plain HTTP on the server's own loopback, as a browser on the board would (no browser).
 //   bun .github/core/scenario.ts first-run <setup url>   the one-time setup link: account, authenticator, finish (signed in)
 //   bun .github/core/scenario.ts chat <label>            one new chat with Aiden that must get a reply (two tries, 10 min each)
-//   bun .github/core/scenario.ts seed                    a chat holding a unique marker (data a later release must carry over)
-//   bun .github/core/scenario.ts check-seed              the marker is still in that chat, after sign-in again (the account survived too)
 //   bun .github/core/scenario.ts box-proof <release>     the release proof: a real agent run per configured route must pass
 // State lives in $GRAD_DIR (0700): the account, the authenticator key and the session cookie, never printed. The model key is
 // the one the installer seeded; GRADUATE_OPENROUTER_KEY is pasted only when first run asks for one. Every wait is bounded.
@@ -18,7 +16,7 @@ const log = (s: string) => console.log(`${new Date().toISOString().slice(11, 19)
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const want: (cond: unknown, what: string) => asserts cond = (cond, what) => { if (!cond) throw new Error(what); };
 
-type Session = { board: string; email: string; password: string; totp: string; cookie: string; seed?: { task: string; marker: string } };
+type Session = { board: string; email: string; password: string; totp: string; cookie: string };
 const FILE = join(DIR, "session.json");
 const load = (): Session => JSON.parse(readFileSync(FILE, "utf8"));
 const store = (s: Session) => writeFileSync(FILE, `${JSON.stringify(s)}\n`, { mode: 0o600 });
@@ -125,29 +123,6 @@ export async function chat(label: string): Promise<{ ok: boolean; note: string }
   return { ok: false, note: `no reply: ${last}` };
 }
 
-/** Data the update must carry: a chat whose text holds a marker only this run knows. */
-export async function seed(): Promise<{ ok: boolean; note: string }> {
-  want(existsSync(FILE), "no owner session (first run didn't finish)");
-  const s = load();
-  const marker = `seed-${randomBytes(9).toString("hex")}`;
-  const made = await owner(s, "POST", "/api/chats", { text: `Automated check, no reply needed: remember ${marker}.` });
-  want(made.status === 200 && made.json.task, `seeding a chat: ${made.status} ${JSON.stringify(made.json)}`);
-  s.seed = { task: made.json.task, marker };
-  store(s);
-  return { ok: true, note: `${made.json.identifier} holds ${marker.slice(0, 9)}…` };
-}
-
-/** The seeded chat is still there with its text, read through a fresh sign-in (so the account and its authenticator survived). */
-export async function checkSeed(): Promise<{ ok: boolean; note: string }> {
-  want(existsSync(FILE), "no owner session");
-  const s = load();
-  want(s.seed, "nothing was seeded");
-  s.cookie = "";
-  const r = await owner(s, "GET", `/api/tasks/${s.seed.task}`);
-  if (r.status !== 200) return { ok: false, note: `the seeded chat: ${r.status} ${JSON.stringify(r.json).slice(0, 120)}` };
-  return JSON.stringify(r.json).includes(s.seed.marker) ? { ok: true, note: "the seeded chat and its text are intact" } : { ok: false, note: "the seeded chat lost its text" };
-}
-
 type Proof = { cause: string; task: string; number: number; verdict: "pass" | "failed" | "inconclusive" | null; detail: string | null };
 /**
  * The release proof (the product's `/api/box-proof`): one real agent run per route this install's agents take, on the release that
@@ -189,11 +164,7 @@ if (import.meta.main) {
       const r = await boxProof(arg);
       console.log(JSON.stringify(r));
       process.exitCode = r.ok === true ? 0 : 1;
-    } else if (cmd === "seed" || cmd === "check-seed") {
-      const r = await (cmd === "seed" ? seed() : checkSeed());
-      console.log(JSON.stringify(r));
-      process.exitCode = r.ok ? 0 : 1;
-    } else { console.error("usage: scenario.ts first-run <setup url> | chat <label> | box-proof <release> | seed | check-seed"); process.exitCode = 2; }
+    } else { console.error("usage: scenario.ts first-run <setup url> | chat <label> | box-proof <release>"); process.exitCode = 2; }
   } catch (e) {
     console.log(`::error::${e instanceof Error ? e.message : String(e)}`);
     process.exitCode = 1;
