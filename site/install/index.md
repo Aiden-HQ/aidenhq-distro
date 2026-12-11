@@ -71,7 +71,7 @@ Telegram, Slack and Google are optional. Connect each one when a teammate needs 
 
 ### Private access
 
-The board is behind your password and a one-time code, on your server's own HTTPS address. Prefer another way in? Choose Tailscale so only your devices reach it, a Cloudflare tunnel on your own domain, or keep it on the server and use an SSH tunnel.
+The board is behind your password and a one-time code, on your server's own HTTPS address. Prefer another way in? Choose Tailscale so only your devices reach it, or keep it on the server and use an SSH tunnel.
 
 ## Your workspace opens.
 

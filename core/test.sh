@@ -207,7 +207,7 @@ if (APT_GET=aidenhq-no-such-apt-get; export APT_GET; run --dry-run); then bad "a
 
 # 5. --one-click needs the setup token's hash.
 if run --one-click --dry-run; then bad "--one-click without a hash passed"; elif has "needs --setup-token-hash"; then ok "--one-click without the token hash is refused"; else bad "one-click: $(cat "$work/out")"; fi
-if run --exposure cloudflare --dry-run; then bad "--exposure cloudflare passed"; elif has "exposure cloudflare is not available"; then ok "--exposure cloudflare is refused, a fresh install cannot create its tunnel"; else bad "cloudflare: $(cat "$work/out")"; fi
+run --exposure cloudflare --dry-run; if has "needs the tunnel credentials"; then ok "--exposure cloudflare warns that a fresh install has no tunnel credentials"; else bad "cloudflare: $(cat "$work/out")"; fi
 
 # 5b. A release past the checkpoint (its manifest's min_from) is refused on a legacy install, which is sent through the checkpoint;
 #     a host with no legacy install, a core host (its state file exists) and the checkpoint itself are not.

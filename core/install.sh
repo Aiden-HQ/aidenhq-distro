@@ -4,7 +4,8 @@
 # host, fetches the release's manifest and the updater binary for this CPU, verifies both by sha256 BEFORE running anything it
 # fetched, installs the updater and hands over to `aidenhq-updater install`, which does the rest. Nothing serves this file at
 # get.aidenhq.ai serves the stable channel's newest release's baked copy (web/worker.js); each release's own asset URL serves its own.
-#   --exposure <mode>      auto (default), local, public or tailscale                    AIDENHQ_EXPOSURE
+#   --exposure <mode>      auto (default), local, public, tailscale or cloudflare        AIDENHQ_EXPOSURE
+#   --domain <name>        the domain for cloudflare                                      AIDENHQ_DOMAIN
 #   --no-tailscale         leave Tailscale out
 #   --one-click            fail instead of falling back to local; needs --setup-token-hash AIDENHQ_ONE_CLICK=1
 #   --setup-token-hash <h> sha256 hex of the setup token the caller holds                 AIDENHQ_SETUP_TOKEN_HASH
@@ -35,7 +36,7 @@ say() { printf '    %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-EXPOSURE="${AIDENHQ_EXPOSURE:-auto}" NO_TS="${AIDENHQ_NO_TAILSCALE:-0}"
+EXPOSURE="${AIDENHQ_EXPOSURE:-auto}" DOMAIN="${AIDENHQ_DOMAIN:-}" NO_TS="${AIDENHQ_NO_TAILSCALE:-0}"
 ONE_CLICK="${AIDENHQ_ONE_CLICK:-0}" TOKEN_HASH="${AIDENHQ_SETUP_TOKEN_HASH:-}" DRY=0 VERBOSE="${AIDENHQ_VERBOSE:-0}"
 ACTION=install RESET_EMAIL="" RELEASE="" RELEASE_FILE="${AIDENHQ_RELEASE_FILE:-}"
 RESTORE="" LEGACY_RELEASE=""
@@ -45,6 +46,7 @@ parse_args() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --exposure) EXPOSURE="${2:?--exposure needs a mode}"; shift ;;
+      --domain) DOMAIN="${2:?--domain needs a name}"; shift ;;
       --no-tailscale) NO_TS=1 ;;
       --one-click) ONE_CLICK=1 ;;
       --setup-token-hash) TOKEN_HASH="${2:?--setup-token-hash needs a value}"; shift ;;
@@ -63,11 +65,8 @@ parse_args() {
     esac
     shift
   done
-  case "$EXPOSURE" in
-    auto | local | public | tailscale) ;;
-    cloudflare) die "--exposure cloudflare is not available: a fresh install has no way to create its tunnel yet. Use public, tailscale or local" ;;
-    *) die "--exposure is auto, local, public or tailscale" ;;
-  esac
+  case "$EXPOSURE" in auto | local | public | tailscale | cloudflare) ;; *) die "--exposure is auto, local, public, tailscale or cloudflare" ;; esac
+  [ "$EXPOSURE" != cloudflare ] || printf 'warning: --exposure cloudflare needs the tunnel credentials (cloudflared_credentials.json) already in the vault; a fresh install has none, so the switch fails until they exist. Use public, tailscale or local for a new install\n' >&2
   if [ "$ONE_CLICK" = 1 ]; then
     case "$TOKEN_HASH" in *[!0-9a-f]* | "") die "--one-click needs --setup-token-hash <64 hex characters>" ;; esac
     [ ${#TOKEN_HASH} = 64 ] || die "--one-click needs --setup-token-hash <64 hex characters>"
@@ -285,6 +284,7 @@ restore_legacy() {
   fi
   set -- --checkout "$dir" --config "$conf" --unattended --restore "$RESTORE"
   [ "$EXPOSURE" = auto ] || set -- "$@" --exposure "$EXPOSURE"
+  [ -z "$DOMAIN" ] || set -- "$@" --domain "$DOMAIN"
   say "restoring $RESTORE with the product at ${commit%"${commit#????????????}"} (own setup, into $dir)"
   # Run from the verified root-owned copy, not the checkout the service user can write.
   as_root env AIDENHQ_USER="$svc" bash "$WORK/product/ops/setup.sh" "$@" || return $?
@@ -518,6 +518,7 @@ main() {
   get_updater
   write_secrets
   set -- install --exposure "$EXPOSURE"
+  [ -z "$DOMAIN" ] || set -- "$@" --domain "$DOMAIN"
   [ "$NO_TS" != 1 ] || set -- "$@" --no-tailscale
   [ "$ONE_CLICK" != 1 ] || set -- "$@" --one-click --setup-token-hash "$TOKEN_HASH"
   [ -z "$RELEASE" ] || set -- "$@" --release "$RELEASE"
