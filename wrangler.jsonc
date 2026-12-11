@@ -1,7 +1,7 @@
 {
   "name": "aidenhq-site",
   "main": "web/worker.js",
-  "compatibility_date": "2026-12-11",
+  "compatibility_date": "2026-11-17",
   "observability": { "enabled": true, "head_sampling_rate": 1, "traces": { "enabled": true } },
   "assets": { "directory": "web/public", "binding": "ASSETS", "run_worker_first": ["/", "/install.sh"] },
   "workers_dev": false,

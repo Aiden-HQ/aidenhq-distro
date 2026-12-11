@@ -41,22 +41,19 @@ const MAX_BYTES = 1 << 20;
 export async function readCapped(res, max = MAX_BYTES) {
   const reader = res.body?.getReader();
   if (!reader) return "";
-  const chunks = [];
+  const all = new Uint8Array(max);
   let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    size += value.byteLength;
-    if (size > max) {
+    if (size + value.byteLength > max) {
       await reader.cancel();
       throw new Error(`body over ${max} bytes`);
     }
-    chunks.push(value);
+    all.set(value, size);
+    size += value.byteLength;
   }
-  const all = new Uint8Array(size);
-  let at = 0;
-  for (const c of chunks) { all.set(c, at); at += c.byteLength; }
-  return new TextDecoder().decode(all);
+  return new TextDecoder().decode(all.subarray(0, size));
 }
 
 /** A cached copy's text; a failed read is a miss. */
