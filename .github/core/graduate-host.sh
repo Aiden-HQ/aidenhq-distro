@@ -235,7 +235,7 @@ watch_migrated() { # mark stopfile deadline(epoch)
     f=$1; mark=$2; stop=$3; end=$4; mkfifo "$mark.tick" && exec {tick}<> "$mark.tick" && rm -f "$mark.tick" || exit 1
     while [ ! -e "$stop" ] && [ "$(printf "%(%s)T" -1)" -lt "$end" ]; do
       { s=$(<"$f"); } 2>/dev/null || s=""
-      if [[ $s =~ \"phase\"[[:space:]]*:[[:space:]]*\"migrated\" ]]; then pkill -KILL -x aidenhq-updater || true; : >"$mark"; exit 0; fi
+      if [[ $s =~ \"phase\"[[:space:]]*:[[:space:]]*\"migrated\" ]] && pkill -KILL -x aidenhq-updater; then : >"$mark"; exit 0; fi
       read -r -t 0.02 -u "$tick" _ || true
     done' _ "$STATE" "$1" "$2" "$3"
 }
