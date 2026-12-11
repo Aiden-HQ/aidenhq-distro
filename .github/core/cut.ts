@@ -32,6 +32,8 @@ export type CutDeps = {
   kernelOk(sha: string): Promise<void>;
   /** `docker run --rm <image> schema --packaged`. */
   packagedSchema(image: string): Promise<number>;
+  /** The module API the product provides at `sha` (`core/sdk/package.json`'s version, its `MODULE_API`). */
+  moduleApi(sha: string): Promise<string>;
 };
 export type { CoreManifest };
 
@@ -52,7 +54,8 @@ export async function cut(inputs: CutInputs, deps: CutDeps): Promise<CoreManifes
   const packaged = await deps.packagedSchema(m.images.aidenhq!);
   if (!Number.isInteger(packaged) || packaged < 0) throw new Error("the image reported no packaged schema");
   if (m.schema !== packaged) throw new Error(`schema ${m.schema} is not the image's packaged value ${packaged}`);
-  return m;
+  // Installed kernels check their own local and third-party modules against it before they take the release.
+  return validateManifest({ ...m, module_api: await deps.moduleApi(m.kernel) });
 }
 
 /** Write `m` to `<root>/core/releases/<release>.json`, refusing an existing file (releases are cut, not edited). */
@@ -85,6 +88,14 @@ export async function ghGet(path: string, { allow404 = false } = {}): Promise<an
   return r.json();
 }
 
+/** `core/sdk/package.json`'s version on the product at `sha`. */
+export async function moduleApi(get: (path: string) => Promise<any>, sha: string): Promise<string> {
+  const file = await get(`repos/${PRODUCT}/contents/core/sdk/package.json?ref=${sha}`);
+  const version = JSON.parse(Buffer.from(String(file.content ?? ""), "base64").toString("utf8")).version;
+  if (typeof version !== "string") throw new Error(`core/sdk/package.json on ${PRODUCT}@${sha.slice(0, 12)} names no version`);
+  return version;
+}
+
 async function dockerSchema(image: string): Promise<number> {
   const p = Bun.spawnSync(["docker", "run", "--rm", image, "schema", "--packaged"]);
   if (p.exitCode !== 0) throw new Error(`docker run ${image} schema --packaged failed: ${p.stderr.toString().slice(0, 200)}`);
@@ -112,7 +123,7 @@ if (import.meta.main) {
     await kernelOk(ghGet, a);
     console.log(`${a} is on ${PRODUCT} main with ${CHECK} green`);
   } else if (cmd === "manifest" && a && b) {
-    const m = await cut(JSON.parse(readFileSync(a, "utf8")), { checkpoint: () => stopIn(b), published: async (r) => { const rel = await ghGet(`repos/${DISTRO}/releases/tags/${r}`, { allow404: true }); return !!rel && rel.draft === false; }, kernelOk: (s) => kernelOk(ghGet, s), packagedSchema: dockerSchema });
+    const m = await cut(JSON.parse(readFileSync(a, "utf8")), { checkpoint: () => stopIn(b), published: async (r) => { const rel = await ghGet(`repos/${DISTRO}/releases/tags/${r}`, { allow404: true }); return !!rel && rel.draft === false; }, kernelOk: (s) => kernelOk(ghGet, s), packagedSchema: dockerSchema, moduleApi: (s) => moduleApi(ghGet, s) });
     console.log(writeManifest(m, b, existsSync));
   } else {
     console.error("usage: cut.ts name | check-kernel <sha> | manifest <inputs.json> <root>");

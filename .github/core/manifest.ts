@@ -14,6 +14,8 @@ export type CoreManifest = {
   checkpoint?: true;
   /** The legacy product sha this release's importer reads (`legacy_sha`): a legacy install whose product is exactly this sha cuts over to it. */
   legacy?: string;
+  /** The module API the release's kernel provides (the product's `MODULE_API`): installed kernels check their own modules against it. */
+  module_api?: string;
 };
 
 /** Throws on the first thing wrong; returns the manifest typed. `tested` is not part of a cut manifest (see tag.ts). */
@@ -37,6 +39,7 @@ export function validateManifest(m: unknown): CoreManifest {
   if (x.checkpoint !== undefined && x.checkpoint !== true) throw new Error("checkpoint is true or absent");
   if (x.legacy !== undefined && (typeof x.legacy !== "string" || !SHA40.test(x.legacy))) throw new Error("legacy is a full 40-hex product sha or absent");
   if (!Array.isArray(x.notes) || x.notes.some((n) => typeof n !== "string")) throw new Error("notes must be a list of strings");
+  if (x.module_api !== undefined && (typeof x.module_api !== "string" || !/^\d+\.\d+\.\d+$/.test(x.module_api))) throw new Error("module_api is MAJOR.MINOR.PATCH or absent");
   return x as CoreManifest;
 }
 
