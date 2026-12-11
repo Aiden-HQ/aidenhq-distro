@@ -339,6 +339,45 @@ jobs:
           path: out
           retention-days: 1
 
+  # The built images, by digest, for both published architectures: grype with the product's policy (--only-fixed --fail-on high) and
+  # its accepted risks and vulnerability exceptions as ignore rules (.github/core/scan-release-images.sh). A fixable high finding in a
+  # shipped image that no accepted entry covers stops the cut; nothing else gates on image scans (product CI only annotates).
+  image-scan:
+    needs: [decide, merge]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Aiden-HQ/AidenHQ
+          ref: ${{ inputs.kernel }}
+          path: product
+          persist-credentials: false
+          sparse-checkout: |
+            .github/image-scan-accepted.yaml
+            .github/image-scan-exceptions.yaml
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-inputs
+          path: ${{ runner.temp }}/in
+      - name: Install grype
+        env:
+          GRYPE_VERSION: 0.122.1 # released 2026-11-18
+          GRYPE_SHA256: f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538 # grype_0.122.1_linux_amd64.tar.gz
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/grype.tgz" "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+          echo "${GRYPE_SHA256}  $RUNNER_TEMP/grype.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/grype.tgz" -C "$RUNNER_TEMP" grype
+          sudo install -m 0755 "$RUNNER_TEMP/grype" /usr/local/bin/grype
+      - name: Scan the built images
+        run: bash .github/core/scan-release-images.sh "$RUNNER_TEMP/in/image-inputs.json" product/.github/image-scan-accepted.yaml product/.github/image-scan-exceptions.yaml
+
   # The product's release tiers on the kernel this cut releases, beside the image builds: the sandbox on real Docker and the
   # release image's worker boundary (Aiden-HQ/AidenHQ .github/workflows/tiers.yml, which product CI runs only for their own
   # paths and nightly). The file is pinned to a product commit (bump it when tiers.yml changes), the code under test is `kernel`;
@@ -380,9 +419,9 @@ jobs:
           retention-days: 1
 
   cut:
-    needs: [decide, merge, updater, tiers, notes]
+    needs: [decide, merge, image-scan, updater, tiers, notes]
     # A failed notes job never holds the cut (it falls back to the dispatched notes); every build must have passed.
-    if: ${{ !cancelled() && needs.decide.result == 'success' && needs.merge.result == 'success' && needs.updater.result == 'success' && needs.tiers.result == 'success' }}
+    if: ${{ !cancelled() && needs.decide.result == 'success' && needs.merge.result == 'success' && needs.image-scan.result == 'success' && needs.updater.result == 'success' && needs.tiers.result == 'success' }}
     outputs:
       handed_off: ${{ steps.handoff.outputs.handed_off }}
     # The App's secrets live in this environment, which only main can use.
@@ -608,7 +647,7 @@ jobs:
   # A run that failed before publishing leaves no draft and no tag behind (the name is used up: its file is on main). One that failed
   # after publishing leaves the pre-release and says that.
   alert:
-    needs: [decide, image, merge, updater, tiers, cut, verify, publish, latest, graduate]
+    needs: [decide, image, merge, image-scan, updater, tiers, cut, verify, publish, latest, graduate]
     if: failure() || cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
