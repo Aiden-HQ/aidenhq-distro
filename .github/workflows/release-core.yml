@@ -75,7 +75,7 @@ jobs:
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
         run: |
-          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/alertmanager/Dockerfile core/modules/monitoring/grafana/Dockerfile core/modules/server-manager/service/Dockerfile core/modules/primer/server/Dockerfile core/modules/ci/runner/Dockerfile core/modules/voice/whisper/Dockerfile core/modules/primer/db/Dockerfile core/postgres/Dockerfile; do
+          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/grafana/Dockerfile core/modules/server-manager/service/Dockerfile core/modules/primer/server/Dockerfile core/modules/ci/runner/Dockerfile core/modules/voice/whisper/Dockerfile core/modules/primer/db/Dockerfile core/postgres/Dockerfile; do
             printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
               | curl -fsS -o /dev/null -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$f?ref=$KERNEL" \
               || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no $f yet"; exit 1; }
@@ -146,7 +146,7 @@ jobs:
   # The official service images, each its own repository (ghcr.io/aiden-hq/aidenhq-<image>): the foreign-runtime adapters (a module
   # that holds a vendor session no worker can: TDLib, whatsmeow; core/modules/<name>/adapter, which depends on core/sdk) and the apps
   # gate (core/modules/apps-platform/gate), each built from the product's core/ directory, and the agent computer every sandbox runs
-  # (core/image/Dockerfile, built from the product root, as `bun run image` does), the monitoring module's Prometheus, Alertmanager and
+  # (core/image/Dockerfile, built from the product root, as `bun run image` does), the monitoring module's Prometheus and
   # Grafana (their config is baked in from core/modules/monitoring/<name>; they keep their own public repositories,
   # ghcr.io/aiden-hq/monitoring-<name>, which legacy releases published) and the server manager's SSH service
   # (core/modules/server-manager/service; it keeps ghcr.io/aiden-hq/server-manager-ssh) and Primer's server (core/modules/primer/server, built
@@ -164,7 +164,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-alertmanager, monitoring-grafana, monitoring-node-exporter, monitoring-cadvisor, monitoring-mcp-grafana, server-manager-ssh, primer-server, ci-runner, voice-whisper, primer-db, postgres]
+        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-grafana, monitoring-node-exporter, monitoring-cadvisor, monitoring-mcp-grafana, server-manager-ssh, primer-server, ci-runner, voice-whisper, primer-db, postgres]
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
@@ -280,7 +280,7 @@ jobs:
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
           # Each service image built above: its two platforms into one multi-arch image, by digest, keyed by image.
           services='{}'
-          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-alertmanager monitoring-grafana monitoring-node-exporter monitoring-cadvisor monitoring-mcp-grafana server-manager-ssh primer-server ci-runner voice-whisper primer-db postgres; do
+          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-grafana monitoring-node-exporter monitoring-cadvisor monitoring-mcp-grafana server-manager-ssh primer-server ci-runner voice-whisper primer-db postgres; do
             case "$image" in monitoring-node-exporter|monitoring-cadvisor|monitoring-mcp-grafana) [ -f "core/modules/monitoring/${image#monitoring-}/Dockerfile" ] || { echo "::notice::$image not built at $KERNEL: the pinned image stays"; continue; } ;; esac
             pkg="aidenhq-$image"
             case "$image" in monitoring-*|server-manager-ssh|primer-server|ci-runner|voice-whisper|primer-db) pkg="$image" ;; esac
