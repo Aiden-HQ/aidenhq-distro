@@ -53,7 +53,7 @@ Run them before a PR that touches what they cover; CI (`.github/workflows/ci.yml
   maintainer by hand) makes a release the channel's newest and GitHub's latest. Never move latest to an older release, and keep
   legacy names off the core line (`core-*` tags only, manifests only in `core/releases/`).
 - **Site changes**: edit `site/`, run `sh web/build.sh`, keep each page's markdown twin and sitemap entry in step. Pages
-  deploy by hand (`RELEASE_READ_TOKEN=… sh web/build.sh && bunx wrangler@4.160.0 deploy`: the token makes `/library/` list the stable
+  deploy by hand (`RELEASE_READ_TOKEN=… sh web/build.sh && bunx wrangler@4.160.0 deploy`, after setting `compatibility_date` in `wrangler.jsonc` to the newest date the pinned wrangler supports (its startup error names it): the token makes `/library/` list the stable
   channel's newest release's modules; without it the build uses `web/library-fixture.json`, for CI and local builds only; refresh the
   fixture with `node web/library.mjs --fixture <product>/core/modules`); releases need no site deploy.
 - **Package managers**: Bun is the one (pinned 1.4.5, sha256-checked in `.github/core/install-bun.sh`).
