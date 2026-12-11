@@ -26,14 +26,16 @@ export interface Api {
 export const bodyOf = (r: Pick<Rel, "body" | "html_url">): string => `${(r.body ?? "").trimEnd()}\n\nThis release is also published on the distribution repository: ${r.html_url}\n`;
 
 /** Mirror `r` (a published distro release) onto the product repo; `kernel` is the product sha its manifest names. */
-export async function mirror(r: Rel, kernel: string, latest: string | null, api: Pick<Api, "productTag" | "productRelease" | "write">): Promise<"created" | "updated"> {
+export async function mirror(r: Rel, kernel: string, latest: () => Promise<string | null>, api: Pick<Api, "productTag" | "productRelease" | "write">): Promise<"created" | "updated"> {
   if (!CORE_NAME.test(r.tag_name)) throw new Error(`${r.tag_name} is not a core release`);
   const at = await api.productTag(r.tag_name);
   if (at && at !== kernel) throw new Error(`${PRODUCT} already has a tag ${r.tag_name} on ${at.slice(0, 12)}, not the release's kernel ${kernel.slice(0, 12)}`);
   const id = await api.productRelease(r.tag_name);
+  // Latest is read last, right before the write, so a run that waited never moves it back over a newer promotion.
   // Latest only while the distro's latest is this release (which is a full release, even if the list was read just before its
   // promotion): a re-run of an older release never moves it back.
-  await api.write(id, r.tag_name, kernel, { name: r.name, body: bodyOf(r), prerelease: latest === r.tag_name ? false : r.prerelease, latest: latest === r.tag_name });
+  const isLatest = (await latest()) === r.tag_name;
+  await api.write(id, r.tag_name, kernel, { name: r.name, body: bodyOf(r), prerelease: isLatest ? false : r.prerelease, latest: isLatest });
   return id ? "updated" : "created";
 }
 
@@ -83,8 +85,7 @@ if (import.meta.main) {
   if (!arg) { console.error("usage: mirror-product.ts <tag>|all"); process.exit(2); }
   const api = ghApi(process.env.GITHUB_REPOSITORY ?? "Aiden-HQ/aidenhq-distro", process.env.DISTRO_TOKEN ?? "", process.env.PRODUCT_TOKEN ?? "");
   const releases = (await api.distroReleases()).filter((r) => CORE_NAME.test(r.tag_name)).sort((a, b) => compareCore(a.tag_name, b.tag_name));
-  const latest = await api.distroLatest();
   const picked = arg === "all" ? releases : releases.filter((r) => r.tag_name === arg);
   if (!picked.length) throw new Error(`${arg} is not a published core release on the distribution repository`);
-  for (const r of picked) console.log(`${r.tag_name}: ${await mirror(r, await api.kernel(r.tag_name), latest, api)}${latest === r.tag_name ? " (latest)" : r.prerelease ? " (pre-release)" : ""}`);
+  for (const r of picked) console.log(`${r.tag_name}: ${await mirror(r, await api.kernel(r.tag_name), api.distroLatest, api)}`);
 }
