@@ -11,6 +11,8 @@ type Rel = { tag_name: string; name: string; body: string | null; prerelease: bo
 export interface Api {
   /** The distro's published releases (no drafts), every page. */
   distroReleases(): Promise<Rel[]>;
+  /** One published distro release as it is now (read just before its write: the list can be stale in a long backfill). */
+  distroRelease(tag: string): Promise<Rel>;
   /** The distro's GitHub latest tag, or null. */
   distroLatest(): Promise<string | null>;
   /** The product sha the release's manifest names, read at its own tag. */
@@ -57,6 +59,7 @@ function ghApi(distro: string, distroToken: string, productToken: string): Api {
         if (rows.length < 100) return out;
       }
     },
+    distroRelease: (tag) => d(`releases/tags/${tag}`),
     distroLatest: async () => (await d("releases/latest", true))?.tag_name ?? null,
     async kernel(tag) {
       const f = await d(`contents/${manifestPath(tag)}?ref=${tag}`);
@@ -84,8 +87,8 @@ if (import.meta.main) {
   const arg = process.argv[2];
   if (!arg) { console.error("usage: mirror-product.ts <tag>|all"); process.exit(2); }
   const api = ghApi(process.env.GITHUB_REPOSITORY ?? "Aiden-HQ/aidenhq-distro", process.env.DISTRO_TOKEN ?? "", process.env.PRODUCT_TOKEN ?? "");
-  const releases = (await api.distroReleases()).filter((r) => CORE_NAME.test(r.tag_name)).sort((a, b) => compareCore(a.tag_name, b.tag_name));
-  const picked = arg === "all" ? releases : releases.filter((r) => r.tag_name === arg);
+  const tags = (await api.distroReleases()).map((r) => r.tag_name).filter((t) => CORE_NAME.test(t)).sort(compareCore);
+  const picked = arg === "all" ? tags : tags.filter((t) => t === arg);
   if (!picked.length) throw new Error(`${arg} is not a published core release on the distribution repository`);
-  for (const r of picked) console.log(`${r.tag_name}: ${await mirror(r, await api.kernel(r.tag_name), api.distroLatest, api)}`);
+  for (const tag of picked) { const r = await api.distroRelease(tag); console.log(`${r.tag_name}: ${await mirror(r, await api.kernel(tag), api.distroLatest, api)}`); }
 }
