@@ -66,9 +66,9 @@ jobs:
     if: needs.select.outputs.tag != ''
     name: test (${{ matrix.phase }})
     runs-on: ubuntu-24.04
-    # The install's 110 and the update's 50 minutes, plus the short steps: the job's one 65-minute wait for GitHub's API limit sits
-    # inside the install's.
-    timeout-minutes: 200
+    # The install's 110 (with the job's one 65-minute wait for GitHub's API limit), the update's 50, the chat, the release proof and
+    # the short steps: every step at its own limit never happens, so this is the one bound on the whole job.
+    timeout-minutes: 240
     permissions: {}
     strategy:
       fail-fast: false
