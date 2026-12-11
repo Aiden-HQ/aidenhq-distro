@@ -1,0 +1,17 @@
+# Version updates, weekly, never a version under 7 days old (the owner's supply-chain rule, R:safety.supply-chain).
+# This repo has no package manifest, lockfile or Dockerfile: its dependencies are GitHub Actions pinned by SHA. Shell installs
+# (Bun, Codex, the Ubuntu cloud image) carry checksums in their scripts and are bumped by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: build, include: scope } # "build(deps): bump …", a Conventional Commit title
+    groups:
+      actions: { patterns: ["*"] }
+    # The product's reusable release-gate workflow (tiers.yml) is an untagged SHA pin bumped by hand when that file changes
+    # (release-core.yml says where); Dependabot would move it to the branch head, whatever its age.
+    ignore:
+      - dependency-name: Aiden-HQ/AidenHQ
