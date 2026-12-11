@@ -18,7 +18,7 @@ const exe = (path: string, body: string) => {
 };
 
 /** A host whose updater answers `update` with `updateOut` and each `status` with the next of `states` (the last one repeats). */
-function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[]; remaining?: number } = {}) {
+function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[]; remaining?: number; updateState?: string } = {}) {
   const d = mkdtempSync(join(tmpdir(), "grad-host-"));
   dirs.push(d);
   const bin = join(d, "bin");
@@ -33,8 +33,8 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
   exe(
     join(d, "updater"),
     `case "$1" in
-  update) printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
-  status) f=${JSON.stringify(join(d, "states"))}; head -n 1 "$f" | tee ${JSON.stringify(join(d, "state.json"))}; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
+  update) ${o.updateState ? `printf '%s' ${JSON.stringify(o.updateState)} >${JSON.stringify(join(d, "state.json"))}; sleep 0.5; ` : ""}printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
+  status) ${o.updateState ? "sleep 0.5; " : ""}f=${JSON.stringify(join(d, "states"))}; head -n 1 "$f"${o.updateState ? "" : ` | tee ${JSON.stringify(join(d, "state.json"))}`}; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
 esac`,
   );
   // The installer prints each of `installs` on its successive runs (the last repeats); a line starting "ok" succeeds.
@@ -116,3 +116,20 @@ test("an installer GitHub's API rate-limits waits for the limit's reset and is t
   expect(r.code).toBe(0);
   expect(r.out).toContain("has 3 calls left for this address: waiting");
 }, 60_000);
+
+// The kill is a watcher's on the state file, not a status poll's: the status call here is slower than the whole phase.
+test("a hop whose migrated phase is shorter than any status poll is still killed there, and resumed to good", () => {
+  const ROUTE = "core-2026.12.20.3";
+  const w = world({ updateState: '{"phase":"migrated"}', states: [st(ROUTE, "pulled"), st(ROUTE, "good")] });
+  const r = w.run(["route", ROUTE]);
+  expect(r.out).toContain("killed the updater at migrated");
+  expect(r.code).toBe(0);
+  expect(w.check("upgrade_updated").ok).toBe(true);
+});
+
+test("a hop that reached good without ever showing migrated is unjudged, never passed", () => {
+  const w = world({ states: [st(REL, "pulled"), st(REL, "good")] });
+  expect(w.run(["route", REL]).code).not.toBe(0);
+  expect(w.check("upgrade_updated").ok).toBeNull();
+  expect(w.check("upgrade_updated").note).toContain("never showed migrated");
+});
