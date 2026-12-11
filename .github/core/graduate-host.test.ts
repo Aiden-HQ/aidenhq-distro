@@ -19,8 +19,8 @@ const exe = (path: string, body: string) => {
 
 /** A host whose updater answers `update` with `updateOut` and each `status` with the next of `states` (the last one repeats), which
  * it also leaves as the state file. `updateState`: what `update` writes to the state file instead (on `killAt`'s update only, when
- * given); `status` on that hop (its lines name `killAt`, when given) is slow and leaves the file alone, as a run whose phase the
- * watcher must catch. */
+ * given); `status` then is slow and leaves the file alone, as a run whose phase the watcher must catch, except for a settled
+ * line (a stop on the way that finished), which it leaves as the state file. */
 function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[]; remaining?: number; updateState?: string; killAt?: string } = {}) {
   const d = mkdtempSync(join(tmpdir(), "grad-host-"));
   dirs.push(d);
@@ -40,7 +40,7 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
     join(d, "updater"),
     `case "$1" in
   update) echo "update $2" >>${JSON.stringify(join(d, "calls"))}; ${o.updateState ? `if [ -z ${JSON.stringify(o.killAt ?? "")} ] || [ "$2" = ${JSON.stringify(o.killAt ?? "")} ]; then printf '%s' ${JSON.stringify(o.updateState)} >${JSON.stringify(join(d, "state.json"))}; sleep 0.5; fi; ` : ""}printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
-  status) f=${JSON.stringify(join(d, "states"))}; line=$(head -n 1 "$f"); watched=${o.updateState ? (o.killAt ? `$(case "$line" in *'"running":${JSON.stringify(o.killAt)}'*) echo 1 ;; esac)` : "1") : ""}; if [ -n "$watched" ]; then sleep 0.5; echo "$line"; else echo "$line" | tee ${JSON.stringify(join(d, "state.json"))}; fi; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
+  status) f=${JSON.stringify(join(d, "states"))}; line=$(head -n 1 "$f"); if ${o.updateState ? `case "$line" in *'"settled":true'*) false ;; *) true ;; esac` : "false"}; then sleep 0.5; echo "$line"; else echo "$line" | tee ${JSON.stringify(join(d, "state.json"))}; fi; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
 esac`,
   );
   // The installer prints each of `installs` on its successive runs (the last repeats); a line starting "ok" succeeds.
