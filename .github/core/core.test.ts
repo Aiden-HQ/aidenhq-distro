@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { NAME as LEGACY_NAME } from "../release/nightly.mjs";
 import { checkpointProblem, validateManifest } from "./manifest.ts";
 import { decide, noteLines, type Deps as NightlyDeps } from "./nightly.ts";
-import { type CutDeps, type CutInputs, cut, kernelOk, writeManifest } from "./cut.ts";
+import { type CutDeps, type CutInputs, cut, kernelOk, moduleApi, writeManifest } from "./cut.ts";
 import { CHANNEL, CORE_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
 import { type Api, type Channel, assertLatestLegacy, parseChannel, promote, promoted, select, unreachable } from "./promote.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
@@ -23,7 +23,7 @@ const inputs = (o: Partial<CutInputs> = {}): CutInputs => ({
   updater: { "linux-amd64": `sha256:${h("d")}`, "linux-arm64": `sha256:${h("e")}` },
   notes: ["New: the first core cut"], ...o,
 });
-const deps = (o: Partial<CutDeps> = {}): CutDeps => ({ checkpoint: () => null, published: async () => true, kernelOk: async () => {}, packagedSchema: async () => 17, ...o });
+const deps = (o: Partial<CutDeps> = {}): CutDeps => ({ checkpoint: () => null, published: async () => true, kernelOk: async () => {}, packagedSchema: async () => 17, moduleApi: async () => "2.1.0", ...o });
 
 test("legacy NAME rejects core-* tags, and CORE_NAME accepts only them", () => {
   for (const t of ["core-2026.12.20", "core-2026.12.20.1", "core-2026.1.2"]) {
@@ -121,7 +121,7 @@ test("compareCore orders part by part as numbers", () => {
 
 test("cut writes a complete manifest without `tested`, and only under core/releases/", async () => {
   const m = await cut(inputs(), deps());
-  expect(m).toMatchObject({ release: "core-2026.12.20", format: 1, kernel: KERNEL, schema: 17, upgrade: "auto", min_from: null, foreign: {} });
+  expect(m).toMatchObject({ release: "core-2026.12.20", format: 1, kernel: KERNEL, schema: 17, upgrade: "auto", min_from: null, foreign: {}, module_api: "2.1.0" });
   expect("tested" in m).toBe(false);
   const root = mkdtempSync(join(tmpdir(), "core-cut-"));
   try {
@@ -133,6 +133,15 @@ test("cut writes a complete manifest without `tested`, and only under core/relea
   } finally { rmSync(root, { recursive: true }); }
   expect(() => manifestPath("2026.12.20")).toThrow(/not a core release name/);
   expect(() => manifestPath("../releases/core-2026.12.20")).toThrow();
+});
+
+test("cut names the module API the product provides at its kernel, which installed kernels check their own modules against", async () => {
+  const asked: string[] = [];
+  const get = async (path: string) => (asked.push(path), { content: Buffer.from(JSON.stringify({ name: "@aidenhq/core-sdk", version: "3.0.0" })).toString("base64") });
+  expect((await cut(inputs(), deps({ moduleApi: (s) => moduleApi(get, s) }))).module_api).toBe("3.0.0");
+  expect(asked).toEqual([`repos/Aiden-HQ/AidenHQ/contents/core/sdk/package.json?ref=${KERNEL}`]);
+  await expect(cut(inputs(), deps({ moduleApi: async () => "3.0" }))).rejects.toThrow(/module_api/);
+  await expect(moduleApi(async () => ({ content: Buffer.from("{}").toString("base64") }), KERNEL)).rejects.toThrow(/names no version/);
 });
 
 test("cut refuses a kernel off main", async () => {
