@@ -72,6 +72,8 @@ test("release-core.yml builds each official service image (the adapters, the app
   // Node exporter, cAdvisor and mcp-grafana are built only when the kernel has their Dockerfile (otherwise the pinned image stays), by the build and the merge alike.
   expect(text).toContain('monitoring-node-exporter|monitoring-cadvisor|monitoring-mcp-grafana) [ -f "core/modules/monitoring/${image#monitoring-}/Dockerfile" ]');
   expect(text).toContain('[ -f "core/modules/monitoring/${IMAGE#monitoring-}/Dockerfile" ]');
+  // The merge job's sparse checkout carries those Dockerfiles, or its existence check would always skip them and keep the old pin.
+  for (const n of ["node-exporter", "cadvisor", "mcp-grafana"]) expect(wf.jobs.merge.steps[0].with["sparse-checkout"]).toContain(`core/modules/monitoring/${n}/Dockerfile`);
   // The server manager's SSH service, Primer's server and the CI runner keep legacy's public repositories too, each built from its own folder.
   expect(text).toContain('server-manager-ssh) ctx=core/modules/server-manager/service file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/server-manager-ssh ;;');
   expect(text).toContain('primer-server) ctx=core/modules/primer/server file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/primer-server ;;');
