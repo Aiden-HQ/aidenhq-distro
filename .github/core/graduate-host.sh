@@ -225,33 +225,55 @@ check_seed() {
   jq -e '.ok' "$GRAD_DIR/checks/${PHASE}_data.json" >/dev/null
 }
 
+# A root watcher that kills the updater the moment the state file reads `migrated`, and leaves `$1` as its mark. The phase lasts
+# well under a second on a fast host, shorter than a poll of `updater status` (a process start, then a sleep), so the file is read
+# in a loop with shell builtins only (a read per ~20 ms, no process started) and the kill is the watcher's, not the poller's.
+# It ends at its own deadline (`$3`, epoch seconds) or when `$2` exists. The updater writes the state file by rename, so every
+# read is a whole file.
+watch_migrated() { # mark stopfile deadline(epoch)
+  sudo bash -c '
+    f=$1; mark=$2; stop=$3; end=$4; mkfifo "$mark.tick" && exec {tick}<> "$mark.tick" && rm -f "$mark.tick" || exit 1
+    while [ ! -e "$stop" ] && [ "$(printf "%(%s)T" -1)" -lt "$end" ]; do
+      { s=$(<"$f"); } 2>/dev/null || s=""
+      if [[ $s =~ \"phase\"[[:space:]]*:[[:space:]]*\"migrated\" ]] && pkill -KILL -x aidenhq-updater; then : >"$mark"; exit 0; fi
+      read -r -t 0.02 -u "$tick" _ || true
+    done' _ "$STATE" "$1" "$2" "$3"
+}
+
 # One hop with the updater killed the moment its state reads `migrated` (the database is migrated, nothing started): its own restart
 # must resume the run and reach good on <release>. A hop whose release carries a new updater binary is finished by the service, not
-# by the command, so the state is followed, never the command. Never seeing `migrated` is the harness's miss (unjudged). A run that
-# stays short of good on a stop that is not the candidate is not the candidate's failure either (unjudged: it blocks, never rejects).
+# by the command, so the state is followed, never the command. A hop that never saw the kill is never passed: it is unjudged (it
+# blocks the release, never rejects it), with whether the state file recorded `migrated` at all. A run that stays short of good on
+# a stop that is not the candidate is not the candidate's failure either (unjudged: it blocks, never rejects).
 kill_hop() { # release final(true|false)
   api_room   # before this hop's timers start
-  local rel=$1 final=$2 out="$GRAD_DIR/update-$1.log" st phase running killed=0 pid="" end=$((SECONDS + 2400)) busy=$((SECONDS + 300))
+  local rel=$1 final=$2 out="$GRAD_DIR/update-$1.log" st phase running killed=0 pid="" wpid="" end=$((SECONDS + 2400)) busy=$((SECONDS + 300))
+  local mark="$GRAD_DIR/killed-$1" stop="$GRAD_DIR/watch-stop-$1" seen
   core_name "$rel"
+  rm -f "$mark" "$stop"
   fail() { if [ "$final" = true ]; then rec "${PHASE}_updated" false "$1"; else unjudged "${PHASE}_updated" "$1 (a stop on the way, not the candidate)"; fi; }
+  watch_migrated "$mark" "$stop" "$(( $(date +%s) + 2400 ))" & wpid=$!
   while [ "$SECONDS" -lt "$end" ]; do
     if [ -z "$pid" ]; then sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 & pid=$!; fi
     st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
     running=$(jq -r '.running // ""' <<<"$st" 2>/dev/null || true); phase=$(jq -r '.phase // ""' <<<"$st" 2>/dev/null || true)
-    if [ "$phase" = migrated ]; then sudo pkill -KILL -x aidenhq-updater || true; killed=1; log "killed the updater at migrated on the way to $rel"; break; fi
+    if [ -e "$mark" ]; then break; fi
     if { [ "$running" = "$rel" ] && [ "$phase" = good ]; }; then break; fi
     case "$phase" in failed*) break ;; esac
     if ! kill -0 "$pid" 2>/dev/null; then
       # The previous hop's settings push may still hold the updater's lock (as in update()): retried for up to 5 minutes.
       if grep -q 'another updater command is running' "$out" 2>/dev/null && [ "$SECONDS" -lt "$busy" ]; then log "updater lock busy; retrying"; pid=""; sleep 5; continue; fi
     fi
-    sleep 1
+    sleep "${GRAD_POLL:-1}"
   done
+  touch "$stop"; wait "$wpid" 2>/dev/null || true
   [ -z "$pid" ] || wait "$pid" 2>/dev/null || true
+  if [ -e "$mark" ]; then killed=1; log "killed the updater at migrated on the way to $rel"; fi
   if [ "$killed" = 0 ]; then
+    seen=$(sudo jq -r '.phases.migrated // empty' "$STATE" 2>/dev/null || true)
     case "$phase" in
       failed*) fail "the run on the way to $rel ended $phase before migrated" ;;
-      *) unjudged "${PHASE}_updated" "the updater never showed migrated on the way to $rel (${phase:-no state} when polling ended)" ;;
+      *) unjudged "${PHASE}_updated" "the updater never showed migrated on the way to $rel (${phase:-no state} when polling ended; the state file $([ -n "$seen" ] && echo did || echo did not) record the phase)" ;;
     esac
     return 1
   fi
@@ -263,7 +285,7 @@ kill_hop() { # release final(true|false)
     [ "$running" = "$rel" ] && [ "$phase" = good ] && return 0
     case "$phase" in failed*) fail "after the kill the run on the way to $rel ended $phase"; return 1 ;; esac
     [ "$SECONDS" -lt "$end" ] || { fail "30 minutes after the kill the updater says ${running:-nothing} in phase ${phase:-unknown}, not $rel good"; return 1; }
-    sleep 5
+    sleep "${GRAD_POLL:-5}"
   done
 }
 

@@ -18,7 +18,7 @@ const exe = (path: string, body: string) => {
 };
 
 /** A host whose updater answers `update` with `updateOut` and each `status` with the next of `states` (the last one repeats). */
-function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[]; remaining?: number } = {}) {
+function world(o: { updateOut?: string; updateRc?: number; states?: string[]; installs?: string[]; remaining?: number; updateState?: string } = {}) {
   const d = mkdtempSync(join(tmpdir(), "grad-host-"));
   dirs.push(d);
   const bin = join(d, "bin");
@@ -26,6 +26,9 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
   // sudo and timeout pass straight through (their flags dropped); curl hands out the fake installer.
   exe(join(bin, "sudo"), 'while [ "${1#--}" != "$1" ]; do shift; done; exec "$@"');
   exe(join(bin, "timeout"), 'shift; exec "$@"');
+  // The kill and the service start are recorded, never run on the host.
+  exe(join(bin, "pkill"), `echo "$*" >>${JSON.stringify(join(d, "calls"))}`);
+  exe(join(bin, "systemctl"), `echo "systemctl $*" >>${JSON.stringify(join(d, "calls"))}`);
   // curl: GitHub's rate_limit answer from \`ratelimit\` (its core count and reset), or the fake installer for a download.
   writeFileSync(join(d, "ratelimit"), JSON.stringify({ resources: { core: { remaining: o.remaining ?? 60, reset: Math.floor(Date.now() / 1000) - 100 } } }));
   exe(join(bin, "curl"), `case "$*" in *rate_limit*) cat "${join(d, "ratelimit")}"; exit 0 ;; esac; while [ "$1" != -o ]; do shift; done; cp "${join(d, "install.sh")}" "$2"`);
@@ -33,8 +36,8 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
   exe(
     join(d, "updater"),
     `case "$1" in
-  update) printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
-  status) f=${JSON.stringify(join(d, "states"))}; head -n 1 "$f" | tee ${JSON.stringify(join(d, "state.json"))}; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
+  update) ${o.updateState ? `printf '%s' ${JSON.stringify(o.updateState)} >${JSON.stringify(join(d, "state.json"))}; sleep 0.5; ` : ""}printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
+  status) ${o.updateState ? "sleep 0.5; " : ""}f=${JSON.stringify(join(d, "states"))}; head -n 1 "$f"${o.updateState ? "" : ` | tee ${JSON.stringify(join(d, "state.json"))}`}; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
 esac`,
   );
   // The installer prints each of `installs` on its successive runs (the last repeats); a line starting "ok" succeeds.
@@ -55,7 +58,7 @@ case "$line" in ok*) echo AIDENHQ_SETUP_URL=http://localhost:3121/setup?token=x;
   };
   const check = (name: string) => JSON.parse(readFileSync(join(d, "grad", "checks", `${name}.json`), "utf8")) as { ok: boolean | null; note: string };
   const left = () => readFileSync(join(d, "states"), "utf8").trim().split("\n");
-  return { run, check, left, runs: () => readFileSync(join(d, "install-runs"), "utf8").trim().split("\n") };
+  return { calls: () => readFileSync(join(d, "calls"), "utf8").trim().split("\n"), run, check, left, runs: () => readFileSync(join(d, "install-runs"), "utf8").trim().split("\n") };
 }
 
 // A status line, and the state file's settled mark the updater writes beside it once the run's finishing steps are done.
@@ -116,3 +119,21 @@ test("an installer GitHub's API rate-limits waits for the limit's reset and is t
   expect(r.code).toBe(0);
   expect(r.out).toContain("has 3 calls left for this address: waiting");
 }, 60_000);
+
+// The kill is a watcher's on the state file, not a status poll's: the status call here is slower than the whole phase.
+test("a hop whose migrated phase is shorter than any status poll is still killed there, and resumed to good", () => {
+  const ROUTE = "core-2026.12.20.3";
+  const w = world({ updateState: '{"phase":"migrated"}', states: [st(ROUTE, "pulled"), st(ROUTE, "good")] });
+  const r = w.run(["route", ROUTE]);
+  expect(r.out).toContain("killed the updater at migrated");
+  expect(r.code).toBe(0);
+  expect(w.check("upgrade_updated").ok).toBe(true);
+  expect(w.calls()).toEqual(["-KILL -x aidenhq-updater", "systemctl start aidenhq-updater"]);
+});
+
+test("a hop that reached good without ever showing migrated is unjudged, never passed", () => {
+  const w = world({ states: [st(REL, "pulled"), st(REL, "good")] });
+  expect(w.run(["route", REL]).code).not.toBe(0);
+  expect(w.check("upgrade_updated").ok).toBeNull();
+  expect(w.check("upgrade_updated").note).toContain("never showed migrated");
+});
