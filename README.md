@@ -156,10 +156,6 @@ the spend-capped `GRADUATE_OPENROUTER_KEY`):
   through the printed setup link, health and one chat with Aiden that must get a reply.
 - **upgrade**: the baseline the same way (the channel's newest), then the installed updater's own move to the candidate
   (`aidenhq-updater update <tag>`), health on the candidate and a chat reply.
-- **oldest**: the oldest install the channel still serves, seeded with data, taken through the candidate's route stop by stop; on
-  the hop into the candidate the updater is killed the moment its state reads `migrated` and must resume to good; then the seeded
-  chat is read back and a chat gets a reply. Each hop runs its target's own updater (the installed one replaces itself first), so
-  the stops on the way run released updaters no fix can reach: they are plain updates.
 
 Every expected check must run and pass (`.github/core/graduate.ts` `EXPECTED`). Only a candidate check that ran and said no rejects
 (`graduation: failed <run>` in its release body, which `select` refuses until the line is deleted); a baseline failure, a step cut

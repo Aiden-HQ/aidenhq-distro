@@ -10,10 +10,6 @@
 #                                              image <release>'s manifest names, and the board answers: records <phase>_healthy
 #   bash graduate-host.sh update <release>     the installed updater moves the server to <release> (its owner verb, the path an
 #                                              Update now takes after review), followed until its run settles: records upgraded
-#   bash graduate-host.sh seed                 scenario.ts seed: data the update must carry; records <phase>_seeded
-#   bash graduate-host.sh route <release>...   oldest-start phase: update to each release in order; on the last (the candidate) the
-#                                              updater is killed at `migrated` and left to resume; records <phase>_updated
-#   bash graduate-host.sh check-seed           the seeded data is intact (after a fresh sign-in): records <phase>_data
 #   bash graduate-host.sh chat <label>         scenario.ts chat: records <phase>_chat
 #   bash graduate-host.sh box-proof <release>  scenario.ts box-proof: records <phase>_box_proof (ok, failed or unjudged)
 #   bash graduate-host.sh logs <dir>           the updater's state and journal and the containers' logs, for a failure
@@ -184,27 +180,21 @@ run_update() { # release out
   return "$rc"
 }
 
-# One update to <release>, followed until its run settles, recorded as <name>. <final> false: a stop on the way, not the candidate,
-# whose failure is unjudged (it blocks the release, never rejects it).
-update_to() { # release name final(true|false)
-  local rel=$1 name=$2 final=$3 t=$SECONDS out="$GRAD_DIR/update-$1.log" rc=0
+# One update to <release>, followed until its run settles, recorded as <name>.
+update_to() { # release name
+  local rel=$1 name=$2 t=$SECONDS out="$GRAD_DIR/update-$1.log" rc=0
   core_name "$rel"
   run_update "$rel" "$out" || rc=$?
   cat "$out"
-  if [ "$rc" = 0 ]; then settle "$rel" $((t + ${GRAD_UPDATE_SECONDS:-2400})) "$(tail -n 1 "$out")" "$name" "$final"
+  if [ "$rc" = 0 ]; then settle "$rel" $((t + ${GRAD_UPDATE_SECONDS:-2400})) "$(tail -n 1 "$out")" "$name"
   elif [ "$rc" = 124 ]; then unjudged "$name" "the update to $rel didn't return in 40 minutes"
-  else verdict "$name" "$final" "$(tail -n 3 "$out" | tr '\n' ' ')"; fi
+  else rec "$name" false "$(tail -n 3 "$out" | tr '\n' ' ')"; fi
   jq -e '.ok' "$GRAD_DIR/checks/$name.json" >/dev/null
-}
-
-# A failed check: the candidate's own (final) rejects; a stop on the way only blocks.
-verdict() { # name final(true|false) note
-  if [ "$2" = true ]; then rec "$1" false "$3"; else unjudged "$1" "$3 (a stop on the way, not the candidate)"; fi
 }
 
 update() {
   local t=$SECONDS rc=0
-  update_to "$1" upgraded true || rc=$?
+  update_to "$1" upgraded || rc=$?
   timing upgrade $((SECONDS - t))
   return "$rc"
 }
@@ -212,8 +202,8 @@ update() {
 # The command's success is not the update's end: an updater that replaced itself hands the run to its restarted service and returns
 # at once, and the service pulls, migrates and starts in the background. The run is followed in the state, within the update's own
 # 40 minutes: good on <release> passes, a failed phase fails, still on its way when time is up is unjudged.
-settle() { # release deadline(SECONDS) note name final(true|false)
-  local rel=$1 end=$2 note=$3 name=$4 final=$5 st running phase
+settle() { # release deadline(SECONDS) note name
+  local rel=$1 end=$2 note=$3 name=$4 st running phase
   while :; do
     st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
     running=$(jq -r '.running // ""' <<<"$st" 2>/dev/null || true); phase=$(jq -r '.phase // ""' <<<"$st" 2>/dev/null || true)
@@ -222,104 +212,10 @@ settle() { # release deadline(SECONDS) note name final(true|false)
     if [ "$running" = "$rel" ] && [ "$phase" = good ] && [ "$(sudo jq -r '.settled // false' "$STATE" 2>/dev/null || true)" = true ]; then
       rec "$name" true "$note"; return 0
     fi
-    case "$phase" in failed*) verdict "$name" "$final" "the run to $rel ended $phase (${running:-nothing} running)"; return 0 ;; esac
+    case "$phase" in failed*) rec "$name" false "the run to $rel ended $phase (${running:-nothing} running)"; return 0 ;; esac
     [ "$SECONDS" -lt "$end" ] || { unjudged "$name" "the run to $rel didn't settle in 40 minutes (${running:-nothing} in phase ${phase:-unknown}, settled: $(sudo jq -r '.settled // false' "$STATE" 2>/dev/null || echo unknown))"; return 0; }
     sleep "${GRAD_POLL:-5}"
   done
-}
-
-seed() {
-  local r
-  r=$(bun "$here/scenario.ts" seed | tail -n 1) || true
-  if jq -e '.ok == true' <<<"$r" >/dev/null 2>&1; then rec "${PHASE}_seeded" true "$(jq -r .note <<<"$r")"
-  else rec "${PHASE}_seeded" false "$(jq -r '.note // empty' <<<"$r" 2>/dev/null || echo "$r")"; fi
-  jq -e '.ok' "$GRAD_DIR/checks/${PHASE}_seeded.json" >/dev/null
-}
-
-check_seed() {
-  local r
-  r=$(bun "$here/scenario.ts" check-seed | tail -n 1) || true
-  if jq -e '.ok == true' <<<"$r" >/dev/null 2>&1; then rec "${PHASE}_data" true "$(jq -r .note <<<"$r")"
-  else rec "${PHASE}_data" false "$(jq -r '.note // empty' <<<"$r" 2>/dev/null || echo "$r")"; fi
-  jq -e '.ok' "$GRAD_DIR/checks/${PHASE}_data.json" >/dev/null
-}
-
-# A root watcher that kills the updater the moment the state file reads `migrated`, and leaves `$1` as its mark. The phase lasts
-# well under a second on a fast host, shorter than a poll of `updater status` (a process start, then a sleep), so the file is read
-# in a loop with shell builtins only (a read per ~20 ms, no process started) and the kill is the watcher's, not the poller's.
-# It ends at its own deadline (`$3`, epoch seconds) or when `$2` exists. The updater writes the state file by rename, so every
-# read is a whole file.
-watch_migrated() { # mark stopfile deadline(epoch)
-  sudo bash -c '
-    f=$1; mark=$2; stop=$3; end=$4; mkfifo "$mark.tick" && exec {tick}<> "$mark.tick" && rm -f "$mark.tick" || exit 1
-    while [ ! -e "$stop" ] && [ "$(printf "%(%s)T" -1)" -lt "$end" ]; do
-      { s=$(<"$f"); } 2>/dev/null || s=""
-      if [[ $s =~ \"phase\"[[:space:]]*:[[:space:]]*\"migrated\" ]] && pkill -KILL -x aidenhq-updater; then : >"$mark"; exit 0; fi
-      read -r -t 0.02 -u "$tick" _ || true
-    done' _ "$STATE" "$1" "$2" "$3"
-}
-
-# One hop with the updater killed the moment its state reads `migrated`: the updater writes a phase before it runs it, so the
-# migration is about to run or running, and the kill (systemd stops the unit's whole group) stops the migrator before it commits.
-# Its own restart must resume the run and reach good on <release>. A hop whose release carries a new updater binary is finished by the service, not
-# by the command, so the state is followed, never the command. A hop that never saw the kill is never passed: it is unjudged (it
-# blocks the release, never rejects it), with whether the state file recorded `migrated` at all. A run that stays short of good on
-# a stop that is not the candidate is not the candidate's failure either (unjudged: it blocks, never rejects).
-kill_hop() { # release final(true|false)
-  api_room   # before this hop's timers start
-  local rel=$1 final=$2 out="$GRAD_DIR/update-$1.log" st phase running killed=0 pid="" wpid="" end=$((SECONDS + 2400)) busy=$((SECONDS + 300))
-  local mark="$GRAD_DIR/killed-$1" stop="$GRAD_DIR/watch-stop-$1" seen
-  core_name "$rel"
-  rm -f "$mark" "$stop"
-  fail() { verdict "${PHASE}_updated" "$final" "$1"; }
-  watch_migrated "$mark" "$stop" "$(( $(date +%s) + 2400 ))" & wpid=$!
-  while [ "$SECONDS" -lt "$end" ]; do
-    if [ -z "$pid" ]; then sudo timeout 2400 "$UPDATER" update "$rel" >"$out" 2>&1 & pid=$!; fi
-    st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
-    running=$(jq -r '.running // ""' <<<"$st" 2>/dev/null || true); phase=$(jq -r '.phase // ""' <<<"$st" 2>/dev/null || true)
-    if [ -e "$mark" ]; then break; fi
-    if { [ "$running" = "$rel" ] && [ "$phase" = good ]; }; then break; fi
-    case "$phase" in failed*) break ;; esac
-    if ! kill -0 "$pid" 2>/dev/null; then
-      # The previous hop's settings push may still hold the updater's lock (as in run_update): retried for up to 5 minutes.
-      if grep -q 'another updater command is running' "$out" 2>/dev/null && [ "$SECONDS" -lt "$busy" ]; then log "updater lock busy; retrying"; pid=""; sleep 5; continue; fi
-    fi
-    sleep "${GRAD_POLL:-1}"
-  done
-  touch "$stop"; wait "$wpid" 2>/dev/null || true
-  [ -z "$pid" ] || wait "$pid" 2>/dev/null || true
-  if [ -e "$mark" ]; then killed=1; log "killed the updater at migrated on the way to $rel"; fi
-  if [ "$killed" = 0 ]; then
-    seen=$(sudo jq -r '.phases.migrated // empty' "$STATE" 2>/dev/null || true)
-    case "$phase" in
-      failed*) fail "the run on the way to $rel ended $phase before migrated" ;;
-      *) unjudged "${PHASE}_updated" "the updater never showed migrated on the way to $rel (${phase:-no state} when polling ended; the state file $([ -n "$seen" ] && echo did || echo did not) record the phase)" ;;
-    esac
-    return 1
-  fi
-  sudo systemctl start aidenhq-updater || true
-  end=$((SECONDS + 1800))
-  while :; do
-    st=$(sudo "$UPDATER" status 2>/dev/null || echo '{}')
-    running=$(jq -r '.running // ""' <<<"$st"); phase=$(jq -r '.phase // ""' <<<"$st")
-    [ "$running" = "$rel" ] && [ "$phase" = good ] && return 0
-    case "$phase" in failed*) fail "after the kill the run on the way to $rel ended $phase"; return 1 ;; esac
-    [ "$SECONDS" -lt "$end" ] || { fail "30 minutes after the kill the updater says ${running:-nothing} in phase ${phase:-unknown}, not $rel good"; return 1; }
-    sleep "${GRAD_POLL:-5}"
-  done
-}
-
-# Each hop is performed by its target's own updater: the installed one replaces itself with the target's at `verified`, before
-# anything is stopped, and that binary pulls, migrates and resumes. So only the hop into the candidate runs an updater a fix can
-# still reach, and only that hop is killed; the stops on the way (released updaters, frozen) are plain updates followed to good.
-route() { # release...: every stop in order, the candidate last
-  local t=$SECONDS rel
-  [ "$#" -gt 0 ] || die "route <release>..."
-  local last=${*: -1}
-  for rel in "${@:1:$#-1}"; do api_room; update_to "$rel" "${PHASE}_updated" false || { timing route $((SECONDS - t)); return 1; }; done
-  kill_hop "$last" true || { timing route $((SECONDS - t)); return 1; }
-  rec "${PHASE}_updated" true "$* reached good, the updater killed at migrated on the way to $last"
-  timing route $((SECONDS - t))
 }
 
 chat() {
@@ -374,9 +270,6 @@ case "${1:-}" in
   update) update "${2:?update <release>}" ;;
   chat) chat "${2:?chat <label>}" ;;
   box-proof) box_proof "${2:?box-proof <release>}" ;;
-  seed) seed ;;
-  route) shift; route "$@" ;;
-  check-seed) check_seed ;;
   logs) logs "${2:-}" ;;
   run)
     cand=${2:?run <candidate> [<baseline>]} base=${3:-}

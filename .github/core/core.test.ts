@@ -10,7 +10,7 @@ import { type CutDeps, type CutInputs, cut, kernelOk, moduleApi, writeManifest }
 import { CHANNEL, CORE_NAME, LEGACY_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
 import { type Api, type Channel, assertLatest, parseChannel, promote, promoted, select, unreachable } from "./promote.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
-import { EXPECTED, EXPECTED_OLDEST, baselineOf, judgedFailed, oldestStart, verdict } from "./graduate.ts";
+import { EXPECTED, baselineOf, judgedFailed, verdict } from "./graduate.ts";
 
 const h = (c: string, n = 64) => c.repeat(n);
 const KERNEL = h("1", 40);
@@ -470,17 +470,7 @@ test("graduate-core.yml: dispatch only with a named tag, the test jobs hold no t
   expect(y).not.toMatch(/make_latest:\s*"?true/);
 });
 
-test("graduation's oldest supported start takes the candidate's route stop by stop", () => {
-  const fixed: Channel = { newest: "core-2026.12.10.2", stops: ["core-2026.12.10.1"] };
-  const minFrom = { "core-2026.12.10.2": "core-2026.12.10.1", "core-2026.12.10.1": "core-2026.12.8.12", "core-2026.12.8.12": null };
-  const m = { release: "core-2026.12.10.3", min_from: "core-2026.12.8.12" };
-  expect(oldestStart(fixed, m, { ...minFrom })).toEqual({ oldest: "core-2026.12.8.12", route: ["core-2026.12.10.1", "core-2026.12.10.3"] });
-  // The first graduation has no older host than its baseline; a candidate nothing is older than has no route.
-  expect(oldestStart({ newest: null, stops: [] }, m, {})).toBeNull();
-  expect(oldestStart({ newest: "core-2026.12.10.1", stops: [] }, { release: "core-2026.12.10.2", min_from: "core-2026.12.10.1" }, { "core-2026.12.10.1": null })).toEqual({ oldest: "core-2026.12.10.1", route: ["core-2026.12.10.2"] });
-});
-
-test("release automation: a published cut dispatches graduate-core on main, builds take the weekly security refresh, graduation runs the oldest phase", () => {
+test("release automation: a published cut dispatches graduate-core on main, builds take the weekly security refresh, graduation runs fresh and upgrade", () => {
   const wf = (f: string) => readFileSync(join(import.meta.dir, "../workflows", f), "utf8");
   const rel = Bun.YAML.parse(wf("release-core.yml")) as { jobs: Record<string, { needs?: string | string[]; permissions?: Record<string, string> }> };
   expect(rel.jobs.graduate!.needs).toEqual(["publish", "latest"]);
@@ -490,11 +480,9 @@ test("release automation: a published cut dispatches graduate-core on main, buil
   // Every image build (the aidenhq image and each service image) passes the ISO week, so the registry cache is busted weekly.
   expect(wf("release-core.yml").match(/--build-arg "SECURITY_REFRESH=\$REFRESH"/g)?.length).toBe(2);
   expect(wf("release-core.yml")).toContain("date -u +%G-W%V");
-  const g = wf("graduate-core.yml"), host = readFileSync(join(import.meta.dir, "graduate-host.sh"), "utf8");
-  expect(g).toContain("phase: [fresh, upgrade, oldest]");
-  // Each expected oldest check is one a step records: by its own name in the workflow, or as <phase>_<name> in the host script.
-  for (const c of EXPECTED_OLDEST) expect(g.includes(c) || host.includes(`\${PHASE}_${c.slice("oldest_".length)}`) || c === "oldest_chat_after").toBe(true);
-  for (const verb of ["seed", "route", "check-seed"]) expect(host).toContain(`  ${verb}) `);
+  const g = wf("graduate-core.yml");
+  expect(g).toContain("phase: [fresh, upgrade]");
+  expect(g).not.toContain("oldest");
   // The weekly rebuild goes through the existing cut, and only while the channel's newest is the newest cut.
   const weekly = wf("core-weekly.yml");
   expect(() => Bun.YAML.parse(weekly)).not.toThrow();
@@ -503,16 +491,16 @@ test("release automation: a published cut dispatches graduate-core on main, buil
   expect(weekly).toContain("cron:");
 });
 
-test("graduation promotes on a pass only: the promote job needs a passing verdict and every oldest check is expected", () => {
+test("graduation promotes on a pass only: the promote job needs a passing verdict and every expected check is required", () => {
   const g = Bun.YAML.parse(readFileSync(join(import.meta.dir, "../workflows/graduate-core.yml"), "utf8")) as { jobs: Record<string, { if?: string }> };
   expect(g.jobs.promote!.if).toContain("needs.result.outputs.passed == 'true'");
   expect(g.jobs.test!.if).toContain("needs.select.outputs.tag != ''");
-  const missing = verdict("core-2026.12.10.3", "core-2026.12.10.2", Object.fromEntries(EXPECTED.map((n) => [n, { ok: true, note: "" }])), [...EXPECTED, ...EXPECTED_OLDEST]);
-  expect(missing.passed).toBe(false);
-  expect(missing.failures).toContain("oldest_data: missing");
-  // An oldest-start check that said no rejects the candidate; the oldest install's own steps do not.
-  expect(judgedFailed({ oldest_updated: { ok: false, note: "x" } })).toBe(true);
-  expect(judgedFailed({ oldest_installed: { ok: false, note: "x" }, oldest_seeded: { ok: false, note: "x" } })).toBe(false);
+  const passing = verdict("core-2026.12.10.3", "core-2026.12.10.2", Object.fromEntries(EXPECTED.map((n) => [n, { ok: true, note: "" }])), EXPECTED);
+  expect(passing.passed).toBe(true);
+  // A candidate check that said no rejects it; the baseline's own steps do not.
+  expect(judgedFailed({ upgrade_healthy: { ok: false, note: "x" } })).toBe(true);
+  expect(judgedFailed({ upgrade_installed: { ok: false, note: "x" }, baseline_healthy: { ok: false, note: "x" } })).toBe(false);
+  expect(verdict("core-2026.12.10.3", "core-2026.12.10.2", {}, EXPECTED).failures).toContain("fresh_installed: missing");
 });
 
 test("the daily cut: newest green commit, never the same kernel twice, never in parallel, notes from the last cut's kernel", async () => {

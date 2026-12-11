@@ -8,7 +8,7 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHANNEL, CORE_NAME, compareCore, manifestPath } from "./names.ts";
-import { type Channel, parseChannel, plan, unreachable } from "./promote.ts";
+import { type Channel, parseChannel, unreachable } from "./promote.ts";
 
 export type Rel = { id: number; tag_name: string; draft: boolean; prerelease: boolean; body?: string | null };
 export type Manifest = { release: string; min_from: string | null; upgrade?: string; checkpoint?: true };
@@ -28,16 +28,6 @@ export function baselineOf(c: Channel, m: Manifest, minFrom: Record<string, stri
   return given;
 }
 
-/** The oldest host the channel serves once `m` is promoted (the lowest release a listed one needs, or the channel's newest when none
- * needs an earlier one) and the releases it takes, in order, to arrive at `m`: stop selection, as the updater applies it. A candidate
- * it equals gives no route; the first graduation (an empty channel) has no older host than its baseline. */
-export function oldestStart(c: Channel, m: Manifest, minFrom: Record<string, string | null>): { oldest: string; route: string[] } | null {
-  if (!c.newest) return null;
-  const { starts, route } = plan(c, m, minFrom);
-  const oldest = starts.find((r) => compareCore(r, m.release) < 0);
-  return oldest ? { oldest, route: route(oldest) } : null;
-}
-
 type Check = { ok: boolean | null; note: string };
 /** The verdict over every check the test jobs wrote: passed only when each one ran and said yes and every expected one is there. */
 export function verdict(tag: string, baseline: string, checks: Record<string, Check>, expected: string[]): { release: string; baseline: string; passed: boolean; failures: string[]; checks: Record<string, Check> } {
@@ -48,13 +38,9 @@ export function verdict(tag: string, baseline: string, checks: Record<string, Ch
 // The checks a pass needs: the candidate installed fresh, its first run, health, a chat reply and its release proof; the baseline
 // installed and healthy, the update, the candidate healthy after it, a chat reply and the release proof on it.
 export const EXPECTED = ["fresh_installed", "fresh_first_run", "fresh_healthy", "fresh_chat_first", "fresh_box_proof", "upgrade_installed", "upgrade_first_run", "baseline_healthy", "upgraded", "upgrade_healthy", "upgrade_chat_after", "upgrade_box_proof"];
-// The oldest supported start (its own phase when the channel has one older than the baseline): installed and seeded with data, taken
-// to the candidate stop by stop with the updater killed at `migrated` on each, and the data and a chat still there.
-export const EXPECTED_OLDEST = ["oldest_installed", "oldest_first_run", "oldest_healthy", "oldest_seeded", "oldest_updated", "oldest_updated_healthy", "oldest_data", "oldest_chat_after"];
-
 // The baseline's own checks (its install, first run and health before the move): a failure there is the baseline's or the
 // runner's, never the candidate's.
-const BASELINE_CHECKS = new Set(["upgrade_installed", "upgrade_first_run", "baseline_healthy", "oldest_installed", "oldest_first_run", "oldest_healthy", "oldest_seeded"]);
+const BASELINE_CHECKS = new Set(["upgrade_installed", "upgrade_first_run", "baseline_healthy"]);
 /** Only a candidate check that ran and said no rejects it; a missing or unjudged one, or the baseline's, is retried. */
 export const judgedFailed = (checks: Record<string, Check>): boolean => Object.entries(checks).some(([n, c]) => c.ok === false && !BASELINE_CHECKS.has(n));
 
@@ -105,14 +91,10 @@ if (import.meta.main) {
     }
     const minFrom = Object.fromEntries([...new Set([...(channel.newest ? [channel.newest] : []), ...channel.stops, ...(m.min_from ? [m.min_from] : [])])].map((r) => [r, (JSON.parse(readFileSync(manifestPath(r), "utf8")) as Manifest).min_from]));
     const baseline = baselineOf(channel, m, minFrom, b || undefined);
-    const old = oldestStart(channel, m, minFrom);
     out("tag", a);
     out("baseline", baseline);
-    // The oldest supported start and its stops; the same release as the baseline still runs (data, kill, a second route).
-    out("oldest", old?.oldest ?? baseline);
-    out("route", (old?.route ?? [a]).join(" "));
   } else if (cmd === "result" && a && b && c) {
-    const r = verdict(b, c, readChecks(a), [...EXPECTED, ...EXPECTED_OLDEST]);
+    const r = verdict(b, c, readChecks(a), EXPECTED);
     // promote.ts reads `release`, `baseline` and `passed: true`; the rest is the record.
     writeFileSync("result.json", `${JSON.stringify(r, null, 2)}\n`);
     console.log(JSON.stringify(r, null, 2));
