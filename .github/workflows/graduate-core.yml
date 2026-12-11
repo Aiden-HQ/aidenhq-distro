@@ -127,7 +127,10 @@ jobs:
         if: matrix.phase == 'oldest'
         # 100 minutes of work, plus the job's one budget of 65 minutes waiting for GitHub's API limit (api_room).
         timeout-minutes: 165
-        run: bash .github/core/graduate-host.sh route $ROUTE && bash .github/core/graduate-host.sh health "$TAG" oldest_updated_healthy && bash .github/core/graduate-host.sh check-seed
+        shell: bash
+        run: |
+          read -r -a stops <<<"$ROUTE"   # the stops, space-separated (select's output), one argument each
+          bash .github/core/graduate-host.sh route "${stops[@]}" && bash .github/core/graduate-host.sh health "$TAG" oldest_updated_healthy && bash .github/core/graduate-host.sh check-seed
       - name: A chat with Aiden gets a reply
         timeout-minutes: 25
         run: bash .github/core/graduate-host.sh chat "${{ matrix.phase == 'fresh' && 'first' || 'after' }}"

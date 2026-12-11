@@ -1,6 +1,6 @@
 // The /library page: web/public/library/index.html and index.md, from two lists.
 //   - library/marketplace.json: the community and verified entries (their display fields are already checked against the
-//     listing's module.yaml by the library workflow, so nothing is fetched per entry).
+//     listing's manifest.yaml by the library workflow, so nothing is fetched per entry).
 //   - the official modules and recipes: each core/modules/*/manifest.yaml of the stable channel's newest release's product commit
 //     when RELEASE_READ_TOKEN is set (a deploy), else web/library-fixture.json (local and CI builds, offline).
 //   node web/library.mjs                           write the page (web/build.sh runs it before the include pass)
@@ -70,6 +70,9 @@ function officialFromDir(dir) {
 const human = (s) => BRANDS[s] ?? s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ");
 const cut = (s, n) => { s = s.replace(/\s+/g, " ").trim(); const one = s.split(/(?<=[.!?])\s/)[0]; if (one.length <= n) return one; return one.slice(0, n).replace(/\s+\S*$/, "") + "…"; };
 const slugOf = (g) => GROUPS.find(([slug, label]) => g === slug || g === label)?.[0] ?? g;
+/** Where an entry opens on the core board: an official module ships with AidenHQ, so its own page (turn it on there); a listed one
+ * is a Library entry to install (core web App.tsx routes `agents/modules/<name>` and `agents/library?entry=<name>@<marketplace>`). */
+export const boardPath = (e) => (e.tier === "official" ? `agents/modules/${e.name}` : `agents/library?entry=${encodeURIComponent(e.name)}@${encodeURIComponent(e.marketplace)}`);
 const entry = (m, tier, marketplace, author) => ({
   name: m.name, display: m.kind === "recipe" && m.title ? m.title : human(m.name), kind: m.kind, summary: m.kind === "recipe" ? m.description : cut(m.description, 150),
   needs: m.needs, group: slugOf(m.group), sample: m.sample, schedule: m.schedule, tier, marketplace, author,
@@ -93,7 +96,33 @@ const plain = (s) => s.replace(/\*\*/g, "");
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const needChip = (n) => (n.endsWith("?") ? `<span class="tag opt">${esc(human(n.slice(0, -1)))} (optional)</span>` : `<span class="tag r">${esc(human(n))}</span>`);
 const needText = (n) => (n.endsWith("?") ? `${human(n.slice(0, -1))} (optional)` : human(n));
-const when = (e) => (e.schedule && !/^[\d*/,-]+ /.test(e.schedule) ? cap(e.schedule) : "");
+// A routine's schedule as a person reads it. Core schedules are five-field cron in the owner's timezone; the forms the official
+// recipes use are spelled out, anything else is left off the card (never shown raw). A plain-words schedule is shown as written.
+const DAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+const hhmm = (h, m) => `${h}:${String(m).padStart(2, "0")}`;
+const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
+export function cronText(cron) {
+  const f = cron.trim().toUpperCase().split(/\s+/);
+  if (f.length !== 5 || f[2] !== "*" || f[3] !== "*" || !/^\d{1,2}$/.test(f[0])) return "";
+  const [min, hour, , , dow] = [Number(f[0]), f[1], f[2], f[3], f[4]];
+  let days;
+  if (dow === "*") days = "every day";
+  else if (dow === "1-5") days = "weekdays";
+  else if (/^[0-6](,[0-6])*$/.test(dow)) days = list(dow.split(",").map((d) => DAYS[Number(d)]));
+  else return "";
+  if (hour === "*") return min === 0 ? `Every hour, ${days}` : `Every hour at :${String(min).padStart(2, "0")}, ${days}`;
+  let at;
+  const step = /^(\d{1,2})-(\d{1,2})\/(\d{1,2})$/.exec(hour);
+  if (step) at = `every ${step[3]} hours from ${hhmm(step[1], min)} to ${hhmm(step[2], min)}`;
+  else if (/^\d{1,2}(,\d{1,2})*$/.test(hour)) at = `at ${list(hour.split(",").map((h) => hhmm(Number(h), min)))}`;
+  else return "";
+  return cap(`${days} ${at}`);
+}
+// Cron: five fields of cron tokens (digits, *, /, -, ,; month and day names in the last two); anything else is prose.
+const NUM = "[\\d*/,-]+", NAMES = "(?:[\\d*/,-]|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|SUN|MON|TUE|WED|THU|FRI|SAT)+";
+const CRON = new RegExp(`^${NUM}\\s+${NUM}\\s+${NUM}\\s+${NAMES}\\s+${NAMES}$`, "i");
+const isCron = (s) => CRON.test(s.trim());
+export const when = (e) => (!e.schedule ? "" : isCron(e.schedule) ? cronText(e.schedule) : cap(e.schedule));
 // [anchor, label, entries]: the known groups, then any group a listing names (anchor g1, g2, …, never its raw text), then the ungrouped.
 const groupsOf = (recipes) => {
   const extra = [...new Set(recipes.map((e) => e.group))].filter((g) => g && !GROUPS.some(([s]) => s === g));
@@ -114,7 +143,7 @@ function card(e) {
   <p class="lib-sum">${esc(e.summary)}</p>
   ${e.sample ? `<p class="lib-sample">${bold(e.sample)}</p>` : ""}
   <dl class="lib-meta">${rows}</dl>
-  <a class="btn btn-ghost btn-sm lib-install" href="/start/" data-entry="${esc(e.name)}@${e.marketplace}">Install from your board</a>
+  <a class="btn btn-ghost btn-sm lib-install" href="/start/" data-path="${esc(boardPath(e))}">${e.tier === "official" ? "Open on your board" : "Install from your board"}</a>
 </li>`;
 }
 const section = (id, title, intro, list) => `<section class="section-sm" id="${id}">
@@ -189,7 +218,7 @@ ${JSON.stringify(ld, null, 1)}
     </div>
     <div class="lib-board" id="lib-board">
       <h2>Install from your board</h2>
-      <p>Enter your board's address once. Every Install button then opens that entry on your board, with every permission shown before you confirm.</p>
+      <p>Enter your board's address once. Every button then opens that entry on your board: an official module's own page, or a listed entry's install, with every permission shown before you confirm.</p>
       <form class="lib-form" id="lib-form" action="#" onsubmit="return false">
         <label for="lib-url">Your board</label>
         <div class="lib-row"><input id="lib-url" type="text" inputmode="url" placeholder="https://aidenhq.example.com" autocomplete="url" spellcheck="false"><button class="btn btn-primary btn-sm" type="submit">Save</button></div>
@@ -212,7 +241,7 @@ ${section("modules", "Modules", `Modules add agents, tools and connections. ${mo
   <div class="wrap">
     <div class="lib-h"><h2>Publish your own</h2><p>Anyone can list a recipe or a module. Listing is a pull request, so every entry is checked before it appears here and on every board.</p></div>
     <ol class="lib-steps">
-      <li><b>Publish it in a public repository.</b> A recipe is a <code>module.yaml</code> with one routine: its instructions, a schedule and what it needs.</li>
+      <li><b>Publish it in a public repository.</b> A recipe is a <code>manifest.yaml</code> with one routine: its instructions, a schedule and what it needs.</li>
       <li><b>Open a pull request.</b> Add one entry to <code>library/marketplace.json</code> in the AidenHQ distro repository: your repository and one exact commit.</li>
       <li><b>An AI audit reads that exact commit.</b> It looks for data sent out, credential access, prompt injection and anything the description does not say. A failing audit blocks the listing.</li>
       <li><b>Listed as Community, or Verified.</b> A maintainer who reads the version and stamps the pull request makes it Verified.</li>
@@ -250,9 +279,9 @@ ${section("modules", "Modules", `Modules add agents, tools and connections. ${mo
   }
   function apply(board) {
     document.querySelectorAll('.lib-install').forEach(function (a) {
-      a.href = board ? board + '/#/fleet/library?entry=' + encodeURIComponent(a.dataset.entry).replace('%40', '@') : '/start/';
+      a.href = board ? board + '/#/' + a.dataset.path : '/start/';
     });
-    if (board) { note.textContent = 'Install buttons open '; var b = document.createElement('b'); b.textContent = board; note.appendChild(b); }
+    if (board) { note.textContent = 'Buttons open '; var b = document.createElement('b'); b.textContent = board; note.appendChild(b); }
     else note.innerHTML = empty;
   }
   var saved = load();
@@ -277,7 +306,7 @@ function markdown(all) {
     `- **${e.display}** (${TIERS[e.tier][0]}${e.author ? `, by ${e.author}` : ""}): ${plain(e.summary)}`,
     `  - Needs: ${e.needs.length ? e.needs.map(needText).join(", ") : e.kind === "recipe" ? "nothing to connect" : "see your board"}.${when(e) ? ` Runs: ${when(e).toLowerCase()}.` : ""}`,
     e.sample ? `  - Sample: "${plain(e.sample)}"` : "",
-    `  - Install: \`<your board>/#/fleet/library?entry=${e.name}@${e.marketplace}\``,
+    `  - ${e.tier === "official" ? "Open" : "Install"}: \`<your board>/#/${boardPath(e)}\``,
   ].filter(Boolean).join("\n");
   return `# See what AidenHQ can do for you, then install it in a click.
 
@@ -285,7 +314,7 @@ function markdown(all) {
 
 The library lists ready-made recipes and modules. A recipe is one small job on a schedule you choose. Each entry has a tier: **Official** (made and tested by the AidenHQ team), **Verified** (passed the AI audit, then read by an AidenHQ maintainer) or **Community** (passed the AI audit, not read by a person).
 
-To install, open your board's Fleet, Library page, or use an entry's link below with your board's address in front. No board yet? See https://aidenhq.ai/start/.
+Official modules ship with AidenHQ: turn one on from its page under Agents, Modules on your board. To install a listed one, open Agents, Library, or use an entry's link below with your board's address in front. No board yet? See https://aidenhq.ai/start/.
 
 ${groupsOf(recipes).map(([, label, list]) => `## ${label}\n\n${list.map(line).join("\n")}`).join("\n\n")}
 
@@ -306,9 +335,11 @@ Anyone can list a recipe or a module by pull request. Publish it in a public rep
 `;
 }
 
-// ---- main ----
+// ---- main (only when run, so a test can import the helpers) ----
 const arg = process.argv.indexOf("--fixture");
-if (arg > 0) {
+if (process.argv[1] !== fileURLToPath(import.meta.url)) {
+  // imported
+} else if (arg > 0) {
   const mods = officialFromDir(process.argv[arg + 1]);
   writeFileSync(FIXTURE, JSON.stringify(mods, null, 1) + "\n");
   console.log(`library: ${mods.length} modules written to web/library-fixture.json`);

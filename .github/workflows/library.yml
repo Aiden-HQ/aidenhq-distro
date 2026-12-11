@@ -1,7 +1,7 @@
 # The library index's listing check (library/CONTRIBUTING.md): a pull request to library/ is checked and audited here.
 #   check   (no secrets) the PR's library/marketplace.json is read as DATA through the API and never executed; the base
 #           branch's .github/library/check.mjs validates it (schema, unique names, each new or changed entry's sha is a
-#           commit of its URL, module.yaml matches the entry, the `verified` stamp) and fetches each tree read-only.
+#           commit of its URL, manifest.yaml matches the entry, the `verified` stamp) and fetches each tree read-only.
 #   audit   (the model key, no write permission) Codex reads each new or changed entry's tree at its sha with
 #           library/AUDIT.md from the base branch; the tree is text in the prompt, nothing of it is run. Its verdict is a
 #           pass or fail, never an approval by itself.

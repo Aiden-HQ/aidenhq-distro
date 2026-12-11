@@ -52,4 +52,4 @@ jobs:
       - run: sh web/build.sh
       - name: Pinned Bun
         run: sh .github/core/install-bun.sh
-      - run: bun test ./web/worker.test.mjs
+      - run: bun test ./web/worker.test.mjs ./web/library.test.mjs

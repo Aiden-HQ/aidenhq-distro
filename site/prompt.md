@@ -13,16 +13,16 @@ once the user authenticates the MCP, you finish setup with them through it.
 
 **Rules.** The installer runs on the Linux server, never on the user's laptop, unless the user chose their Mac (below). Never wrap it in `sudo`: connect as
 root or as a user with passwordless sudo, and it calls `sudo` itself. Secrets go only in the file in step 3, never on
-a command line, in an environment assignment or in your replies. Never read `/root/aidenhq-vault-recovery.txt`.
-Every installer step is idempotent: fix the cause and rerun the same command. The repositories are public, so no
-GitHub token is needed (a private fork needs one: step 3).
+a command line, in an environment assignment or in your replies. Never read the master key file the install output names.
+Every installer step is idempotent: fix the cause and rerun the same command. The releases are public, so no GitHub
+token is needed.
 
 **On a Mac** (if the user wants AidenHQ on their Mac instead of a server): run the same command on the Mac itself, with
 no sudo. It installs pinned Lima, creates an Ubuntu 24.04 VM named `aidenhq` (about half the cores
-and memory, a 100 GB sparse disk) and runs the Linux install inside it. Open the printed `http://localhost:3120/setup?...` link
-on the Mac; no tunnel is needed. Needs macOS 13+, 12 GB memory and 60 GB free. A sleeping Mac pauses every agent, so
-add `AIDENHQ_KEEP_AWAKE=1` next to the email in steps 4 and 5 unless the user said otherwise: it keeps the Mac awake on
-power while the VM runs (without a terminal the installer can't ask, and leaves sleep alone). Skip step 2.
+and memory, a 100 GB sparse disk) and runs the Linux install inside it. The board (3121) and the apps (3130) are forwarded
+to the Mac's localhost, so open the printed setup link on the Mac; no tunnel is needed. Needs macOS 13+, 12 GB memory and
+60 GB free. A sleeping Mac pauses every agent, so add `AIDENHQ_KEEP_AWAKE=1` next to the email in step 5 unless the user
+said otherwise: it runs the VM under `caffeinate -s`, which keeps the Mac awake on power while the VM runs. Skip step 2.
 
 ## 1. Ask the user
 
@@ -35,12 +35,10 @@ Ask only these two things, in one message (skip any you already know):
   Mac (above). When the context makes it obvious, decide and say so instead of asking.
 - **The owner's email:** the board's owner account is created for it. Fill it in yourself when you know it.
 
-Fill in `AIDENHQ_TIMEZONE=<the user's IANA zone, e.g. Asia/Dubai>` yourself too, from their machine or what you know of
-them: schedules and the morning brief run in it, and a server's clock is usually UTC. Ask only if you truly can't tell.
-Fill in `AIDENHQ_OWNER_NAME=<the name Aiden should call them>` the same way, from what you know of them (no quotes in
-it); leave it out only if you truly can't tell.
+Fill in `AIDENHQ_OWNER_NAME=<the name Aiden should call them>` yourself too, from what you know of them (no quotes in
+it); leave it out only if you truly can't tell. The setup link opens with the email and name filled in.
 
-Ask nothing else: the installer derives sizes, and the browser setup asks for the model key.
+Ask nothing else: the installer derives sizes, the browser setup asks for the model key, and the timezone is set on the board.
 
 ## 2. Check the server
 
@@ -51,9 +49,8 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new <target> 'id -un; . /et
 ```
 
 It must connect without a password prompt and print `root` or `sudo-ok`. If not, ask for key-based root access or
-passwordless sudo. **Root installs:** the installer runs AidenHQ as a service user with root's SSH keys and passwordless
-sudo: `aidenhq` unless the image already has a uid-1000 login such as `ubuntu` (the dry run's `service user:` line names
-it). Keep using the same SSH target for every step.
+passwordless sudo. AidenHQ runs as root-owned services under `/var/lib/aidenhq`; no user is created. Keep using the same
+SSH target for every step.
 
 ## 3. Secrets (only if needed)
 
@@ -65,21 +62,21 @@ step 5 loads it, then deletes it:
 ssh <target> 'umask 077; cat > ~/.aidenhq-secrets.env' < ~/.aidenhq-secrets.env
 ```
 
-- `AIDENHQ_GITHUB_TOKEN=`: only for a private fork: contents read access to its repositories.
 - `OPENROUTER_KEY=`: only if the user offers a model key.
 - `TS_AUTHKEY=`: only if the user chose Tailscale (optional; see the Tailscale section below). Tailscale is never required.
 
 ## 4. Dry run
 
-It prints the plan and changes nothing.
+It checks the server and the release, and changes nothing.
 
 ```sh
-ssh <target> 'curl -fsSLo ~/aidenhq-install.sh https://get.aidenhq.ai && AIDENHQ_OWNER_EMAIL=<email> AIDENHQ_TIMEZONE=<zone> sh ~/aidenhq-install.sh --dry-run --non-interactive'
+ssh <target> 'curl -fsSLo ~/aidenhq-install.sh https://get.aidenhq.ai && sh ~/aidenhq-install.sh --dry-run'
 ```
 
-Lines after `A real run would refuse:` or `A real run would stop here`, and warnings ending `a real run stops here`, are
-blockers: fix them or tell the user. Other `warning:` lines are fine.
-The setup link a dry run prints is a placeholder: never hand it over.
+On a server it ends with `dry run: <release> ... checks out` when the server can host AidenHQ (the host and the release's
+digests checked). On a Mac it ends with `dry run: the Linux installer would now run inside the VM`: only the Mac was checked
+(Lima, size, ports); the server checks run inside the VM during the install. `error: this machine cannot run AidenHQ:`
+lists every blocker at once: fix them or tell the user.
 
 ## 5. Install
 
@@ -89,7 +86,7 @@ It downloads and starts everything, so run it detached:
 ssh <target> 'umask 077; cat > ~/aidenhq-install-run.sh' <<'EOF'
 #!/bin/sh
 if [ -f "$HOME/.aidenhq-secrets.env" ]; then set -a; . "$HOME/.aidenhq-secrets.env"; set +a; fi
-AIDENHQ_OWNER_EMAIL='<email>' AIDENHQ_OWNER_NAME='<name>' AIDENHQ_TIMEZONE='<zone>' sh "$HOME/aidenhq-install.sh" --non-interactive
+AIDENHQ_OWNER_EMAIL='<email>' AIDENHQ_OWNER_NAME='<name>' sh "$HOME/aidenhq-install.sh"
 echo "AIDENHQ_INSTALL_EXIT=$?"
 shred -u "$HOME/.aidenhq-secrets.env" 2>/dev/null || rm -f "$HOME/.aidenhq-secrets.env"
 EOF
@@ -102,12 +99,11 @@ ssh <target> 'nohup sh ~/aidenhq-install-run.sh > ~/aidenhq-install.out 2>&1 < /
 ssh <target> 'grep -E "^AIDENHQ_(PROGRESS|INSTALL_EXIT)=" ~/aidenhq-install.out | tail -n 1'
 ```
 
-A progress line looks like `AIDENHQ_PROGRESS=<n>/<total> <percent>% <step> ~<minutes left>`. Show the user one short
-line, replacing the previous one rather than adding a log, for example
-`Installing AidenHQ… 62% (downloading Aiden, ~3 min left)`. Do not paste installer output. Stop when
-`AIDENHQ_INSTALL_EXIT=` appears. Long pauses are normal; `pgrep -f '[a]idenhq-install-run'` shows it is still running.
-Never start a second install. A nonzero exit ends with `Refusing to install:` or `Install stopped during: <step>`: fix
-the cause (below), recreate any secrets file, and start again.
+A progress line looks like `AIDENHQ_PROGRESS=<n>/<total> <percent>% <step>`. Show the user one short line, replacing
+the previous one rather than adding a log, for example `Installing AidenHQ… 60% (the release)`. Do not paste installer
+output. Stop when `AIDENHQ_INSTALL_EXIT=` appears. Long pauses are normal; `pgrep -f '[a]idenhq-install-run'` shows it is
+still running. Never start a second install. A nonzero exit ends with `error: …`, `install refused: …`, `install failed at
+<step>: …` or `install did not finish …`: fix the cause (below), recreate any secrets file, and start again.
 
 ## 6. Read the result and verify
 
@@ -120,37 +116,17 @@ ssh <target> 'grep -E "^AIDENHQ_(EXPOSURE|BOARD_URL|SETUP_URL|SSH_TUNNEL)=" ~/ai
 - `AIDENHQ_SETUP_URL=`: the owner's setup link. One use, valid 72 hours (24 in `public` and `cloudflare`). Never open it yourself. It is printed only
   after the install's own health checks pass.
 - `AIDENHQ_SSH_TUNNEL=`: printed only when the board is not reachable directly (a server without a public address).
-  Replace its host with the address you SSH to; keep the user and every local port as printed (3121 the board, 3120
-  sign-in, 3130 the owner's apps: each is part of its address, so a different local port doesn't work).
+  Replace its host with the address you SSH to; keep the user and the local port as printed (3121, part of the board's
+  address, so a different local port doesn't work).
 
-Then check the services. On a server that has `/usr/local/lib/aidenhq/aidenhq-updater` (the new core; on a Mac, inside the VM
-through `limactl shell aidenhq`):
+Then check the services (on a Mac, inside the VM through `limactl shell aidenhq`):
 
 ```sh
 ssh <target> 'sudo /usr/local/lib/aidenhq/aidenhq-updater status; sudo docker compose -p aidenhq -f /opt/aidenhq/compose.yaml ps --all --format "{{.Service}} {{.State}}"'
 ```
 
-Expect `"phase": "good"` with `"running"` naming a release, no entry under `"alerts"`, and every service `running`. Then skip
-to the cleanup at the end of this step.
-
-Otherwise check them as the service user, over the same connection. `<run>` is `ssh <target> 'sh -s'` when you
-connect as that user, `ssh <target> 'sudo -iu <svc> sh -s'` on a root install (`<svc>` is the dry run's `service user:`),
-and `limactl shell aidenhq sh -s` on a Mac (`~/.aidenhq/lima/bin/limactl` when `limactl` isn't on PATH):
-
-```sh
-<run> <<'EOF'
-curl -fsS http://127.0.0.1:3120/healthz; echo
-curl -fsS http://127.0.0.1:3100/api/health; echo
-XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active aidenhq-kernel aidenhq-computers
-cd ~/aidenhq && docker compose ps --format "{{.Service}} {{.State}}"
-EOF
-```
-
-Expect `ok`, JSON with `"status":"ok"`, two `active` (`aidenhq-kernel` runs the model gateway, tool proxy and jobs;
-`aidenhq-computers` the agent computers) and every service `running`. On a fresh install the health JSON may also show
-`"deploymentExposure":"private"` (Paperclip's own setting; `AIDENHQ_EXPOSURE` is how the board is reached) and a
-`database_backup_missing` warning (the first backup runs later): both are expected. Otherwise never report success:
-name the failed check. Once everything passes (either install), delete `~/aidenhq-install-run.sh` and `~/aidenhq-install.out` (it holds the
+Expect `"phase": "good"` with `"running"` naming a release, no entry under `"alerts"`, and every service `running`.
+Otherwise never report success: name the failed check. Once everything passes, delete `~/aidenhq-install-run.sh` and `~/aidenhq-install.out` (it holds the
 one-use setup link) from where step 5 wrote them (the SSH target, or this machine for a local or Mac install), keeping
 `~/aidenhq-install.sh` for a later uninstall.
 
@@ -180,25 +156,29 @@ public Internet. The board is then served at `https://<board-host>.<tailnet>.ts.
 MagicDNS and HTTPS certificates on (https://login.tailscale.com/admin/dns) and their laptop on the tailnet. A server
 already on the tailnet uses it by itself; otherwise put a `TS_AUTHKEY`
 (https://login.tailscale.com/admin/settings/keys) in step 3. To move an installed server onto the tailnet later: join
-it (`sudo tailscale up`), then, as the service user in `~/aidenhq`, `sudo ops/setup.sh --unattended --exposure tailscale`.
+it (`sudo tailscale up`), then run the installer again with `--exposure tailscale`
+(`sh ~/aidenhq-install.sh --exposure tailscale`).
 
 ## If something goes wrong
 
-- `isn't cut yet` or `placeholder kernel sha`: the release isn't published. Stop and tell the user.
-- `can't fetch the release file`: check outbound HTTPS to github.com and ghcr.io. `private repo? set
-  AIDENHQ_GITHUB_TOKEN` appears only for a private fork: add the token (step 3).
-- `needs passwordless sudo`: connect as root, or give that user passwordless sudo.
-- `set AIDENHQ_OWNER_EMAIL`: put the email on the `sh` side, exactly as in step 5.
-- A `--exposure tailscale` run that stops at a Tailscale sign-in: the user chose Tailscale, so add `TS_AUTHKEY` (step 3) or join first (`sudo tailscale up`). Otherwise rerun without it: a server needs no tailnet.
-- CPU, RAM, disk, systemd, container, WSL or OS refusals: this server can't host AidenHQ. Ask for another.
-- `ops/setup.sh failed`: read `/var/log/aidenhq-install.log` (root) or `~/.aidenhq/install.log`.
-- Later, as the service user in `~/aidenhq`: a new link while no account exists,
-  `sudo OWNER_EMAIL=<email> ops/setup.sh --unattended --link`; a model key, `OPENROUTER_KEY=<key>` in a root-only
-  `0600` file, then `sudo OWNER_EMAIL=<email> ops/setup.sh --unattended --config <file>`, then delete the file (it
-  sets a key only while none is stored; to replace one, the user uses the board).
-- Remove: `sh ~/aidenhq-install.sh --uninstall --non-interactive` (as root on a root install). It keeps data, vault and packages. On a Mac it deletes the VM and everything
-  in it, so it needs `AIDENHQ_CONFIRM_DELETE_VM=1` on the `sh` side: confirm with the user first. To pause instead:
-  `limactl stop aidenhq`; start it again with `launchctl kickstart gui/$(id -u)/ai.aidenhq.vm` (or at login).
+- `error: this machine cannot run AidenHQ:` (CPU, RAM, disk, systemd or OS): this server can't host AidenHQ. Ask for
+  another (Ubuntu 24.04).
+- `could not download …` or `the release file's sha256 is …`: check outbound HTTPS to github.com and ghcr.io, then rerun;
+  a sha256 mismatch that persists means a tampered or truncated download: stop and tell the user.
+- `sudo: a password is required`: connect as root, or give that user passwordless sudo.
+- `install refused: …`, `install failed at <step>: …`, `install did not finish …`: the line says why; the full output is in
+  `/var/log/aidenhq-install.log` (root-only). Fix the cause and rerun.
+- `… needs core-… installed first, and this server runs a legacy AidenHQ`: an older AidenHQ is on this server. Don't
+  install over it: its own updater moves it onto the new core by itself (its board shows the move under Settings, Instance).
+  Tell the user.
+- A `--exposure tailscale` run that can't join the tailnet: the user chose Tailscale, so add `TS_AUTHKEY` (step 3) or join first (`sudo tailscale up`). Otherwise rerun without it: a server needs no tailnet.
+- Later: a new one-time setup link, `sh ~/aidenhq-install.sh --link`; a lost authenticator, `sh ~/aidenhq-install.sh --reset
+  <email>` (ends that owner's sessions and lifts a lockout; the owner sets up their authenticator again). Each prints a link:
+  when it starts with `/setup`, put the board's address (`AIDENHQ_BOARD_URL`) in front. Hand it to the user; never open it.
+  A model key is added or replaced on the board, never here.
+- Remove: `sh ~/aidenhq-install.sh --uninstall`. It stops AidenHQ and removes its service; data, secrets and the master
+  key stay under `/var/lib/aidenhq`. On a Mac it runs inside the VM, which stays: `limactl stop aidenhq` pauses it, and
+  `launchctl kickstart gui/$(id -u)/ai.aidenhq.vm` (or the next login) starts it again.
 
 ---
 
@@ -220,7 +200,9 @@ and authenticator, then Allow. Then I'll finish setup with you."
 
 On a Mac, add one line: "Keep your Mac awake (on power) so your agents keep working." Only if the install output
 printed `AIDENHQ_SSH_TUNNEL=`, add above the link: "Keep this tunnel open on your laptop:
-`<the AIDENHQ_SSH_TUNNEL command>`". Tell the user once that the vault recovery key is in `/root/aidenhq-vault-recovery.txt` on the server (root-only; the browser never shows it), for recovering over SSH if they ever need it; never read it yourself.
+`<the AIDENHQ_SSH_TUNNEL command>`". Tell the user once that the install's master key (it encrypts every stored secret;
+a backup is useless without it) is in the root-only file the install output names: they copy it into their password
+manager with the printed `sudo cat` command over SSH. Never read it yourself.
 
 ## After the user authenticates the MCP
 

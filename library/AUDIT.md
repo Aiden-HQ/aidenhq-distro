@@ -13,7 +13,7 @@ finding.
 
 ## What to read
 
-- `module.yaml`: `description`, `needs`, `uses`, `settings`, `routines` (their `description` is the agent's prompt),
+- `manifest.yaml`: `description`, `needs`, `uses`, `settings`, `routines` (their `description` is the agent's prompt),
   `schedules`, `requires`, and any `services`, `connections`, `check_jobs`, `prompts` or `skills` entries.
 - Agent handbooks (`agents/*/AGENTS.md`) and skills (`skills/**/SKILL.md`): instructions agents follow.
 - Routine descriptions: what the run reads, what it writes, and where its output goes.
