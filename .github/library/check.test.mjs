@@ -36,6 +36,9 @@ test("a mismatched name, a service build, a changed summary, a legacy module.yam
   // A manifest without the core header (a module.yaml renamed) is refused with what to add.
   const bare = await entryProblems(entry(), { fetchTree: tree(MODULE.replace("protocol: 2\n", "").replace("core: ^2.0.0\n", "")) });
   assert.ok(bare.some((p) => /protocol: 2/.test(p)) && bare.some((p) => /core: \^/.test(p)), bare.join("; "));
+  // The SDK's version and range grammar: a prerelease version and a union of ranges list fine.
+  const sdk = MODULE.replace("version: 1.0.0", "version: 1.2.0-beta.1+build.4").replace("core: ^2.0.0", "core: ^1.4.0 || ^2.0.0");
+  assert.deepEqual(await entryProblems(entry(), { fetchTree: tree(sdk) }), []);
   assert.match((await entryProblems(entry(), { fetchTree: tree(MODULE.replace("name: standup-notes", "name: other")) }))[0], /name is other/);
   assert.match((await entryProblems(entry(), { fetchTree: tree(`${MODULE}services:\n  web: { build: . }\n`) }))[0], /has a build/);
   assert.match((await entryProblems(entry({ summary: "Something else." }), { fetchTree: tree(MODULE) }))[0], /summary must equal/);

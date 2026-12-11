@@ -16,6 +16,7 @@ test("cron schedules read as words; a form not spelled out is left off, never sh
   assert.equal(when({ schedule: "0  7 * * 1-5" }), "Weekdays at 7:00");
   assert.equal(when({ schedule: "0 7 * * MON-FRI" }), "");
   assert.equal(when({ schedule: "every weekday at 9 am" }), "Every weekday at 9 am");
+  assert.equal(when({ schedule: "9 am on every weekday" }), "9 am on every weekday");
   assert.equal(when({ schedule: "" }), "");
 });
 

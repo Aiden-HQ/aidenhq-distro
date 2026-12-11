@@ -13,6 +13,9 @@ import { join } from "node:path";
 
 const NAME = /^[a-z][a-z0-9-]{0,62}$/;
 const SHA = /^[0-9a-f]{40}$/;
+// The product SDK's grammar for a manifest's version and core range (core/sdk/src/manifest.ts SEMVER, CORE_RANGE).
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+const CORE_RANGE = /^\^\d+\.\d+\.\d+( \|\| \^\d+\.\d+\.\d+)*$/;
 const isMap = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 export const TIERS = ["community", "verified"];
 export const KINDS = ["recipe", "module"];
@@ -120,8 +123,8 @@ export async function entryProblems(entry, { fetchTree, local }) {
   const out = [];
   // The core manifest's header (the SDK's MANIFEST_HEADER shape); the full schema is the board's to enforce at install, with its reason.
   if (m.protocol !== 2) out.push(`${label}: manifest.yaml needs protocol: 2 (the core module format; a legacy module.yaml is not one)`);
-  if (typeof m.version !== "string" || !/^\d+\.\d+\.\d+$/.test(m.version)) out.push(`${label}: manifest.yaml needs a version (MAJOR.MINOR.PATCH)`);
-  if (typeof m.core !== "string" || !/^\^\d+\.\d+\.\d+$/.test(m.core)) out.push(`${label}: manifest.yaml needs core: ^<module API> (e.g. ^2.0.0)`);
+  if (typeof m.version !== "string" || !SEMVER.test(m.version)) out.push(`${label}: manifest.yaml needs a version (SemVer, e.g. 1.0.0)`);
+  if (typeof m.core !== "string" || !CORE_RANGE.test(m.core)) out.push(`${label}: manifest.yaml needs core: ^<module API> (e.g. ^2.0.0, or ^1.4.0 || ^2.0.0)`);
   if (typeof m.title !== "string" || !m.title.trim()) out.push(`${label}: manifest.yaml needs a title`);
   if (m.name !== entry.name) out.push(`${label}: manifest.yaml name is ${plain(m.name, 64)}, not ${label}`);
   if (m.apps != null) out.push(`${label}: a listed module has no apps (it would ship code the host runs)`);

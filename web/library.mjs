@@ -118,8 +118,10 @@ export function cronText(cron) {
   else return "";
   return cap(`${days} ${at}`);
 }
-// Cron: five fields, the first a minute (digits, *, /, -, ,); anything else is prose, which never starts that way.
-const isCron = (s) => /^[\d*/,-]+(\s+[\w*/,-]+){4}$/.test(s.trim());
+// Cron: five fields of cron tokens (digits, *, /, -, ,; month and day names in the last two); anything else is prose.
+const NUM = "[\\d*/,-]+", NAMES = "(?:[\\d*/,-]|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|SUN|MON|TUE|WED|THU|FRI|SAT)+";
+const CRON = new RegExp(`^${NUM}\\s+${NUM}\\s+${NUM}\\s+${NAMES}\\s+${NAMES}$`, "i");
+const isCron = (s) => CRON.test(s.trim());
 export const when = (e) => (!e.schedule ? "" : isCron(e.schedule) ? cronText(e.schedule) : cap(e.schedule));
 // [anchor, label, entries]: the known groups, then any group a listing names (anchor g1, g2, …, never its raw text), then the ungrouped.
 const groupsOf = (recipes) => {
