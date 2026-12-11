@@ -17,7 +17,7 @@ ids=$(for file in "$accepted" "$exceptions"; do
     if [ -n "$id" ] && { [ -z "$exp" ] || [[ ! "$exp" < "$today" ]]; }; then echo "$id"; fi
   done
 done | sort -u)
-config=$(mktemp)
+config=$(mktemp --suffix=.yaml)
 printf '%s\n' "$ids" | jq -R 'select(length > 0) | {vulnerability: .}' | jq -s '{ignore: .}' > "$config"
 failed=0
 for ref in $refs; do
