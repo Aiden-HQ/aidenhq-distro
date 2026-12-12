@@ -65,7 +65,7 @@ case "\$1" in
   --version) echo "limactl version 2.3.0" ;;
   list) [ ! -e "$work/log/vm-up" ] || echo Running ;;
   --tty=false) case "\$2" in start) cp "\$5" "$work/log/template.yaml"; : >"$work/log/vm-up" ;; esac ;;
-  shell) cat >>"$work/log/vm-stdin" 2>/dev/null || : ;;
+  shell) case "\$*" in *aidenhq-install.env*) cat >>"$work/log/vm-stdin" ;; *) cat >/dev/null 2>&1 || : ;; esac ;;
 esac
 exit 0
 EOF

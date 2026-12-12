@@ -426,7 +426,7 @@ mac_inner() {
   printf 'AIDENHQ_HOST_KIND="mac-vm"\n' >>"$WORK/secrets"
   for k in AIDENHQ_TELEMETRY DO_NOT_TRACK; do
     eval "v=\${$k:-}"
-    [ -z "$v" ] || { case "$v" in *[!A-Za-z0-9._-]*) die "$k holds a character the installer will not pass to the VM" ;; esac; printf '%s="%s"\n' "$k" "$v" >>"$WORK/secrets"; }
+    case "$v" in "" | *[!A-Za-z0-9._-]*) ;; *) printf '%s="%s"\n' "$k" "$v" >>"$WORK/secrets" ;; esac   # optional: an unusual value is left out
   done
   for k in OPENROUTER_KEY TS_AUTHKEY; do
     eval "v=\${$k:-}"
