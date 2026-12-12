@@ -367,14 +367,7 @@ jobs:
           name: image-inputs
           path: ${{ runner.temp }}/in
       - name: Install grype
-        env:
-          GRYPE_VERSION: 0.122.1 # released 2026-11-18
-          GRYPE_SHA256: f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538 # grype_0.122.1_linux_amd64.tar.gz
-        run: |
-          curl -sSfL -o "$RUNNER_TEMP/grype.tgz" "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
-          echo "${GRYPE_SHA256}  $RUNNER_TEMP/grype.tgz" | sha256sum -c -
-          tar xzf "$RUNNER_TEMP/grype.tgz" -C "$RUNNER_TEMP" grype
-          sudo install -m 0755 "$RUNNER_TEMP/grype" /usr/local/bin/grype
+        run: sh .github/core/install-grype.sh
       - name: Scan the built images
         run: bash .github/core/scan-release-images.sh "$RUNNER_TEMP/in/image-inputs.json" product/.github/image-scan-accepted.yaml product/.github/image-scan-exceptions.yaml
 
@@ -386,7 +379,7 @@ jobs:
     needs: decide
     permissions:
       contents: read
-    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@26c8d93b24f73c73c2b9674439936b8a914e202a # product main, 2026-12-09 (#3775)
+    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@20e48ff44fa81f1a5661867be4e54695ad40d6a1 # product main, 2026-12-12 (#4595: pgvector from the ghcr mirror)
     with:
       sha: ${{ inputs.kernel }}
 
