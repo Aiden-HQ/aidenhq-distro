@@ -193,10 +193,11 @@ if run --dry-run; then bad "a non-systemd host passed"; elif has "does not run s
 mkdir -p "$work/systemd"
 printf 'UBUNTU_CODENAME=jammy\n' >"$work/os-release"
 if run --dry-run; then bad "jammy passed"; elif has "not supported: use Ubuntu 24.04 (noble), Ubuntu 26.04 (resolute) or Debian 13 (trixie)"; then ok "an unsupported release is refused"; else bad "os: $(cat "$work/out")"; fi
-for cn in resolute trixie; do
-  printf 'UBUNTU_CODENAME=%s\n' "$cn" >"$work/os-release"
-  if run --dry-run; then ok "$cn is accepted"; else bad "$cn refused: $(cat "$work/out")"; fi
-done
+printf 'UBUNTU_CODENAME=resolute\n' >"$work/os-release"
+if run --dry-run; then ok "resolute is accepted"; else bad "resolute refused: $(cat "$work/out")"; fi
+# Debian sets VERSION_CODENAME only.
+printf 'ID=debian\nVERSION_CODENAME=trixie\n' >"$work/os-release"
+if run --dry-run; then ok "trixie is accepted"; else bad "trixie refused: $(cat "$work/out")"; fi
 printf 'VERSION_CODENAME=bookworm\n' >"$work/os-release"
 if run --dry-run; then bad "bookworm passed"; elif has "'bookworm' is not supported"; then ok "Debian 12 is refused by its VERSION_CODENAME"; else bad "bookworm: $(cat "$work/out")"; fi
 printf 'UBUNTU_CODENAME=noble\n' >"$work/os-release"
