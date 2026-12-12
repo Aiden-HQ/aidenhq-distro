@@ -75,8 +75,11 @@ binaries by digest, its `notes` and, on the published copy, the `tested` stamp:
 - **Stage 1** builds the `aidenhq` image and each official service image (`ghcr.io/aiden-hq/aidenhq-<name>-adapter`, the apps gate,
   the agent computer and the rest the product's `core/` Dockerfiles define; amd64 and arm64), their digests joining the manifest's
   `images`, and the updater binaries; beside them it runs the product's release tiers (`Aiden-HQ/AidenHQ`
-  `.github/workflows/tiers.yml`, pinned to a product commit, run at `kernel`) and writes the release notes (below). Only when all
-  builds and tiers pass does it write `core/releases/core-<name>.json` through the releases App, tag it and dispatch stage 2 on the
+  `.github/workflows/tiers.yml`, pinned to a product commit, run at `kernel`), writes the release notes (below) and runs the
+  telemetry gate: [`.github/core/telemetry-gate.ts`](.github/core/telemetry-gate.ts) posts the product's example of every
+  telemetry kind at `kernel` (`core/src/kinds/telemetry-examples.ts`) to the live receiver's dry-run endpoint
+  (`https://telemetry.aidenhq.ai/v1/check`, which stores nothing) and fails on any refusal, so no release sends a kind the
+  receiver does not know. Only when all builds, tiers and the gate pass does it write `core/releases/core-<name>.json` through the releases App, tag it and dispatch stage 2 on the
   tag. The App (`PRODUCT_RELEASE_APP_ID`, `PRODUCT_RELEASE_APP_KEY` in the `releases` environment, main only) is the one automated
   bypass of the main ruleset; the tag and the dispatch use `GITHUB_TOKEN`.
 - **Stage 2** verifies the tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`,
