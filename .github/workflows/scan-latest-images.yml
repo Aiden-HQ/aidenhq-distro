@@ -1,0 +1,78 @@
+# The daily early warning for release-core's image scan: the newest core release's images (what the last cut built from product
+# main), scanned with the cut's own script and policy (.github/core/scan-release-images.sh: grype --only-fixed --fail-on high, the
+# product main's accepted risks and exceptions as ignore rules), a few hours before the 18:00Z nightly cut. A fixable High found
+# here is fixed or accepted (with an expiry) before a cut stops on it. Never a gate: nothing waits on this run. A finding fails
+# the run, lists itself in the run summary and keeps one open issue (closed again by the first clean run).
+# Limit: it scans images already built, so it sees advisories published since that cut, not dependency changes merged to
+# the product since (the cut's own scan covers those).
+name: scan-latest-images
+on:
+  schedule:
+    - cron: "23 12 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: scan-latest-images
+  cancel-in-progress: false
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: Latest core images carry fixable High vulnerabilities
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Aiden-HQ/AidenHQ
+          ref: main
+          path: product
+          persist-credentials: false
+          sparse-checkout: |
+            .github/image-scan-accepted.yaml
+            .github/image-scan-exceptions.yaml
+          sparse-checkout-cone-mode: false
+      - name: Install grype
+        run: sh .github/core/install-grype.sh
+      - name: The newest core release's manifest
+        run: |
+          tag=$(gh release list --limit 30 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("core-"))][0].tagName')
+          [ -n "$tag" ] || { echo "::error::no core release found"; exit 1; }
+          gh release download "$tag" --pattern "$tag.json" --dir "$RUNNER_TEMP/in"
+          echo "scanning the images of $tag" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "MANIFEST=$RUNNER_TEMP/in/$tag.json" >> "$GITHUB_ENV"
+      - name: Scan
+        id: scan
+        run: |
+          bash .github/core/scan-release-images.sh "$MANIFEST" product/.github/image-scan-accepted.yaml product/.github/image-scan-exceptions.yaml 2>&1 | tee "$RUNNER_TEMP/scan.log"
+          echo "rc=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Report
+        env:
+          RC: ${{ steps.scan.outputs.rc }}
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          open=$(gh issue list --state open --limit 100 --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          if [ "$RC" = 0 ]; then
+            echo "No fixable High or Critical finding." | tee -a "$GITHUB_STEP_SUMMARY"
+            [ -z "$open" ] || gh issue close "$open" --comment "The latest images scanned clean: $run"
+            exit 0
+          fi
+          {
+            echo "### Findings"
+            echo '```'
+            grep -E '^::error::' "$RUNNER_TEMP/scan.log" | sed 's/^::error:://' | tr -d '`'
+            grep -E ' (High|Critical) ' "$RUNNER_TEMP/scan.log" | sort -u | tr -d '`'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/findings.md"
+          if [ -z "$open" ]; then
+            { echo "The daily scan of the newest core release's images found a fixable High or Critical vulnerability no accepted risk covers (or did not run): $run"; echo; cat "$RUNNER_TEMP/findings.md"; } > "$RUNNER_TEMP/body.md"
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          exit 1
