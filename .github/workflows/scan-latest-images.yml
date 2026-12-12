@@ -29,16 +29,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Aiden-HQ/AidenHQ
-          ref: main
-          path: product
-          persist-credentials: false
-          sparse-checkout: |
-            .github/image-scan-accepted.yaml
-            .github/image-scan-exceptions.yaml
-          sparse-checkout-cone-mode: false
       - name: Install grype
         run: sh .github/core/install-grype.sh
       - name: The newest core release's manifest
@@ -51,7 +41,7 @@ jobs:
       - name: Scan
         id: scan
         run: |
-          bash .github/core/scan-release-images.sh "$MANIFEST" product/.github/image-scan-accepted.yaml product/.github/image-scan-exceptions.yaml "$RUNNER_TEMP/findings.txt" 2>&1 | tee "$RUNNER_TEMP/scan.log"
+          bash .github/core/scan-release-images.sh "$MANIFEST" "$RUNNER_TEMP/findings.txt" 2>&1 | tee "$RUNNER_TEMP/scan.log"
           echo "rc=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
       - name: Report
         env:
@@ -59,6 +49,7 @@ jobs:
         run: |
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          touch "$RUNNER_TEMP/findings.txt"
           if [ "$RC" = 0 ] && [ ! -s "$RUNNER_TEMP/findings.txt" ]; then
             echo "No fixable High or Critical finding." | tee -a "$GITHUB_STEP_SUMMARY"
             [ -z "$open" ] || gh issue close "$open" --comment "The latest images scanned clean: $run"
@@ -71,6 +62,6 @@ jobs:
             cat "$RUNNER_TEMP/findings.txt"
             echo '```'
           } > "$RUNNER_TEMP/findings.md"
-          { echo "The daily scan of the newest core release's images found fixable High or Critical vulnerabilities (advisory; a KNOWN-EXPLOITED one stops the cut): $run"; echo; cat "$RUNNER_TEMP/findings.md"; } > "$RUNNER_TEMP/body.md"
+          { echo "The daily scan of the newest core release's images reported fixable High or Critical vulnerabilities (advisory; a KNOWN-EXPLOITED one stops the cut) or did not run: $run"; echo; cat "$RUNNER_TEMP/findings.md"; } > "$RUNNER_TEMP/body.md"
           if [ -z "$open" ]; then gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"; else gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"; fi
           [ "$RC" = 0 ] || exit 1

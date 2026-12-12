@@ -333,8 +333,8 @@ jobs:
           retention-days: 1
 
   # The built images, by digest, for both published architectures: grype, fixable High and Critical findings (.github/core/scan-release-images.sh).
-  # Findings are advisory (annotations and the run summary); only a known-exploited (CISA KEV) finding that no accepted entry of the
-  # product covers stops the cut. Nothing else gates on image scans (product CI only annotates).
+  # Findings are advisory (annotations and the run summary); only a known-exploited (CISA KEV) finding stops the cut. Nothing else
+  # gates on image scans (product CI only annotates).
   image-scan:
     needs: [decide, merge]
     runs-on: ubuntu-latest
@@ -345,16 +345,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Aiden-HQ/AidenHQ
-          ref: ${{ inputs.kernel }}
-          path: product
-          persist-credentials: false
-          sparse-checkout: |
-            .github/image-scan-accepted.yaml
-            .github/image-scan-exceptions.yaml
-          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image-inputs
@@ -362,7 +352,7 @@ jobs:
       - name: Install grype
         run: sh .github/core/install-grype.sh
       - name: Scan the built images
-        run: bash .github/core/scan-release-images.sh "$RUNNER_TEMP/in/image-inputs.json" product/.github/image-scan-accepted.yaml product/.github/image-scan-exceptions.yaml
+        run: bash .github/core/scan-release-images.sh "$RUNNER_TEMP/in/image-inputs.json"
 
   # The product's release tiers on the kernel this cut releases, beside the image builds: the sandbox on real Docker and the
   # release image's worker boundary (Aiden-HQ/AidenHQ .github/workflows/tiers.yml, which product CI runs only for their own
