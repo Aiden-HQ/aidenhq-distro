@@ -295,7 +295,7 @@ function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", desce
 }
 const cutOf = (release: string, min_from: string | null = null) => ({ [manifestPath(release)]: { release, min_from, kernel: KERNEL } });
 /** Every listed release (and the one `m` needs) with no prerequisite of its own: enough for a test that is not about them. */
-const flat = (c: Channel, m: { min_from: string | null }): Record<string, string | null> => Object.fromEntries([...(c.newest ? [c.newest] : []), ...c.stops, ...(m.min_from ? [m.min_from] : [])].map((r) => [r, null]));
+const flat = (c: Channel, m: { release?: string; min_from: string | null; checkpoint?: true }): Record<string, string | null> => Object.fromEntries([...(c.newest ? [c.newest] : []), ...c.stops, ...(m.min_from ? [m.min_from] : [])].map((r) => [r, null]));
 const PASS = (release: string, baseline?: string) => ({ release, passed: true as const, ...(baseline ? { baseline } : {}) });
 
 test("promote writes the channel (the release becomes newest, the release it needs first a stop), then makes it GitHub's latest", async () => {
@@ -345,7 +345,7 @@ test("the live channel: every host that can take a listed release reaches newest
   const live = parseChannel(readFileSync(join(root, CHANNEL), "utf8"));
   const listed = [live.newest!, ...live.stops].map(man);
   const starts = new Set([...listed.map((x) => x.release), ...listed.map((x) => x.min_from).filter((x): x is string => !!x)]);
-  for (const from of starts) expect(hops(listed, live.stops, from).at(-1)).toBe(live.newest);
+  for (const from of starts) expect(hops(listed, live.stops, from).at(-1)).toBe(live.newest!);
   // The newest stop of the checkout is a listed stop or marked release: the next cut's min_from is reachable.
   const floor = stopIn(root);
   expect(floor === null || live.stops.includes(floor) || man(floor).checkpoint === true).toBe(true);
