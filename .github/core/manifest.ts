@@ -3,8 +3,8 @@
 import { ARCHES, CORE_NAME, DIGEST, SHA40, compareCore } from "./names.ts";
 
 export const IMAGE_REPO = "ghcr.io/aiden-hq/aidenhq";
-/** Upstream images every release pins by digest (the compose topology: Postgres, Caddy, and cloudflared in cloudflare mode). */
-export const REQUIRED_PINS = ["postgres", "caddy", "cloudflared"] as const;
+/** Upstream images every release pins by digest (the compose topology: Postgres and Caddy). */
+export const REQUIRED_PINS = ["postgres", "caddy"] as const;
 const REF = /^[a-z0-9.-]+(:\d+)?(\/[a-z0-9._-]+)+@sha256:[0-9a-f]{64}$/;
 
 export type CoreManifest = {

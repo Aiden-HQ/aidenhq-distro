@@ -16,7 +16,7 @@ export type CutInputs = {
   checkpoint?: boolean;
   /** The legacy product sha the image's importer reads (`legacy_sha`); unset or empty: the release carries no cutover. */
   legacy?: string | null;
-  /** The aidenhq image by digest plus the pinned upstream (postgres, caddy, cloudflared), foreign-runtime and sandbox base images;
+  /** The aidenhq image by digest plus the pinned upstream (postgres, caddy), foreign-runtime and sandbox base images;
    * read from the product at `kernel` (see README "Releases": what phases 3b and 5 fill in). */
   images: Record<string, string>; foreign?: Record<string, unknown>;
   updater: Record<string, string>;

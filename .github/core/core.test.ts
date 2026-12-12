@@ -18,7 +18,7 @@ const KERNEL = h("1", 40);
 const IMG = `ghcr.io/aiden-hq/aidenhq@sha256:${h("a")}`;
 const inputs = (o: Partial<CutInputs> = {}): CutInputs => ({
   release: "core-2026.12.20", kernel: KERNEL, schema: 17,
-  images: { aidenhq: IMG, postgres: `docker.io/library/postgres@sha256:${h("b")}`, caddy: `docker.io/library/caddy@sha256:${h("c")}`, cloudflared: `docker.io/cloudflare/cloudflared@sha256:${h("f")}` },
+  images: { aidenhq: IMG, postgres: `docker.io/library/postgres@sha256:${h("b")}`, caddy: `docker.io/library/caddy@sha256:${h("c")}` },
   updater: { "linux-amd64": `sha256:${h("d")}`, "linux-arm64": `sha256:${h("e")}` },
   notes: ["New: the first core cut"], ...o,
 });
@@ -414,7 +414,7 @@ test("the channel file on main parses, and assert-latest holds latest to a gradu
 
 test("cut refuses a release that omits a required upstream pin", async () => {
   const base = inputs().images;
-  for (const k of ["postgres", "caddy", "cloudflared"]) {
+  for (const k of ["postgres", "caddy"]) {
     const { [k]: _gone, ...rest } = base;
     await expect(cut(inputs({ images: rest }), deps())).rejects.toThrow(new RegExp(`images\\.${k} .*missing`));
   }
