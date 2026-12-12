@@ -11,11 +11,13 @@ refs=$(jq -r '.images | to_entries[] | .value | select(startswith("ghcr.io/aiden
 [ -n "$refs" ] || { echo "::error::$inputs names no image this release built"; exit 1; }
 work=$(mktemp -d)
 findings=${2:-$work/findings.txt}
+# An explicit empty config: grype must not pick up an ignore rule from the runner (a waiver would hide a known-exploited finding).
+echo "{}" > "$work/grype.yaml"
 : > "$findings"
 failed=0
 for ref in $refs; do
   for arch in amd64 arm64; do
-    if ! grype "registry:$ref" --platform "linux/$arch" --only-fixed -o json > "$work/out.json" 2> "$work/err.log"; then
+    if ! grype "registry:$ref" --platform "linux/$arch" --only-fixed -o json -c "$work/grype.yaml" > "$work/out.json" 2> "$work/err.log"; then
       cat "$work/err.log"
       echo "::error::$ref ($arch): the scan did not run"; failed=1; continue
     fi
