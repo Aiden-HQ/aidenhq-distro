@@ -7,6 +7,8 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  AIDENHQ_TELEMETRY: "off"   # CI sends nothing to product telemetry
 jobs:
   installer:
     runs-on: ubuntu-latest
