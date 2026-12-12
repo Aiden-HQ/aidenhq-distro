@@ -58,7 +58,7 @@ jobs:
           RC: ${{ steps.scan.outputs.rc }}
         run: |
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          open=$(gh issue list --state open --limit 100 --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
           if [ "$RC" = 0 ]; then
             echo "No fixable High or Critical finding." | tee -a "$GITHUB_STEP_SUMMARY"
             [ -z "$open" ] || gh issue close "$open" --comment "The latest images scanned clean: $run"
