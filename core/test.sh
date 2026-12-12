@@ -208,7 +208,7 @@ if (APT_GET=aidenhq-no-such-apt-get; export APT_GET; run --dry-run); then bad "a
 
 # 5. --one-click needs the setup token's hash.
 if run --one-click --dry-run; then bad "--one-click without a hash passed"; elif has "needs --setup-token-hash"; then ok "--one-click without the token hash is refused"; else bad "one-click: $(cat "$work/out")"; fi
-run --exposure cloudflare --dry-run; if has "the cloudflare exposure is retired"; then ok "--exposure cloudflare warns that the mode is retired"; else bad "cloudflare: $(cat "$work/out")"; fi
+if run --exposure cloudflare --dry-run; then bad "--exposure cloudflare passed"; elif has "--exposure is auto, local, public or tailscale"; then ok "--exposure cloudflare is refused"; else bad "cloudflare: $(cat "$work/out")"; fi
 
 # 5b. A release past a checkpoint (its manifest's min_from) is refused on a legacy install, which is sent to the cutover release: the
 #     first release in the min_from chain whose manifest names "legacy". A host with no legacy install, a core host (its state file
@@ -243,7 +243,7 @@ printf 'AIDENHQ_DIR=%s\n' "$work/gone" >"$work/legacy-home/.config/aidenhq-check
 if legacy --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"; then ok "a leftover legacy unit with no checkout does not block an install"; else bad "leftover unit: $(cat "$work/out")"; fi
 if legacy --dry-run; then ok "a release with no min_from is installable on a legacy host"; else bad "checkpoint release: $(cat "$work/out")"; fi
 
-# 5c. The cloudflare exposure is retired: a host whose stored exposure (or open switch, either side) is cloudflare is refused a release
+# 5c. The cloudflare exposure is gone: a host whose stored exposure (or open switch, either side) is cloudflare is refused a release
 #     that no longer ships cloudflared before the updater binary is fetched or replaced; a release that still pins cloudflared, and a
 #     host on tailscale, are not refused. The fixture releases carry no cloudflared pin, like the first one after the checkpoint.
 NEXT=core-2026.12.28

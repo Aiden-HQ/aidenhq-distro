@@ -62,8 +62,7 @@ Pass options with `sh -s --`, for example `curl -fsSL https://get.aidenhq.ai | s
 
 | Flag | Environment | |
 |---|---|---|
-| `--exposure <mode>` | `AIDENHQ_EXPOSURE` | how you reach the board: `auto` (default), `public` (HTTPS on the server's public IP, behind your password and authenticator), `tailscale` (your tailnet) or `local` (loopback, through the SSH tunnel the installer prints). Run again with another mode to switch. `cloudflare` is retired: only a host already on it keeps it, and it switches to `tailscale` or `public` before taking a release that no longer ships cloudflared (the installer refuses that release until it has) |
-| `--domain <zone>` | `AIDENHQ_DOMAIN` | the domain of a host still on the retired `cloudflare` exposure |
+| `--exposure <mode>` | `AIDENHQ_EXPOSURE` | how you reach the board: `auto` (default), `public` (HTTPS on the server's public IP, behind your password and authenticator), `tailscale` (your tailnet) or `local` (loopback, through the SSH tunnel the installer prints). Run again with another mode to switch. A host still on the retired Cloudflare tunnel must switch to `tailscale` or `public` first: the installer refuses a release that no longer ships cloudflared until it has |
 | `--no-tailscale` | `AIDENHQ_NO_TAILSCALE=1` | leave Tailscale out |
 | `--one-click` | `AIDENHQ_ONE_CLICK=1` | the cloud one-click install (`installer/cloud/aidenhq-cloud.sh`): needs `--setup-token-hash`, and fails instead of falling back to local |
 | `--setup-token-hash <hex>` | `AIDENHQ_SETUP_TOKEN_HASH` | the SHA-256 (64 lowercase hex) of the setup token you hold; only the hash reaches the server |
