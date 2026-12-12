@@ -71,8 +71,6 @@ jobs:
             grep -E ' (High|Critical) ' "$RUNNER_TEMP/scan.log" | sort -u | tr -d '`'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/findings.md"
-          if [ -z "$open" ]; then
-            { echo "The daily scan of the newest core release's images found a fixable High or Critical vulnerability no accepted risk covers (or did not run): $run"; echo; cat "$RUNNER_TEMP/findings.md"; } > "$RUNNER_TEMP/body.md"
-            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
-          fi
+          { echo "The daily scan of the newest core release's images found a fixable High or Critical vulnerability no accepted risk covers (or did not run): $run"; echo; cat "$RUNNER_TEMP/findings.md"; } > "$RUNNER_TEMP/body.md"
+          if [ -z "$open" ]; then gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"; else gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"; fi
           exit 1
