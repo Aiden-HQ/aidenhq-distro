@@ -98,13 +98,12 @@ test("release-core.yml builds each official service image (the adapters, the app
   expect(text).toContain('::warning::core/release-pins.json still names images.$image: ignored, this release builds it');
 });
 
-test("scan-latest-images.yml: the release's own scan script on the newest core release, with product main's waivers, never a gate", () => {
+test("scan-latest-images.yml: the release's own scan script on the newest core release, advisory findings in one issue, never a gate", () => {
   const text = readFileSync(join(import.meta.dir, "../workflows/scan-latest-images.yml"), "utf8");
   // One script and one grype pin for the cut and the daily run, so the daily run warns about exactly what the cut would stop on.
-  expect(text).toContain('bash .github/core/scan-release-images.sh "$MANIFEST" product/.github/image-scan-accepted.yaml product/.github/image-scan-exceptions.yaml');
+  expect(text).toContain('bash .github/core/scan-release-images.sh "$MANIFEST" "$RUNNER_TEMP/findings.txt"');
   expect(text).toContain("sh .github/core/install-grype.sh");
   expect(readFileSync(join(import.meta.dir, "../workflows/release-core.yml"), "utf8")).toContain("sh .github/core/install-grype.sh");
-  expect(text).toMatch(/ref: main\n\s+path: product/);
   // A schedule that nothing waits on: release-core does not need it.
   expect(text).toContain("schedule:");
   expect(readFileSync(join(import.meta.dir, "../workflows/release-core.yml"), "utf8")).not.toContain("scan-latest-images");
