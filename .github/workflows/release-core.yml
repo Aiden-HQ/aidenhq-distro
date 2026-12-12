@@ -362,7 +362,7 @@ jobs:
     needs: decide
     permissions:
       contents: read
-    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@20e48ff44fa81f1a5661867be4e54695ad40d6a1 # product main, 2026-12-12 (#4595: pgvector from the ghcr mirror)
+    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@07f1ff451bd87800420e449cad9b40d910138e80 # product main, 2026-12-12 (#4664: ui-review tier gone, per-tier inputs default on)
     with:
       sha: ${{ inputs.kernel }}
 
