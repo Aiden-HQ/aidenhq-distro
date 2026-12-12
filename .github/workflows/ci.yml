@@ -38,7 +38,7 @@ jobs:
       - run: node --check .github/library/check.mjs
       - name: Pinned Bun
         run: sh .github/core/install-bun.sh
-      - run: bun test ./.github/core/notes.test.ts ./.github/library/check.test.mjs ./.github/core/core.test.ts ./.github/core/graduate-host.test.ts ./.github/core/scan-release-images.test.ts
+      - run: bun test ./.github/core/notes.test.ts ./.github/library/check.test.mjs ./.github/core/core.test.ts ./.github/core/graduate-host.test.ts ./.github/core/scan-release-images.test.ts ./.github/core/telemetry-gate.test.ts
       - name: Release scripts typecheck (strict)
         working-directory: .github/core
         run: bun install --frozen-lockfile && ./node_modules/.bin/tsc -p tsconfig.json
