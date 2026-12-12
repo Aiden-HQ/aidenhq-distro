@@ -47,6 +47,12 @@ test("a second skipped call fails", async () => {
   expect(p.asks()).toBe(2);
 });
 
+test("a retry that no longer names the skipped route does not pass it", async () => {
+  const p = await proof([[pass, skip], [pass]]);
+  expect(p.result).toMatchObject({ ok: false });
+  expect(p.result.note).toContain("did not prove box:codex:openrouter:m1");
+});
+
 test("any other failure fails at once, with no second ask", async () => {
   const p = await proof([[pass, { verdict: "failed", detail: "catalog_missing" }]]);
   expect(p.result).toMatchObject({ ok: false });
