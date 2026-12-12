@@ -178,9 +178,9 @@ legacy_root() {
     printf '%s' "$dir"; return 0
   done
 }
-# The release that carries the legacy cutover (its manifest names "legacy"), found by following `min_from` from the release's
-# checkpoint: a later release's checkpoint need not carry it (a checkpoint only holds the hop back), but its own chain ends at one.
-cutover_release() { # first-min_from: prints the release, or dies when no release in the chain carries the cutover
+# The release that carries the legacy cutover (its manifest names "legacy"): the requested release itself, else the first one found by
+# following `min_from` (a checkpoint only holds the hop back and need not carry it, but the chain ends at one).
+cutover_release() { # first-release: prints the release, or dies when no release in the chain carries the cutover
   cur="$1"; hops=0
   while :; do
     hops=$((hops + 1))
@@ -197,7 +197,7 @@ check_checkpoint() {
   [ -n "$MIN_FROM" ] || return 0
   LROOT=$(legacy_root)
   [ -z "$LROOT" ] || {
-    CUT=$(cutover_release "$MIN_FROM") || exit 1
+    CUT=$(cutover_release "$NAME") || exit 1
     die "$NAME needs $MIN_FROM installed first, and this server runs a legacy AidenHQ ($LROOT): it moves onto the new core through the cutover release $CUT. Run $CUT's own updater: aidenhq-updater cutover --legacy-root '$(printf '%s' "$LROOT" | sed "s/'/'\\\\''/g")' --release $CUT"
   }
 }
@@ -210,7 +210,7 @@ check_tunnel() {
   dir=$(dirname "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}")
   for f in exposure.json switch.json; do
     if as_root grep -Eq '"mode"[[:space:]]*:[[:space:]]*"cloudflare"' "$dir/$f" 2>/dev/null; then
-      die "$NAME no longer ships cloudflared, and this host still serves the board through a Cloudflare tunnel: switch the exposure to tailscale or public first (the Board access setting, or aidenhq-updater install --exposure tailscale), then run this installer again"
+      die "$NAME no longer ships cloudflared, and this host still serves the board through a Cloudflare tunnel: switch the exposure to tailscale or public first (the Board access setting), then run this installer again"
     fi
   done
 }
@@ -541,11 +541,11 @@ main() {
   detect_arch
   get_release
   check_checkpoint
+  check_tunnel
   if [ "$DRY" = 1 ]; then
     say "dry run: $NAME (distro commit ${RELEASE_COMMIT:-unbaked}) checks out: manifest sha256 verified, updater linux-$ARCH sha256 $UPDATER_SHA; nothing was installed"
     return 0
   fi
-  check_tunnel
   get_updater
   write_secrets
   set -- install --exposure "$EXPOSURE"

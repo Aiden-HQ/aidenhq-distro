@@ -221,6 +221,10 @@ legacy() { (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/no-core-state.jso
 rm -f "$work/log/updater-ran"
 if legacy --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "a legacy install jumped past the checkpoint"
 elif has "$PAST needs $CK installed first" && has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $CUT" && ! has "release $CK" && [ ! -e "$work/log/updater-ran" ]; then ok "a legacy install is refused a release past the checkpoint and sent to the cutover release the min_from chain ends at"; else bad "legacy past checkpoint: $(cat "$work/out")"; fi
+BR=core-2026.12.10.23
+sed "s/\"release\": \"$CUT\",/\"release\": \"$BR\",\n  \"min_from\": \"$CUT\",/" "$work/assets/$CUT.json" >"$work/assets/$BR.json"
+if legacy --release "$BR" --release-file "$work/assets/$BR.json"; then bad "a legacy install jumped past the cutover"
+elif has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $BR"; then ok "a requested release that itself carries the cutover is the one named"; else bad "requested bridge: $(cat "$work/out")"; fi
 if legacy --release "$CK" --release-file "$work/assets/$CK.json"; then bad "a legacy install jumped past the cutover"
 elif has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $CUT"; then ok "a checkpoint that names the cutover release directly sends the legacy install there"; else bad "legacy one hop: $(cat "$work/out")"; fi
 sed "s/\"release\": \"$CUT\",/\"release\": \"$CUT\",\n  \"legacy_gone\": 1,/;/\"legacy\":/d" "$work/assets/$CUT.json" >"$work/assets/$CUT.json.nolegacy"
@@ -253,6 +257,7 @@ tunnel_refused() { # why: the run is refused, and no updater was downloaded
 }
 printf '{\n  "mode": "cloudflare",\n  "domain": "example.test"\n}\n' >"$work/tun/exposure.json"
 tunnel_refused "a stored cloudflare exposure"
+if tun --dry-run; then bad "the dry run let a tunnel host through"; elif has "switch the exposure to tailscale or public first"; then ok "the dry run reports the required exposure switch"; else bad "tunnel dry run: $(cat "$work/out")"; fi
 printf '{\n  "mode": "tailscale",\n  "name": "h.ts.net",\n  "ip": "100.64.0.1"\n}\n' >"$work/tun/exposure.json"
 rm -f "$work/log/curl" "$work/log/updater-env"
 if tun && [ -s "$work/log/updater-env" ]; then ok "a host on tailscale takes a release without cloudflared"; else bad "tailscale host: $(cat "$work/out")"; fi
