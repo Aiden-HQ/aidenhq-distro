@@ -332,9 +332,9 @@ jobs:
           path: out
           retention-days: 1
 
-  # The built images, by digest, for both published architectures: grype with the product's policy (--only-fixed --fail-on high) and
-  # its accepted risks and vulnerability exceptions as ignore rules (.github/core/scan-release-images.sh). A fixable high finding in a
-  # shipped image that no accepted entry covers stops the cut; nothing else gates on image scans (product CI only annotates).
+  # The built images, by digest, for both published architectures: grype, fixable High and Critical findings (.github/core/scan-release-images.sh).
+  # Findings are advisory (annotations and the run summary); only a known-exploited (CISA KEV) finding that no accepted entry of the
+  # product covers stops the cut. Nothing else gates on image scans (product CI only annotates).
   image-scan:
     needs: [decide, merge]
     runs-on: ubuntu-latest
