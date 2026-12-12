@@ -49,6 +49,7 @@ printf 'Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/x 1 1 %s 1%
 EOF
 cat >"$stubs/sudo" <<EOF
 #!/bin/sh
+[ "\$1" != -n ] || shift
 exec "\$@"
 EOF
 # Docker's own usage for an installed host: images, containers, volumes and build cache, ~19 GB.

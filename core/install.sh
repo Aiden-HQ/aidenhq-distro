@@ -198,18 +198,29 @@ check_checkpoint() {
   LROOT=$(legacy_root)
   [ -z "$LROOT" ] || {
     CUT=$(cutover_release "$NAME") || exit 1
-    die "$NAME needs $MIN_FROM installed first, and this server runs a legacy AidenHQ ($LROOT): it moves onto the new core through the cutover release $CUT. Run $CUT's own updater: aidenhq-updater cutover --legacy-root '$(printf '%s' "$LROOT" | sed "s/'/'\\\\''/g")' --release $CUT"
+    cmd="aidenhq-updater cutover --legacy-root '$(printf '%s' "$LROOT" | sed "s/'/'\\\\''/g")' --release $CUT"
+    [ "$CUT" != "$NAME" ] || die "this server runs a legacy AidenHQ ($LROOT), and $NAME carries the cutover itself: it moves onto the new core through its own updater, not this installer. Run $NAME's own updater: $cmd"
+    die "$NAME needs $MIN_FROM installed first, and this server runs a legacy AidenHQ ($LROOT): it moves onto the new core through the cutover release $CUT. Run $CUT's own updater: $cmd"
   }
 }
 
 # The cloudflare exposure is retired. A host still on it (its stored exposure, or a switch in progress toward or from it) must switch
 # to tailscale or public before it takes a release that no longer ships cloudflared: that release would leave the board without its
 # route, and the updater would be replaced before it could say so. Data-driven on the target's manifest (an `images.cloudflared` line).
+# A dry run never prompts: it reads the root-only state with `sudo -n` and says so when it could not.
+state_has_tunnel() { # file
+  if [ "$DRY" = 1 ] && [ "$(id -u)" != 0 ]; then
+    [ -e "$1" ] || sudo -n test -e "$1" 2>/dev/null || { [ "${tunnel_note:-}" = 1 ] || say "note: the exposure state needs root to read; the real run checks it"; tunnel_note=1; return 1; }
+    sudo -n grep -Eq '"mode"[[:space:]]*:[[:space:]]*"cloudflare"' "$1" 2>/dev/null
+  else
+    as_root grep -Eq '"mode"[[:space:]]*:[[:space:]]*"cloudflare"' "$1" 2>/dev/null
+  fi
+}
 check_tunnel() {
   grep -q '^[[:space:]]*"cloudflared": "' "$WORK/$NAME.json" && return 0
   dir=$(dirname "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}")
   for f in exposure.json switch.json; do
-    if as_root grep -Eq '"mode"[[:space:]]*:[[:space:]]*"cloudflare"' "$dir/$f" 2>/dev/null; then
+    if state_has_tunnel "$dir/$f"; then
       die "$NAME no longer ships cloudflared, and this host still serves the board through a Cloudflare tunnel: switch the exposure to tailscale or public first (the Board access setting), then run this installer again"
     fi
   done
