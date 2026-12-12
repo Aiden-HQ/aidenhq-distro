@@ -14,8 +14,6 @@ export type CutInputs = {
   release: string; kernel: string; upgrade?: "auto" | "manual"; notes?: string[];
   /** This release ships a cutover or a baseline squash: it becomes the stop every later release declares as its `min_from`. */
   checkpoint?: boolean;
-  /** The legacy product sha the image's importer reads (`legacy_sha`); unset or empty: the release carries no cutover. */
-  legacy?: string | null;
   /** The aidenhq image by digest plus the pinned upstream (postgres, caddy), foreign-runtime and sandbox base images;
    * read from the product at `kernel` (see README "Releases": what phases 3b and 5 fill in). */
   images: Record<string, string>; foreign?: Record<string, unknown>;
@@ -45,7 +43,6 @@ export async function cut(inputs: CutInputs, deps: CutDeps): Promise<CoreManifes
     release: inputs.release, format: 1, kernel: inputs.kernel, images: inputs.images, foreign: inputs.foreign ?? {},
     updater: inputs.updater, schema: inputs.schema, min_from: floor, upgrade: inputs.upgrade ?? "auto", notes: inputs.notes ?? [],
     ...(inputs.checkpoint ? { checkpoint: true } : {}),
-    ...(inputs.legacy ? { legacy: inputs.legacy } : {}),
   });
   const skipped = checkpointProblem(m, floor);
   if (skipped) throw new Error(skipped);
