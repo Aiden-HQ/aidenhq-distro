@@ -53,6 +53,7 @@ jobs:
     outputs:
       name: ${{ steps.name.outputs.name }}
       refresh: ${{ steps.refresh.outputs.refresh }}
+      services: ${{ steps.have.outputs.services }}
     env:
       KERNEL: ${{ inputs.kernel }}
       GITHUB_TOKEN: ${{ github.token }}
@@ -67,23 +68,31 @@ jobs:
           printf '%s' "$KERNEL" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::kernel must be a full 40-hex sha"; exit 1; }
           bun .github/core/cut.ts check-kernel "$KERNEL"
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
+      # core/src/updater/release-images.json at the kernel is the one list of the official images (the product's dev builds read it too): every
+      # Dockerfile it names must exist. The service matrix below is that list without `aidenhq`, which the `image` job builds.
       - name: The product has what a core release builds
+        id: have
         run: |
-          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json core/modules/telegram/adapter/Dockerfile core/modules/whatsapp/adapter/Dockerfile core/modules/apps-platform/gate/Dockerfile core/image/Dockerfile core/modules/monitoring/prometheus/Dockerfile core/modules/monitoring/grafana/Dockerfile core/modules/server-manager/service/Dockerfile core/modules/primer/server/Dockerfile core/modules/ci/runner/Dockerfile core/modules/voice/whisper/Dockerfile core/modules/primer/db/Dockerfile core/postgres/Dockerfile; do
+          raw() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github.raw+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$1?ref=$KERNEL"; }
+          inventory=$(raw core/src/updater/release-images.json) || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no core/src/updater/release-images.json yet"; exit 1; }
+          for f in core/Dockerfile core/bin/updater.ts core/release-pins.json $(jq -er '.[].file' <<<"$inventory"); do
             printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
               | curl -fsS -o /dev/null -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$f?ref=$KERNEL" \
               || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no $f yet"; exit 1; }
           done
+          jq -e 'map(select(.key == "aidenhq" and .file == "core/Dockerfile" and .ctx == "." and .repo == "ghcr.io/aiden-hq/aidenhq")) | length == 1' <<<"$inventory" >/dev/null || { echo "::error::core/src/updater/release-images.json must list aidenhq as core/Dockerfile built from the root"; exit 1; }
+          echo "services=$(jq -c 'map(select(.key != "aidenhq"))' <<<"$inventory")" >> "$GITHUB_OUTPUT"
       # The built Postgres replaces the pinned upstream one in the manifest, so it must derive from exactly that pin: a kernel whose
       # Dockerfile bases on another digest would silently move installs to a different pgvector or server.
       - name: The built Postgres derives from the pinned one
         run: |
           raw() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github.raw+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$1?ref=$KERNEL"; }
           pin=$(raw core/release-pins.json | jq -er '.images.postgres | capture("@(?<d>sha256:[0-9a-f]{64})$").d') || { echo "::error::core/release-pins.json images.postgres is not a digest pin"; exit 1; }
-          froms=$(raw core/postgres/Dockerfile | grep -E '^FROM ')
-          [ "$(printf '%s\n' "$froms" | wc -l)" = 1 ] || { echo "::error::core/postgres/Dockerfile must be single-stage (one FROM): the build publishes its last stage"; exit 1; }
+          pgfile=$(raw core/src/updater/release-images.json | jq -er '[.[] | select(.key == "postgres")] | if length == 1 then .[0].file else error("not one postgres entry") end') || { echo "::error::core/src/updater/release-images.json must list exactly one postgres image"; exit 1; }
+          froms=$(raw "$pgfile" | grep -E '^FROM ')
+          [ "$(printf '%s\n' "$froms" | wc -l)" = 1 ] || { echo "::error::$pgfile must be single-stage (one FROM): the build publishes its last stage"; exit 1; }
           base=$(printf '%s' "$froms" | grep -Eo 'sha256:[0-9a-f]{64}' | head -n 1)
-          [ "$base" = "$pin" ] || { echo "::error::core/postgres/Dockerfile at $KERNEL is based on ${base:-no digest}, not the pinned $pin: cut a kernel where they agree"; exit 1; }
+          [ "$base" = "$pin" ] || { echo "::error::$pgfile at $KERNEL is based on ${base:-no digest}, not the pinned $pin: cut a kernel where they agree"; exit 1; }
       - id: name
         run: |
           bun .github/core/cut.ts name
@@ -145,10 +154,11 @@ jobs:
   # (core/modules/server-manager/service; it keeps ghcr.io/aiden-hq/server-manager-ssh) and Primer's server (core/modules/primer/server, built
   # from Primer's source at the pinned commit; it keeps ghcr.io/aiden-hq/primer-server), the CI runner, Whisper for the voice module (core/modules/voice/whisper)
   # and Primer's Postgres (core/modules/primer/db), which keep ghcr.io/aiden-hq/voice-whisper and ghcr.io/aiden-hq/primer-db, and the core Postgres (core/postgres, new package ghcr.io/aiden-hq/aidenhq-postgres, manifest key `postgres`). A service build gets no revision argument, so a service digest changes only when its code or the security week does. Their digests join the manifest's images beside
-  # aidenhq, keyed by image; `foreign` (core/release-pins.json) names which image each module's service runs.
+  # aidenhq, keyed by image; `foreign` (core/release-pins.json) names which image each module's service runs. The list, with each image's
+  # Dockerfile, context and repository, is the product's core/src/updater/release-images.json at the kernel (decide's `services` output).
   service:
     needs: decide
-    name: service ${{ matrix.image }} (${{ matrix.arch }})
+    name: service ${{ matrix.image.key }} (${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 90 # the computer image is the large one
     permissions:
@@ -157,13 +167,15 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        image: [telegram-adapter, whatsapp-adapter, gate, computer, monitoring-prometheus, monitoring-grafana, monitoring-node-exporter, monitoring-cadvisor, monitoring-mcp-grafana, server-manager-ssh, primer-server, ci-runner, voice-whisper, primer-db, postgres]
+        image: ${{ fromJSON(needs.decide.outputs.services) }}
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
       NAME: ${{ needs.decide.outputs.name }}
       REFRESH: ${{ needs.decide.outputs.refresh }}
-      IMAGE: ${{ matrix.image }}
+      FILE: ${{ matrix.image.file }}
+      CTX: ${{ matrix.image.ctx }}
+      REPO: ${{ matrix.image.repo }}
       ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -183,31 +195,11 @@ jobs:
           password: ${{ github.token }}
       - name: Build and push this platform's image
         run: |
-          repo="ghcr.io/aiden-hq/aidenhq-$IMAGE"
-          # Node exporter, cAdvisor and mcp-grafana joined core/ later than the rest: a kernel from before that keeps the pinned legacy
-          # images in core/release-pins.json, so no Dockerfile means skip (the merge loop skips the same way).
-          case "$IMAGE" in
-            monitoring-node-exporter|monitoring-cadvisor|monitoring-mcp-grafana)
-              [ -f "core/modules/monitoring/${IMAGE#monitoring-}/Dockerfile" ] || { echo "::notice::$KERNEL has no core/modules/monitoring/${IMAGE#monitoring-}/Dockerfile: $IMAGE stays the pinned image"; exit 0; } ;;
-          esac
-          case "$IMAGE" in
-            gate) file=core/modules/apps-platform/gate/Dockerfile ctx=core ;;
-            computer) file=core/image/Dockerfile ctx=. ;;
-            *-adapter) file="core/modules/${IMAGE%-adapter}/adapter/Dockerfile" ctx=core ;;
-            monitoring-*) ctx="core/modules/monitoring/${IMAGE#monitoring-}" file="$ctx/Dockerfile" repo="ghcr.io/aiden-hq/$IMAGE" ;;
-            server-manager-ssh) ctx=core/modules/server-manager/service file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/server-manager-ssh ;;
-            primer-server) ctx=core/modules/primer/server file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/primer-server ;;
-            ci-runner) ctx=core/modules/ci/runner file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/ci-runner ;;
-            voice-whisper) ctx=core/modules/voice/whisper file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/voice-whisper ;;
-            primer-db) ctx=core/modules/primer/db file="$ctx/Dockerfile" repo=ghcr.io/aiden-hq/primer-db ;;
-            postgres) ctx=core/postgres file="$ctx/Dockerfile" ;;
-            *) echo "::error::no Dockerfile for $IMAGE"; exit 1 ;;
-          esac
-          docker buildx build --platform "linux/$ARCH" --file "$file" --provenance=false --sbom=false \
+          docker buildx build --platform "linux/$ARCH" --file "$FILE" --provenance=false --sbom=false \
             --build-arg "SECURITY_REFRESH=$REFRESH" \
-            --cache-from "type=registry,ref=$repo:buildcache-$ARCH" \
-            --cache-to "type=registry,ref=$repo:buildcache-$ARCH,mode=max" \
-            --tag "$repo:$NAME-$ARCH" --push "$ctx"
+            --cache-from "type=registry,ref=$REPO:buildcache-$ARCH" \
+            --cache-to "type=registry,ref=$REPO:buildcache-$ARCH,mode=max" \
+            --tag "$REPO:$NAME-$ARCH" --push "$CTX"
 
   # One multi-arch image by digest, its packaged schema, the service images' digests, and the product's pinned upstream and foreign-runtime images.
   merge:
@@ -228,9 +220,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             core/release-pins.json
-            core/modules/monitoring/node-exporter/Dockerfile
-            core/modules/monitoring/cadvisor/Dockerfile
-            core/modules/monitoring/mcp-grafana/Dockerfile
+            core/src/updater/release-images.json
           sparse-checkout-cone-mode: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -273,11 +263,9 @@ jobs:
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
           # Each service image built above: its two platforms into one multi-arch image, by digest, keyed by image.
           services='{}'
-          for image in telegram-adapter whatsapp-adapter gate computer monitoring-prometheus monitoring-grafana monitoring-node-exporter monitoring-cadvisor monitoring-mcp-grafana server-manager-ssh primer-server ci-runner voice-whisper primer-db postgres; do
-            case "$image" in monitoring-node-exporter|monitoring-cadvisor|monitoring-mcp-grafana) [ -f "core/modules/monitoring/${image#monitoring-}/Dockerfile" ] || { echo "::notice::$image not built at $KERNEL: the pinned image stays"; continue; } ;; esac
-            pkg="aidenhq-$image"
-            case "$image" in monitoring-*|server-manager-ssh|primer-server|ci-runner|voice-whisper|primer-db) pkg="$image" ;; esac
-            arepo="ghcr.io/aiden-hq/$pkg"
+          for image in $(jq -r '.[] | select(.key != "aidenhq") | .key' core/src/updater/release-images.json); do
+            arepo=$(jq -er --arg k "$image" '.[] | select(.key == $k) | .repo' core/src/updater/release-images.json)
+            pkg=${arepo#ghcr.io/aiden-hq/}
             docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
             adigest=$(retry docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
             aarchs=$(retry docker buildx imagetools inspect --raw "$arepo@$adigest" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
