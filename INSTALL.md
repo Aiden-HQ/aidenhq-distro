@@ -31,7 +31,7 @@ curl -fsSLo install.sh https://get.aidenhq.ai && less install.sh && sh install.s
 
 | | Minimum (refused below) | Recommended |
 |---|---|---|
-| OS | Ubuntu 24.04 (noble), apt and systemd as PID 1 (not WSL, not a container) | Ubuntu 24.04 |
+| OS | Ubuntu 24.04 (noble), Ubuntu 26.04 (resolute) or Debian 13 (trixie), apt and systemd as PID 1 (not WSL, not a container) | Ubuntu 24.04 or 26.04 |
 | CPU | amd64 or arm64 | 4 cores or more |
 | RAM | 6 GB | 8 GB or more |
 | Free disk on `/var/lib` | 60 GB (on a rerun, what AidenHQ already holds in Docker counts) | a 100 GB disk |

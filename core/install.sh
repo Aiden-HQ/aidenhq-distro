@@ -104,12 +104,15 @@ check_host() {
 "; }
   [ "$(uname -s)" = Linux ] || refuse "this is $(uname -s), not Linux"
   [ -d "${SYSTEMD_DIR:-/run/systemd/system}" ] || refuse "this host does not run systemd (the updater is a systemd unit)"
-  have "${APT_GET:-apt-get}" || refuse "this is not an apt-based system (Ubuntu 24.04 is supported)"
+  have "${APT_GET:-apt-get}" || refuse "this is not an apt-based system (Ubuntu 24.04 or 26.04, or Debian 13, is supported)"
   osr="${OS_RELEASE:-/etc/os-release}"
   if [ -r "$osr" ]; then
     # shellcheck disable=SC1090
     codename=$(. "$osr" && printf '%s' "${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}")
-    [ "$codename" = noble ] || refuse "'${codename:-unknown}' is not supported: use Ubuntu 24.04 (noble)"
+    case "$codename" in
+      noble | resolute | trixie) ;;
+      *) refuse "'${codename:-unknown}' is not supported: use Ubuntu 24.04 (noble), Ubuntu 26.04 (resolute) or Debian 13 (trixie)" ;;
+    esac
   fi
   ram=$(awk '/^MemTotal:/ { print $2 }' "${MEMINFO:-/proc/meminfo}" 2>/dev/null || echo 0)
   [ "${ram:-0}" -ge "$MIN_RAM_KB" ] || refuse "less than 6 GB of RAM ($((${ram:-0} / 1024)) MB)"
