@@ -379,7 +379,7 @@ jobs:
     needs: decide
     permissions:
       contents: read
-    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@26c8d93b24f73c73c2b9674439936b8a914e202a # product main, 2026-12-09 (#3775)
+    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@20e48ff44fa81f1a5661867be4e54695ad40d6a1 # product main, 2026-12-12 (#4595: pgvector from the ghcr mirror)
     with:
       sha: ${{ inputs.kernel }}
 
