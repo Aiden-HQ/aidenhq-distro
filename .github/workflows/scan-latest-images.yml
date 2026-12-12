@@ -70,7 +70,7 @@ jobs:
             grep -E '^::error::' "$RUNNER_TEMP/scan.log" | sed 's/^::error:://' | tr -d '`'
             cat "$RUNNER_TEMP/findings.txt"
             echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/findings.md"
+          } > "$RUNNER_TEMP/findings.md"
           { echo "The daily scan of the newest core release's images found fixable High or Critical vulnerabilities (advisory; a KNOWN-EXPLOITED one stops the cut): $run"; echo; cat "$RUNNER_TEMP/findings.md"; } > "$RUNNER_TEMP/body.md"
           if [ -z "$open" ]; then gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"; else gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"; fi
           [ "$RC" = 0 ] || exit 1
