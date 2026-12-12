@@ -53,3 +53,16 @@ jobs:
       - name: Pinned Bun
         run: sh .github/core/install-bun.sh
       - run: bun test ./web/worker.test.mjs ./web/library.test.mjs
+  # The one check main requires (the "main: reviewed changes" ruleset, whose bypass the releases App already holds): red when any job above failed, was cancelled
+  # or skipped, so a new job only needs adding to `needs`. `always()`: a failed job must still leave a red check, never none.
+  ci-required:
+    if: ${{ always() }}
+    needs: [installer, site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
