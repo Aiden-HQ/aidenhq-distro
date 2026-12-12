@@ -104,9 +104,19 @@ api_room() { # [force]
   sleep "$wait"
 }
 
+# Graduation sends no telemetry: a systemd drop-in puts AIDENHQ_TELEMETRY=off into the updater's service on both legs, however
+# old the installer that creates it (the baseline's own install.sh passes nothing). Direct calls below pass it by environment.
+telemetry_off() {
+  local d="${GRAD_UNIT_DROPIN:-/etc/systemd/system/aidenhq-updater.service.d}"
+  sudo mkdir -p "$d"
+  printf '[Service]\nEnvironment=AIDENHQ_TELEMETRY=off\n' | sudo tee "$d/telemetry.conf" >/dev/null
+  sudo systemctl daemon-reload 2>/dev/null || true
+}
+
 install_release() {
   local rel=$1 t=$SECONDS out="$GRAD_DIR/install-$1.log" url
   core_name "$rel"
+  telemetry_off
   curl -fsSL --retry 3 -o "$GRAD_DIR/install-$rel.sh" "https://github.com/$GITHUB_REPOSITORY/releases/download/$rel/install.sh"
   grep -q "^DEFAULT_RELEASE=$rel\$" "$GRAD_DIR/install-$rel.sh" || die "$rel's install.sh is not baked for $rel"
   log "installing $rel with its own installer (sha256 $(sha256sum "$GRAD_DIR/install-$rel.sh" | cut -c1-16)…)"
@@ -120,8 +130,8 @@ install_release() {
   api_room; end=$((SECONDS + 2400))
   for try in 1 2 3; do
     rc=0
-    OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" \
-      sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME \
+    OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" AIDENHQ_TELEMETRY=off DO_NOT_TRACK=1 \
+      sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME,AIDENHQ_TELEMETRY,DO_NOT_TRACK \
       timeout $((end - SECONDS)) sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1 || rc=$?
     limited=$([ "$rc" != 0 ] && grep -oE 'GET https://api\.github\.com/[^ ]*: (403|429)' "$out" | tail -n 1 || true)
     [ -n "$limited" ] && [ "$try" -lt 3 ] && [ $((end - SECONDS)) -gt 600 ] || break
@@ -176,7 +186,7 @@ run_update() { # release out
   local rc=0 busy=$((SECONDS + 300))
   while :; do
     rc=0
-    sudo timeout 2400 "$UPDATER" update "$1" >"$2" 2>&1 || rc=$?
+    sudo env AIDENHQ_TELEMETRY=off DO_NOT_TRACK=1 timeout 2400 "$UPDATER" update "$1" >"$2" 2>&1 || rc=$?
     [ "$rc" != 0 ] && grep -q 'another updater command is running' "$2" && [ "$SECONDS" -lt "$busy" ] || break
     log "updater lock busy; retrying"; sleep 5
   done

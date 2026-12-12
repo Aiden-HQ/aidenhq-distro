@@ -75,7 +75,7 @@ Pass options with `sh -s --`, for example `curl -fsSL https://get.aidenhq.ai | s
 | `--uninstall` | | stop AidenHQ and remove its service; its data, secrets and master key are kept |
 
 Other inputs: `AIDENHQ_OWNER_EMAIL` and `AIDENHQ_OWNER_NAME` (the board's owner account), `OPENROUTER_KEY` (the model key; the
-first-run page asks when unset) and `TS_AUTHKEY` (joins a host that is not on a tailnet, so `auto` picks `tailscale`). Secrets go
+first-run page asks when unset) and `TS_AUTHKEY` (joins a host that is not on a tailnet, so `auto` picks `tailscale`). `AIDENHQ_TELEMETRY=off` or `DO_NOT_TRACK=1` opts out of product telemetry; the installer passes both to the updater (and into the Mac VM, where it also sets `AIDENHQ_HOST_KIND=mac-vm`). Secrets go
 to the updater through root-only files in `/run`, written over a pipe and deleted afterwards, never argv.
 
 ## Re-runs, updates and logs

@@ -16,6 +16,7 @@
 #   --reset <email>        end that owner's sessions and lift a lockout; prints a recovery link
 #   --release <name>       a release other than the baked one (its manifest is then checked against the file at its tag only by the updater)
 #   --release-file <file>  the manifest file (AIDENHQ_RELEASE_FILE)
+#   AIDENHQ_TELEMETRY=off, DO_NOT_TRACK=1  opt out of product telemetry; passed to the updater (and into the Mac VM)
 # Secrets (OPENROUTER_KEY, TS_AUTHKEY) are passed through root-only files under /run that are deleted afterwards, never argv.
 set -eu
 
@@ -422,6 +423,11 @@ mac_inner() {
     fetch "https://github.com/$REPO/releases/download/$DEFAULT_RELEASE/install.sh" "$WORK/install.sh"; src="$WORK/install.sh"
   fi
   (umask 077; : >"$WORK/secrets")
+  printf 'AIDENHQ_HOST_KIND="mac-vm"\n' >>"$WORK/secrets"
+  for k in AIDENHQ_TELEMETRY DO_NOT_TRACK; do
+    eval "v=\${$k:-}"
+    case "$v" in "" | *[!A-Za-z0-9._-]*) ;; *) printf '%s="%s"\n' "$k" "$v" >>"$WORK/secrets" ;; esac   # optional: an unusual value is left out
+  done
   for k in OPENROUTER_KEY TS_AUTHKEY; do
     eval "v=\${$k:-}"
     [ -z "$v" ] || { case "$v" in *[!A-Za-z0-9._:@/+=-]*) die "$k holds a character the installer will not pass to the VM" ;; esac; printf '%s="%s"\n' "$k" "$v" >>"$WORK/secrets"; }
@@ -481,7 +487,7 @@ main() {
   # to the updater's own selection: it takes every stop on its way, so a rerun never jumps past one (a pinned name would).
   [ "$NAME" != "$DEFAULT_RELEASE" ] || [ -n "$RELEASE" ] || as_root test -e "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}" || set -- "$@" --release "$NAME"
   # shellcheck disable=SC2154
-  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" "$BIN" "$@"
+  as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" AIDENHQ_TELEMETRY="${AIDENHQ_TELEMETRY:-}" DO_NOT_TRACK="${DO_NOT_TRACK:-}" AIDENHQ_HOST_KIND="${AIDENHQ_HOST_KIND:-}" "$BIN" "$@"
 }
 
 main "$@"

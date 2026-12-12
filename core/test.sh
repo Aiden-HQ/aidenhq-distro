@@ -65,7 +65,7 @@ case "\$1" in
   --version) echo "limactl version 2.3.0" ;;
   list) [ ! -e "$work/log/vm-up" ] || echo Running ;;
   --tty=false) case "\$2" in start) cp "\$5" "$work/log/template.yaml"; : >"$work/log/vm-up" ;; esac ;;
-  shell) cat >/dev/null 2>&1 || : ;;
+  shell) case "\$*" in *aidenhq-install.env*) cat >>"$work/log/vm-stdin" ;; *) cat >/dev/null 2>&1 || : ;; esac ;;
 esac
 exit 0
 EOF
@@ -144,6 +144,9 @@ cp "$work/updater" "$work/assets/aidenhq-updater-linux-amd64"
 
 # 3b. The owner's name reaches the updater whole (it holds a space), so the first-run page can prefill it.
 if (AIDENHQ_OWNER_NAME="Ada Lovelace"; export AIDENHQ_OWNER_NAME; run) && grep -qx 'AIDENHQ_OWNER_NAME=Ada Lovelace' "$work/log/updater-env"; then ok "AIDENHQ_OWNER_NAME reaches the updater whole"; else bad "owner name: $(cat "$work/out") / $(cat "$work/log/updater-env" 2>/dev/null)"; fi
+
+# 3b1. The telemetry opt-out and the host kind reach the updater (empty when unset, so the updater treats them as absent).
+if (AIDENHQ_TELEMETRY=off; DO_NOT_TRACK=1; export AIDENHQ_TELEMETRY DO_NOT_TRACK; run) && grep -qx 'AIDENHQ_TELEMETRY=off' "$work/log/updater-env" && grep -qx 'DO_NOT_TRACK=1' "$work/log/updater-env" && grep -qx 'AIDENHQ_HOST_KIND=' "$work/log/updater-env"; then ok "AIDENHQ_TELEMETRY and DO_NOT_TRACK reach the updater"; else bad "telemetry env: $(cat "$work/out") / $(cat "$work/log/updater-env" 2>/dev/null)"; fi
 
 # 3b2. The operator's SSH session reaches the updater (sudo drops SSH_CONNECTION), for the install and for --link, so a local
 # install's printed tunnel names this host.
@@ -282,6 +285,11 @@ rm -f "$work/tun/exposure.json" "$work/tun/switch.json"
 mkdir -p "$work/home"
 (FAKE_OS=Darwin; HOME="$work/home"; export FAKE_OS HOME; run) || true
 if grep -q 'guestPort: 3121' "$work/log/template.yaml" 2>/dev/null && grep -q 'guestPort: 3130' "$work/log/template.yaml" && ! grep -q 'guestPort: 3120\|guestPort: 8200\|guestPort: 5432' "$work/log/template.yaml" && grep -q 'vmType: vz' "$work/log/template.yaml" && [ -f "$work/home/Library/LaunchAgents/ai.aidenhq.vm.plist" ]; then ok "the Mac path forwards only 3121 and 3130 into the VM and starts it at login"; else bad "mac: $(cat "$work/log/template.yaml" 2>/dev/null | head -5)"; fi
+
+if grep -qx 'AIDENHQ_HOST_KIND="mac-vm"' "$work/log/vm-stdin" 2>/dev/null; then ok "the Mac path tells the updater inside the VM its host kind is mac-vm"; else bad "mac host kind: not in the VM's env file"; fi
+rm -f "$work/log/vm-stdin"
+(FAKE_OS=Darwin; HOME="$work/home"; AIDENHQ_TELEMETRY=off; DO_NOT_TRACK=1; export FAKE_OS HOME AIDENHQ_TELEMETRY DO_NOT_TRACK; run) || true
+if grep -qx 'AIDENHQ_TELEMETRY="off"' "$work/log/vm-stdin" 2>/dev/null && grep -qx 'DO_NOT_TRACK="1"' "$work/log/vm-stdin"; then ok "the Mac path passes the telemetry opt-out into the VM"; else bad "mac telemetry: not in the VM's env file"; fi
 
 # 6b. Without limactl, Lima is downloaded, and a download whose sha256 is not the pinned one is refused before it is unpacked.
 mv "$stubs/limactl" "$work/limactl.stub"

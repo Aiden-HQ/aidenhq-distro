@@ -27,6 +27,7 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
   // sudo and timeout pass straight through (their flags dropped); curl hands out the fake installer.
   exe(join(bin, "sudo"), 'while [ "${1#--}" != "$1" ]; do shift; done; exec "$@"');
   exe(join(bin, "timeout"), 'shift; exec "$@"');
+  exe(join(bin, "systemctl"), "exit 0");
   // curl: GitHub's rate_limit answer from \`ratelimit\` (its core count and reset), or the fake installer for a download.
   writeFileSync(join(d, "ratelimit"), JSON.stringify({ resources: { core: { remaining: o.remaining ?? 60, reset: Math.floor(Date.now() / 1000) - 100 } } }));
   exe(join(bin, "curl"), `case "$*" in *rate_limit*) cat "${join(d, "ratelimit")}"; exit 0 ;; esac; while [ "$1" != -o ]; do shift; done; cp "${join(d, "install.sh")}" "$2"`);
@@ -34,7 +35,7 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
   exe(
     join(d, "updater"),
     `case "$1" in
-  update) printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
+  update) echo "$AIDENHQ_TELEMETRY" >${JSON.stringify(join(d, "update-telemetry"))}; printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
   status) f=${JSON.stringify(join(d, "states"))}; line=$(head -n 1 "$f"); echo "$line" | tee ${JSON.stringify(join(d, "state.json"))}; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
 esac`,
   );
@@ -45,18 +46,20 @@ esac`,
     `DEFAULT_RELEASE=${REL}
 f=${JSON.stringify(join(d, "installs"))}; line=$(head -n 1 "$f"); [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"
 echo "$line" >>${JSON.stringify(join(d, "install-runs"))}
+echo "$AIDENHQ_TELEMETRY" >${JSON.stringify(join(d, "install-telemetry"))}
 case "$line" in ok*) echo AIDENHQ_SETUP_URL=http://localhost:3121/setup?token=x; echo AIDENHQ_BOARD_URL=http://localhost:3121 ;; *) echo "$line"; exit 1 ;; esac
 `,
   );
   const run = (args: string[], extra: Record<string, string> = {}) => {
     const r = Bun.spawnSync(["bash", HOST, ...args], {
-      env: { ...process.env, ...extra, PATH: `${bin}:${process.env.PATH}`, GRAD_DIR: join(d, "grad"), PHASE: "upgrade", GRAD_UPDATER: join(d, "updater"), GRAD_STATE: join(d, "state.json"), GRAD_POLL: "0", GITHUB_ACTIONS: "" },
+      env: { ...process.env, ...extra, PATH: `${bin}:${process.env.PATH}`, GRAD_DIR: join(d, "grad"), PHASE: "upgrade", GRAD_UPDATER: join(d, "updater"), GRAD_STATE: join(d, "state.json"), GRAD_UNIT_DROPIN: join(d, "dropin"), AIDENHQ_TELEMETRY: "on", GRAD_POLL: "0", GITHUB_ACTIONS: "" },
     });
     return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
   };
   const check = (name: string) => JSON.parse(readFileSync(join(d, "grad", "checks", `${name}.json`), "utf8")) as { ok: boolean | null; note: string };
   const left = () => readFileSync(join(d, "states"), "utf8").trim().split("\n");
-  return { run, check, left, runs: () => readFileSync(join(d, "install-runs"), "utf8").trim().split("\n") };
+  const read = (f: string) => readFileSync(join(d, f), "utf8").trim();
+  return { read, run, check, left, runs: () => readFileSync(join(d, "install-runs"), "utf8").trim().split("\n") };
 }
 
 // A status line, and the state file's settled mark the updater writes beside it once the run's finishing steps are done.
@@ -117,3 +120,13 @@ test("an installer GitHub's API rate-limits waits for the limit's reset and is t
   expect(r.code).toBe(0);
   expect(r.out).toContain("has 3 calls left for this address: waiting");
 }, 60_000);
+
+test("graduation forces telemetry off: a service drop-in, the installer's environment and the update's sudo call", () => {
+  const i = world();
+  expect(i.run(["install", REL]).code).toBe(0);
+  expect(i.read("dropin/telemetry.conf")).toBe("[Service]\nEnvironment=AIDENHQ_TELEMETRY=off");
+  expect(i.read("install-telemetry")).toBe("off");
+  const u = world({ states: [st(REL, "good"), st(REL, "good", true)] });
+  expect(u.run(["update", REL]).code).toBe(0);
+  expect(u.read("update-telemetry")).toBe("off");
+});
