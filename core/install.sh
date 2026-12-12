@@ -4,8 +4,8 @@
 # host, fetches the release's manifest and the updater binary for this CPU, verifies both by sha256 BEFORE running anything it
 # fetched, installs the updater and hands over to `aidenhq-updater install`, which does the rest. Nothing serves this file at
 # get.aidenhq.ai serves the stable channel's newest release's baked copy (web/worker.js); each release's own asset URL serves its own.
-#   --exposure <mode>      auto (default), local, public, tailscale or cloudflare        AIDENHQ_EXPOSURE
-#   --domain <name>        the domain for cloudflare                                      AIDENHQ_DOMAIN
+#   --exposure <mode>      auto (default), local, public or tailscale (cloudflare: retired)  AIDENHQ_EXPOSURE
+#   --domain <name>        the domain for a host still on cloudflare                      AIDENHQ_DOMAIN
 #   --no-tailscale         leave Tailscale out
 #   --one-click            fail instead of falling back to local; needs --setup-token-hash AIDENHQ_ONE_CLICK=1
 #   --setup-token-hash <h> sha256 hex of the setup token the caller holds                 AIDENHQ_SETUP_TOKEN_HASH
@@ -66,7 +66,7 @@ parse_args() {
     shift
   done
   case "$EXPOSURE" in auto | local | public | tailscale | cloudflare) ;; *) die "--exposure is auto, local, public, tailscale or cloudflare" ;; esac
-  [ "$EXPOSURE" != cloudflare ] || printf 'warning: --exposure cloudflare needs the tunnel credentials (cloudflared_credentials.json) already in the vault; a fresh install has none, so the switch fails until they exist. Use public, tailscale or local for a new install\n' >&2
+  [ "$EXPOSURE" != cloudflare ] || printf 'warning: the cloudflare exposure is retired: only a host already on it keeps it, and the updater refuses it for any other. Use tailscale or public\n' >&2
   if [ "$ONE_CLICK" = 1 ]; then
     case "$TOKEN_HASH" in *[!0-9a-f]* | "") die "--one-click needs --setup-token-hash <64 hex characters>" ;; esac
     [ ${#TOKEN_HASH} = 64 ] || die "--one-click needs --setup-token-hash <64 hex characters>"
@@ -178,11 +178,52 @@ legacy_root() {
     printf '%s' "$dir"; return 0
   done
 }
+# The release that carries the legacy cutover (its manifest names "legacy"): the requested release itself, else the first one found by
+# following `min_from` (a checkpoint only holds the hop back and need not carry it, but the chain ends at one).
+cutover_release() { # first-release: prints the release, or dies when no release in the chain carries the cutover
+  cur="$1"; hops=0
+  while :; do
+    hops=$((hops + 1))
+    [ "$hops" -le 50 ] || die "no published release carries the legacy cutover any more: this server's legacy AidenHQ can't be moved onto the new core by $NAME"
+    [ -f "$WORK/$cur.json" ] || fetch "https://github.com/$REPO/releases/download/$cur/$cur.json" "$WORK/$cur.json"
+    if grep -q '^[[:space:]]*"legacy": "' "$WORK/$cur.json"; then printf '%s' "$cur"; return 0; fi
+    nxt=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$cur.json" | head -n 1)
+    [ -n "$nxt" ] && [ "$nxt" != "$cur" ] || die "no published release carries the legacy cutover any more: this server's legacy AidenHQ can't be moved onto the new core by $NAME"
+    cur="$nxt"
+  done
+}
 check_checkpoint() {
   MIN_FROM=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$NAME.json" | head -n 1)
   [ -n "$MIN_FROM" ] || return 0
   LROOT=$(legacy_root)
-  [ -z "$LROOT" ] || die "$NAME needs $MIN_FROM installed first, and this server runs a legacy AidenHQ ($LROOT): it moves onto the new core through that checkpoint. Run $MIN_FROM's own updater: aidenhq-updater cutover --legacy-root '$(printf '%s' "$LROOT" | sed "s/'/'\\\\''/g")' --release $MIN_FROM"
+  [ -z "$LROOT" ] || {
+    CUT=$(cutover_release "$NAME") || exit 1
+    cmd="aidenhq-updater cutover --legacy-root '$(printf '%s' "$LROOT" | sed "s/'/'\\\\''/g")' --release $CUT"
+    [ "$CUT" != "$NAME" ] || die "this server runs a legacy AidenHQ ($LROOT), and $NAME carries the cutover itself: it moves onto the new core through its own updater, not this installer. Run $NAME's own updater: $cmd"
+    die "$NAME needs $MIN_FROM installed first, and this server runs a legacy AidenHQ ($LROOT): it moves onto the new core through the cutover release $CUT. Run $CUT's own updater: $cmd"
+  }
+}
+
+# The cloudflare exposure is retired. A host still on it (its stored exposure, or a switch in progress toward or from it) must switch
+# to tailscale or public before it takes a release that no longer ships cloudflared: that release would leave the board without its
+# route, and the updater would be replaced before it could say so. Data-driven on the target's manifest (an `images.cloudflared` line).
+# A dry run never prompts: it reads the root-only state with `sudo -n` and says so when it could not.
+state_has_tunnel() { # file
+  if [ "$DRY" = 1 ] && [ "$(id -u)" != 0 ]; then
+    [ -e "$1" ] || sudo -n test -e "$1" 2>/dev/null || { [ "${tunnel_note:-}" = 1 ] || say "note: the exposure state needs root to read; the real run checks it"; tunnel_note=1; return 1; }
+    sudo -n grep -Eq '"mode"[[:space:]]*:[[:space:]]*"cloudflare"' "$1" 2>/dev/null
+  else
+    as_root grep -Eq '"mode"[[:space:]]*:[[:space:]]*"cloudflare"' "$1" 2>/dev/null
+  fi
+}
+check_tunnel() {
+  grep -q '^[[:space:]]*"cloudflared": "' "$WORK/$NAME.json" && return 0
+  dir=$(dirname "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}")
+  for f in exposure.json switch.json; do
+    if state_has_tunnel "$dir/$f"; then
+      die "$NAME no longer ships cloudflared, and this host still serves the board through a Cloudflare tunnel: switch the exposure to tailscale or public first (the Board access setting), then run this installer again"
+    fi
+  done
 }
 
 get_updater() {
@@ -511,6 +552,7 @@ main() {
   detect_arch
   get_release
   check_checkpoint
+  check_tunnel
   if [ "$DRY" = 1 ]; then
     say "dry run: $NAME (distro commit ${RELEASE_COMMIT:-unbaked}) checks out: manifest sha256 verified, updater linux-$ARCH sha256 $UPDATER_SHA; nothing was installed"
     return 0

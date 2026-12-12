@@ -49,6 +49,7 @@ printf 'Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/x 1 1 %s 1%
 EOF
 cat >"$stubs/sudo" <<EOF
 #!/bin/sh
+[ "\$1" != -n ] || shift
 exec "\$@"
 EOF
 # Docker's own usage for an installed host: images, containers, volumes and build cache, ~19 GB.
@@ -207,26 +208,68 @@ if (APT_GET=aidenhq-no-such-apt-get; export APT_GET; run --dry-run); then bad "a
 
 # 5. --one-click needs the setup token's hash.
 if run --one-click --dry-run; then bad "--one-click without a hash passed"; elif has "needs --setup-token-hash"; then ok "--one-click without the token hash is refused"; else bad "one-click: $(cat "$work/out")"; fi
-run --exposure cloudflare --dry-run; if has "needs the tunnel credentials"; then ok "--exposure cloudflare warns that a fresh install has no tunnel credentials"; else bad "cloudflare: $(cat "$work/out")"; fi
+run --exposure cloudflare --dry-run; if has "the cloudflare exposure is retired"; then ok "--exposure cloudflare warns that the mode is retired"; else bad "cloudflare: $(cat "$work/out")"; fi
 
-# 5b. A release past the checkpoint (its manifest's min_from) is refused on a legacy install, which is sent through the checkpoint;
-#     a host with no legacy install, a core host (its state file exists) and the checkpoint itself are not.
-PAST=core-2026.12.27
-sed "s/\"release\": \"$REL\"/\"release\": \"$PAST\",\n  \"min_from\": \"$REL\"/" "$work/$REL.json" >"$work/assets/$PAST.json"
+# 5b. A release past a checkpoint (its manifest's min_from) is refused on a legacy install, which is sent to the cutover release: the
+#     first release in the min_from chain whose manifest names "legacy". A host with no legacy install, a core host (its state file
+#     exists) and a release with no min_from are not refused. The chain is PAST -> CK (no cutover) -> CUT (the cutover).
+CUT=core-2026.12.10.22 CK=core-2026.12.13 PAST=core-2026.12.27
+sed "s/\"release\": \"$REL\"/\"release\": \"$CUT\",\n  \"legacy\": \"0123456789012345678901234567890123456789\"/" "$work/$REL.json" >"$work/assets/$CUT.json"
+sed "s/\"release\": \"$REL\"/\"release\": \"$CK\",\n  \"min_from\": \"$CUT\"/" "$work/$REL.json" >"$work/assets/$CK.json"
+sed "s/\"release\": \"$REL\"/\"release\": \"$PAST\",\n  \"min_from\": \"$CK\"/" "$work/$REL.json" >"$work/assets/$PAST.json"
 mkdir -p "$work/legacy-home/.config/systemd/user" "$work/legacy-home/aidenhq/ops"; : >"$work/legacy-home/.config/systemd/user/aidenhq-kernel.service"
 legacy() { (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/no-core-state.json"; export LEGACY_HOMES CORE_STATE; run "$@"); }
 rm -f "$work/log/updater-ran"
 if legacy --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "a legacy install jumped past the checkpoint"
-elif has "$PAST needs $REL installed first" && has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $REL" && [ ! -e "$work/log/updater-ran" ]; then ok "a legacy install is refused a release past the checkpoint and told the cutover to run"; else bad "legacy past checkpoint: $(cat "$work/out")"; fi
-if legacy --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "the dry run let a legacy install past the checkpoint"; elif has "needs $REL installed first"; then ok "the dry run refuses it too"; else bad "legacy dry run: $(cat "$work/out")"; fi
+elif has "$PAST needs $CK installed first" && has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $CUT" && ! has "release $CK" && [ ! -e "$work/log/updater-ran" ]; then ok "a legacy install is refused a release past the checkpoint and sent to the cutover release the min_from chain ends at"; else bad "legacy past checkpoint: $(cat "$work/out")"; fi
+BR=core-2026.12.10.23
+sed "s/\"release\": \"$CUT\",/\"release\": \"$BR\",\n  \"min_from\": \"$CUT\",/" "$work/assets/$CUT.json" >"$work/assets/$BR.json"
+if legacy --release "$BR" --release-file "$work/assets/$BR.json"; then bad "a legacy install jumped past the cutover"
+elif has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $BR"; then ok "a requested release that itself carries the cutover is the one named"; else bad "requested bridge: $(cat "$work/out")"; fi
+if legacy --release "$CK" --release-file "$work/assets/$CK.json"; then bad "a legacy install jumped past the cutover"
+elif has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $CUT"; then ok "a checkpoint that names the cutover release directly sends the legacy install there"; else bad "legacy one hop: $(cat "$work/out")"; fi
+sed "s/\"release\": \"$CUT\",/\"release\": \"$CUT\",\n  \"legacy_gone\": 1,/;/\"legacy\":/d" "$work/assets/$CUT.json" >"$work/assets/$CUT.json.nolegacy"
+cp "$work/assets/$CUT.json" "$work/assets/$CUT.json.good"; cp "$work/assets/$CUT.json.nolegacy" "$work/assets/$CUT.json"
+if legacy --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "a legacy install was let through when no release carries the cutover"
+elif has "no published release carries the legacy cutover any more" && ! has "cutover --legacy-root"; then ok "when no release in the chain carries the cutover, a legacy install is told so"; else bad "no cutover in chain: $(cat "$work/out")"; fi
+cp "$work/assets/$CUT.json.good" "$work/assets/$CUT.json"
+if legacy --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "the dry run let a legacy install past the checkpoint"; elif has "needs $CK installed first"; then ok "the dry run refuses it too"; else bad "legacy dry run: $(cat "$work/out")"; fi
 if (CORE_STATE="$work/no-core-state.json"; LEGACY_HOMES="$work/none"; export CORE_STATE LEGACY_HOMES; run --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"); then ok "a host with no legacy install installs a release past the checkpoint"; else bad "fresh past checkpoint: $(cat "$work/out")"; fi
 : >"$work/core-state.json"
 if (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/core-state.json"; export LEGACY_HOMES CORE_STATE; run --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"); then ok "a core host with a legacy leftover is left to the updater's own rule"; else bad "core host: $(cat "$work/out")"; fi
 mkdir -p "$work/my aiden/ops"; printf 'AIDENHQ_DIR=%s\n' "$work/my aiden" >"$work/legacy-home/.config/aidenhq-checkout.env"
-if legacy --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "a legacy install with a custom checkout jumped"; elif has "aidenhq-updater cutover --legacy-root '$work/my aiden' --release $REL"; then ok "a legacy install with a custom checkout is found by its unit and told that checkout"; else bad "custom checkout: $(cat "$work/out")"; fi
+if legacy --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "a legacy install with a custom checkout jumped"; elif has "aidenhq-updater cutover --legacy-root '$work/my aiden' --release $CUT"; then ok "a legacy install with a custom checkout is found by its unit and told that checkout"; else bad "custom checkout: $(cat "$work/out")"; fi
 printf 'AIDENHQ_DIR=%s\n' "$work/gone" >"$work/legacy-home/.config/aidenhq-checkout.env"
 if legacy --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"; then ok "a leftover legacy unit with no checkout does not block an install"; else bad "leftover unit: $(cat "$work/out")"; fi
-if legacy --dry-run; then ok "the checkpoint itself (no min_from) is installable on a legacy host"; else bad "checkpoint release: $(cat "$work/out")"; fi
+if legacy --dry-run; then ok "a release with no min_from is installable on a legacy host"; else bad "checkpoint release: $(cat "$work/out")"; fi
+
+# 5c. The cloudflare exposure is retired: a host whose stored exposure (or open switch, either side) is cloudflare is refused a release
+#     that no longer ships cloudflared before the updater binary is fetched or replaced; a release that still pins cloudflared, and a
+#     host on tailscale, are not refused. The fixture releases carry no cloudflared pin, like the first one after the checkpoint.
+NEXT=core-2026.12.28
+sed "s/\"release\": \"$REL\"/\"release\": \"$NEXT\",\n  \"images\": {\n    \"cloudflared\": \"docker.io\/cloudflare\/cloudflared@sha256:0\"\n  }/" "$work/$REL.json" >"$work/assets/$NEXT.json"
+mkdir -p "$work/tun"; : >"$work/tun/state.json"
+tun() { (CORE_STATE="$work/tun/state.json"; export CORE_STATE; run "$@"); }
+tunnel_refused() { # why: the run is refused, and no updater was downloaded
+  rm -f "$work/log/curl" "$work/log/updater-env"
+  if tun; then bad "$1: a tunnel host took a release without cloudflared"
+  elif has "switch the exposure to tailscale or public first" && ! grep -q 'aidenhq-updater-linux' "$work/log/curl" && [ ! -e "$work/log/updater-env" ]; then ok "$1: refused before the updater binary is fetched or replaced"
+  else bad "$1: $(cat "$work/out")"; fi
+}
+printf '{\n  "mode": "cloudflare",\n  "domain": "example.test"\n}\n' >"$work/tun/exposure.json"
+tunnel_refused "a stored cloudflare exposure"
+if tun --dry-run; then bad "the dry run let a tunnel host through"; elif has "switch the exposure to tailscale or public first"; then ok "the dry run reports the required exposure switch"; else bad "tunnel dry run: $(cat "$work/out")"; fi
+printf '{\n  "mode": "tailscale",\n  "name": "h.ts.net",\n  "ip": "100.64.0.1"\n}\n' >"$work/tun/exposure.json"
+rm -f "$work/log/curl" "$work/log/updater-env"
+if tun && [ -s "$work/log/updater-env" ]; then ok "a host on tailscale takes a release without cloudflared"; else bad "tailscale host: $(cat "$work/out")"; fi
+printf '{\n  "previous": {\n    "mode": "cloudflare",\n    "domain": "example.test"\n  },\n  "next": {\n    "mode": "tailscale",\n    "name": "h.ts.net",\n    "ip": "100.64.0.1"\n  }\n}\n' >"$work/tun/switch.json"
+tunnel_refused "a switch open away from cloudflare"
+printf '{\n  "previous": {\n    "mode": "tailscale",\n    "name": "h.ts.net",\n    "ip": "100.64.0.1"\n  },\n  "next": {\n    "mode": "cloudflare",\n    "domain": "example.test"\n  }\n}\n' >"$work/tun/switch.json"
+tunnel_refused "a switch open toward cloudflare"
+printf '{\n  "mode": "cloudflare",\n  "domain": "example.test"\n}\n' >"$work/tun/exposure.json"
+rm -f "$work/log/curl" "$work/log/updater-env"
+if tun --release "$NEXT" --release-file "$work/assets/$NEXT.json" && [ -s "$work/log/updater-env" ]; then ok "a tunnel host takes a release that still pins cloudflared"; else bad "pinned cloudflared: $(cat "$work/out")"; fi
+rm -f "$work/tun/exposure.json" "$work/tun/switch.json"
 
 # 6. The Mac path makes the Lima VM with only 3121 and 3130 forwarded (an existing limactl is used), and starts it at login.
 mkdir -p "$work/home"
