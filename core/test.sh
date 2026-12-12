@@ -187,12 +187,19 @@ if grep -qx -- "--release" "$work/log/updater-env" && grep -qx "$REL" "$work/log
 rm -f "$work/log/updater-env"; : >"$work/core-state-rerun.json"
 if (CORE_STATE="$work/core-state-rerun.json"; export CORE_STATE; run) && [ -s "$work/log/updater-env" ] && ! grep -qx -- "--release" "$work/log/updater-env" && ! grep -qx "$REL" "$work/log/updater-env"; then ok "a rerun on a core host leaves the release to the updater's stop selection"; else bad "rerun pin: $(cat "$work/out") / $(cat "$work/log/updater-env" 2>/dev/null)"; fi
 
-# 4. Host refusals, each named: not systemd, not apt, not noble, little RAM, little disk.
+# 4. Host refusals, each named: not systemd, not apt, not noble/resolute/trixie, little RAM, little disk.
 rmdir "$work/systemd"
 if run --dry-run; then bad "a non-systemd host passed"; elif has "does not run systemd"; then ok "a host without systemd is refused"; else bad "systemd: $(cat "$work/out")"; fi
 mkdir -p "$work/systemd"
 printf 'UBUNTU_CODENAME=jammy\n' >"$work/os-release"
-if run --dry-run; then bad "jammy passed"; elif has "not supported: use Ubuntu 24.04"; then ok "an unsupported release is refused"; else bad "os: $(cat "$work/out")"; fi
+if run --dry-run; then bad "jammy passed"; elif has "not supported: use Ubuntu 24.04 (noble), Ubuntu 26.04 (resolute) or Debian 13 (trixie)"; then ok "an unsupported release is refused"; else bad "os: $(cat "$work/out")"; fi
+printf 'UBUNTU_CODENAME=resolute\n' >"$work/os-release"
+if run --dry-run; then ok "resolute is accepted"; else bad "resolute refused: $(cat "$work/out")"; fi
+# Debian sets VERSION_CODENAME only.
+printf 'ID=debian\nVERSION_CODENAME=trixie\n' >"$work/os-release"
+if run --dry-run; then ok "trixie is accepted"; else bad "trixie refused: $(cat "$work/out")"; fi
+printf 'VERSION_CODENAME=bookworm\n' >"$work/os-release"
+if run --dry-run; then bad "bookworm passed"; elif has "'bookworm' is not supported"; then ok "Debian 12 is refused by its VERSION_CODENAME"; else bad "bookworm: $(cat "$work/out")"; fi
 printf 'UBUNTU_CODENAME=noble\n' >"$work/os-release"
 printf 'MemTotal:       2000000 kB\n' >"$work/meminfo"
 if run --dry-run; then bad "2 GB passed"; elif has "less than 6 GB of RAM"; then ok "less than 6 GB of RAM is refused"; else bad "ram: $(cat "$work/out")"; fi

@@ -1,6 +1,6 @@
 # Install AidenHQ your way.
 
-> Install AidenHQ by asking your AI coding agent, or with one command on an Ubuntu 24.04 server or a Mac. Requirements, what you need first, what happens next, and what it costs to run.
+> Install AidenHQ by asking your AI coding agent, or with one command on an Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server or a Mac. Requirements, what you need first, what happens next, and what it costs to run.
 
 Ask your AI coding agent to do it, or run one command yourself, on a fresh Linux server you own or on your Mac. Either
 way you get a one-time link to finish setup in your browser.
@@ -12,7 +12,7 @@ AidenHQ, checks every step and hands you your link:
 Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md
 ```
 
-**Or run one command** on a fresh Ubuntu 24.04 server, or on your Mac:
+**Or run one command** on a fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or on your Mac:
 
 ```sh
 curl -fsSL https://get.aidenhq.ai | sh
@@ -56,7 +56,7 @@ Prefer to read first? The setup guide covers the install, the one-time sign-in l
 
 A modest server runs the whole workspace. Reach it over HTTPS on its own address, or on your private network.
 
-- **Server:** Ubuntu 24.04 with systemd
+- **Server:** Ubuntu 24.04, Ubuntu 26.04 or Debian 13, with systemd
 - **Size:** 2 cores, 6 GB memory, 60 GB disk. Recommended: 4 cores, 8 GB, 100 GB
 - **Access:** SSH with a key, as root or a user with sudo
 - **Or a Mac:** macOS 13 or later, 12 GB memory and 60 GB free. It runs in a lightweight Linux VM
@@ -92,4 +92,4 @@ Installing AidenHQ for someone? Follow [prompt.md](https://aidenhq.ai/prompt.md)
 
 ---
 
-Install: `curl -fsSL https://get.aidenhq.ai | sh` on an Ubuntu 24.04 server, or ask your coding agent to follow [prompt.md](https://aidenhq.ai/prompt.md). Home: [aidenhq.ai](https://aidenhq.ai/index.md). All pages: [llms.txt](https://aidenhq.ai/llms.txt).
+Install: `curl -fsSL https://get.aidenhq.ai | sh` on an Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or ask your coding agent to follow [prompt.md](https://aidenhq.ai/prompt.md). Home: [aidenhq.ai](https://aidenhq.ai/index.md). All pages: [llms.txt](https://aidenhq.ai/llms.txt).

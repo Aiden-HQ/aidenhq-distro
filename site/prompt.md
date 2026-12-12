@@ -30,7 +30,7 @@ Ask only these two things, in one message (skip any you already know):
 
 - **Where:** a server (an SSH target such as `admin@203.0.113.10`) or this machine. If the user has no server, help
   them rent one from any provider (Ubuntu 24.04, 4 cores, 8 GB, 100 GB, with their SSH key). Requirements: Ubuntu
-  24.04 with systemd; 2+ cores, 6+ GB RAM, 60+ GB free disk; reachable with an SSH **key**
+  24.04, Ubuntu 26.04 or Debian 13, with systemd; 2+ cores, 6+ GB RAM, 60+ GB free disk; reachable with an SSH **key**
   as root or as a user with passwordless sudo. "This machine" means you are already on a Linux server, or it is their
   Mac (above). When the context makes it obvious, decide and say so instead of asking.
 - **The owner's email:** the board's owner account is created for it. Fill it in yourself when you know it.
@@ -162,7 +162,7 @@ it (`sudo tailscale up`), then run the installer again with `--exposure tailscal
 ## If something goes wrong
 
 - `error: this machine cannot run AidenHQ:` (CPU, RAM, disk, systemd or OS): this server can't host AidenHQ. Ask for
-  another (Ubuntu 24.04).
+  another (Ubuntu 24.04, Ubuntu 26.04 or Debian 13).
 - `could not download …` or `the release file's sha256 is …`: check outbound HTTPS to github.com and ghcr.io, then rerun;
   a sha256 mismatch that persists means a tampered or truncated download: stop and tell the user.
 - `sudo: a password is required`: connect as root, or give that user passwordless sudo.

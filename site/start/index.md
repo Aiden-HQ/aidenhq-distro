@@ -13,7 +13,7 @@ AidenHQ, checks every step and hands you your link:
 Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md
 ```
 
-**Or run one command** on a fresh Ubuntu 24.04 server, or on your Mac:
+**Or run one command** on a fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or on your Mac:
 
 ```sh
 curl -fsSL https://get.aidenhq.ai | sh

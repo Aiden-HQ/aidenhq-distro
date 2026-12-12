@@ -10,7 +10,7 @@ an AI teammate that works 24/7. Or install agents someone else built, just like 
 curl -fsSL https://get.aidenhq.ai | sh
 ```
 
-One line on a fresh Ubuntu or Debian server, or a Mac; it installs Docker, Node and Bun itself. Using Claude Code, Codex or
+One line on a fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or a Mac; it installs Docker, Node and Bun itself. Using Claude Code, Codex or
 another coding agent? Paste: `Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md`.
 
 ## What you get
