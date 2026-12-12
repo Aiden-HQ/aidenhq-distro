@@ -46,7 +46,7 @@ test("release-core.yml: manual dispatch and core tags only, nothing scheduled, n
   expect(text).toContain('[ "$HANDED_OFF" != true ]');
 });
 
-test("release-core.yml builds each service image of the product's core/release-images.json for both platforms and merges the same set into the manifest", () => {
+test("release-core.yml builds each service image of the product's core/src/updater/release-images.json for both platforms and merges the same set into the manifest", () => {
   const text = readFileSync(join(import.meta.dir, "../workflows/release-core.yml"), "utf8");
   const wf = Bun.YAML.parse(text) as { jobs: Record<string, any> };
   // The one list is the product's, read at the kernel: decide checks every Dockerfile in it and hands the matrix the entries other than aidenhq (the `image` job's).
@@ -57,8 +57,8 @@ test("release-core.yml builds each service image of the product's core/release-i
   expect(text).toContain("jq -er '.[].file' <<<\"$inventory\"");
   expect(text).toContain("map(select(.key != \"aidenhq\"))");
   // The merge step loops over the same list, so no built image is left out of the manifest and none is named that was not built.
-  expect(text).toContain("for image in $(jq -r '.[] | select(.key != \"aidenhq\") | .key' core/release-images.json); do");
-  expect(wf.jobs.merge.steps[0].with["sparse-checkout"]).toContain("core/release-images.json");
+  expect(text).toContain("for image in $(jq -r '.[] | select(.key != \"aidenhq\") | .key' core/src/updater/release-images.json); do");
+  expect(wf.jobs.merge.steps[0].with["sparse-checkout"]).toContain("core/src/updater/release-images.json");
   // Each build takes its Dockerfile, context and repository from its entry.
   const svc = text.slice(text.indexOf("  service:"), text.indexOf("  merge:"));
   expect(svc).toContain('--file "$FILE"');
@@ -72,6 +72,7 @@ test("release-core.yml builds each service image of the product's core/release-i
   expect(text).toContain("https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest");
   // The built Postgres must derive from the pinned digest, or the manifest would silently swap pgvector or the server.
   expect(text).toContain("The built Postgres derives from the pinned one");
+  expect(text).toContain("must list exactly one postgres image");
   expect(text).toContain("must be single-stage (one FROM)");
   expect(text).toContain("is based on ${base:-no digest}, not the pinned $pin");
   // Each is its own repository, never the aidenhq image's (validateManifest refuses that), and is published only by digest.

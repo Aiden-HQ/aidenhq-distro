@@ -68,19 +68,19 @@ jobs:
           printf '%s' "$KERNEL" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::kernel must be a full 40-hex sha"; exit 1; }
           bun .github/core/cut.ts check-kernel "$KERNEL"
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
-      # core/release-images.json at the kernel is the one list of the official images (the product's dev builds read it too): every
+      # core/src/updater/release-images.json at the kernel is the one list of the official images (the product's dev builds read it too): every
       # Dockerfile it names must exist. The service matrix below is that list without `aidenhq`, which the `image` job builds.
       - name: The product has what a core release builds
         id: have
         run: |
           raw() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github.raw+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$1?ref=$KERNEL"; }
-          inventory=$(raw core/release-images.json) || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no core/release-images.json yet"; exit 1; }
+          inventory=$(raw core/src/updater/release-images.json) || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no core/src/updater/release-images.json yet"; exit 1; }
           for f in core/Dockerfile core/bin/updater.ts core/release-pins.json $(jq -er '.[].file' <<<"$inventory"); do
             printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
               | curl -fsS -o /dev/null -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$f?ref=$KERNEL" \
               || { echo "::error::Aiden-HQ/AidenHQ@$KERNEL has no $f yet"; exit 1; }
           done
-          jq -e 'map(select(.key == "aidenhq" and .file == "core/Dockerfile" and .ctx == "." and .repo == "ghcr.io/aiden-hq/aidenhq")) | length == 1' <<<"$inventory" >/dev/null || { echo "::error::core/release-images.json must list aidenhq as core/Dockerfile built from the root"; exit 1; }
+          jq -e 'map(select(.key == "aidenhq" and .file == "core/Dockerfile" and .ctx == "." and .repo == "ghcr.io/aiden-hq/aidenhq")) | length == 1' <<<"$inventory" >/dev/null || { echo "::error::core/src/updater/release-images.json must list aidenhq as core/Dockerfile built from the root"; exit 1; }
           echo "services=$(jq -c 'map(select(.key != "aidenhq"))' <<<"$inventory")" >> "$GITHUB_OUTPUT"
       # The built Postgres replaces the pinned upstream one in the manifest, so it must derive from exactly that pin: a kernel whose
       # Dockerfile bases on another digest would silently move installs to a different pgvector or server.
@@ -88,10 +88,11 @@ jobs:
         run: |
           raw() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github.raw+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$GITHUB_API_URL/repos/Aiden-HQ/AidenHQ/contents/$1?ref=$KERNEL"; }
           pin=$(raw core/release-pins.json | jq -er '.images.postgres | capture("@(?<d>sha256:[0-9a-f]{64})$").d') || { echo "::error::core/release-pins.json images.postgres is not a digest pin"; exit 1; }
-          froms=$(raw core/postgres/Dockerfile | grep -E '^FROM ')
-          [ "$(printf '%s\n' "$froms" | wc -l)" = 1 ] || { echo "::error::core/postgres/Dockerfile must be single-stage (one FROM): the build publishes its last stage"; exit 1; }
+          pgfile=$(raw core/src/updater/release-images.json | jq -er '[.[] | select(.key == "postgres")] | if length == 1 then .[0].file else error("not one postgres entry") end') || { echo "::error::core/src/updater/release-images.json must list exactly one postgres image"; exit 1; }
+          froms=$(raw "$pgfile" | grep -E '^FROM ')
+          [ "$(printf '%s\n' "$froms" | wc -l)" = 1 ] || { echo "::error::$pgfile must be single-stage (one FROM): the build publishes its last stage"; exit 1; }
           base=$(printf '%s' "$froms" | grep -Eo 'sha256:[0-9a-f]{64}' | head -n 1)
-          [ "$base" = "$pin" ] || { echo "::error::core/postgres/Dockerfile at $KERNEL is based on ${base:-no digest}, not the pinned $pin: cut a kernel where they agree"; exit 1; }
+          [ "$base" = "$pin" ] || { echo "::error::$pgfile at $KERNEL is based on ${base:-no digest}, not the pinned $pin: cut a kernel where they agree"; exit 1; }
       - id: name
         run: |
           bun .github/core/cut.ts name
@@ -154,7 +155,7 @@ jobs:
   # from Primer's source at the pinned commit; it keeps ghcr.io/aiden-hq/primer-server), the CI runner, Whisper for the voice module (core/modules/voice/whisper)
   # and Primer's Postgres (core/modules/primer/db), which keep ghcr.io/aiden-hq/voice-whisper and ghcr.io/aiden-hq/primer-db, and the core Postgres (core/postgres, new package ghcr.io/aiden-hq/aidenhq-postgres, manifest key `postgres`). A service build gets no revision argument, so a service digest changes only when its code or the security week does. Their digests join the manifest's images beside
   # aidenhq, keyed by image; `foreign` (core/release-pins.json) names which image each module's service runs. The list, with each image's
-  # Dockerfile, context and repository, is the product's core/release-images.json at the kernel (decide's `services` output).
+  # Dockerfile, context and repository, is the product's core/src/updater/release-images.json at the kernel (decide's `services` output).
   service:
     needs: decide
     name: service ${{ matrix.image.key }} (${{ matrix.arch }})
@@ -219,7 +220,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             core/release-pins.json
-            core/release-images.json
+            core/src/updater/release-images.json
           sparse-checkout-cone-mode: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -262,8 +263,8 @@ jobs:
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
           # Each service image built above: its two platforms into one multi-arch image, by digest, keyed by image.
           services='{}'
-          for image in $(jq -r '.[] | select(.key != "aidenhq") | .key' core/release-images.json); do
-            arepo=$(jq -er --arg k "$image" '.[] | select(.key == $k) | .repo' core/release-images.json)
+          for image in $(jq -r '.[] | select(.key != "aidenhq") | .key' core/src/updater/release-images.json); do
+            arepo=$(jq -er --arg k "$image" '.[] | select(.key == $k) | .repo' core/src/updater/release-images.json)
             pkg=${arepo#ghcr.io/aiden-hq/}
             docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
             adigest=$(retry docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
