@@ -58,6 +58,7 @@ Run them before a PR that touches what they cover; CI (`.github/workflows/ci.yml
   channel's newest release's modules; without it the build uses `web/library-fixture.json`, for CI and local builds only; refresh the
   fixture with `node web/library.mjs --fixture <product>/core/modules`); releases need no site deploy.
 - **Package managers**: Bun is the one (pinned 1.4.5, sha256-checked in `.github/core/install-bun.sh`).
+- **The Worker** (`web/`, `wrangler.jsonc`) follows `[R:delivery.workers]` in the product's `docs/conventions-safety-delivery.md`.
 - **Supply chain**: actions by SHA, tools by version and checksum, nothing under 7 days old unless a security fix.
   Exceptions live in `.github/supply-chain-exceptions.yaml`.
 - **Keep in sync with the product**: `site/prompt.md` (its owner MCP tool names and setup steps) and the pages that
