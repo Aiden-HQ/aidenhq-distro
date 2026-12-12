@@ -2,7 +2,7 @@
 //   bun .github/core/graduate.ts select <tag> [<baseline>]   the candidate and the baseline it is updated from; outputs for the
 //                                                             workflow (GITHUB_OUTPUT)
 //   bun .github/core/graduate.ts result <dir> <tag> <baseline>   the checks two test jobs wrote, as the one result.json promote.ts takes
-//   bun .github/core/graduate.ts rebuild                  the weekly security rebuild: the stable newest's kernel and legacy sha, or `skip`
+//   bun .github/core/graduate.ts rebuild                  the weekly security rebuild: the stable newest's kernel, or `skip`
 //   bun .github/core/graduate.ts reject <tag> <run url>   mark a candidate whose checks said no (`graduation: failed <run>`)
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY.
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -110,14 +110,13 @@ if (import.meta.main) {
       const rel = (await call(`releases/tags/${encodeURIComponent(r)}`).catch(() => null)) as Rel | null;
       if (!rel || !REJECTED.test(rel.body ?? "")) { out("skip", `${r} is cut and not promoted yet`); process.exit(0); }
     }
-    const m = JSON.parse(readFileSync(manifestPath(c.newest), "utf8")) as { kernel: string; legacy?: string };
+    const m = JSON.parse(readFileSync(manifestPath(c.newest), "utf8")) as { kernel: string };
     // The rebuild only helps a kernel whose image build reads the refresh argument.
     const df = await fetch(`https://raw.githubusercontent.com/Aiden-HQ/AidenHQ/${m.kernel}/core/Dockerfile`, { signal: AbortSignal.timeout(30_000) });
     if (!df.ok) throw new Error(`the product's core/Dockerfile at ${m.kernel}: ${df.status}`);
     if (!/^ARG SECURITY_REFRESH\b/m.test(await df.text())) { out("skip", `${c.newest}'s kernel does not read SECURITY_REFRESH yet (a rebuild would change nothing)`); process.exit(0); }
     out("skip", "");
     out("kernel", m.kernel);
-    out("legacy", m.legacy ?? "");
   } else if (cmd === "reject" && a && b) {
     const rel = (await call(`releases/tags/${encodeURIComponent(a)}`)) as Rel;
     if (REJECTED.test(rel.body ?? "")) { console.log(`${a}: already marked`); process.exit(0); }

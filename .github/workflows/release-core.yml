@@ -10,7 +10,7 @@
 #   Stage 2 (the tag): the tag is on main and its file is the cut file, the kernel is still green on product main, every image is
 #   in the registry for both platforms; then `tested` = this run's URL is stamped into the asset copy, install.sh is baked, and the
 #   draft becomes a pre-release with make_latest "false" (the changelog kept, the install and tested lines added); finally latest is
-#   re-read and must be the stable channel's newest (or the legacy bridge, before the first core release is latest).
+#   re-read and must be the stable channel's newest.
 # Nothing here is scheduled (core-weekly.yml dispatches it). Stage 2's last job dispatches graduate-core on main with this tag, which
 # promotes through .github/core/promote.ts on a pass.
 # Needs the product to carry core/Dockerfile, core/bin/updater.ts and core/release-pins.json at `kernel` (phases 3b and 5); until it
@@ -30,14 +30,10 @@ on:
         required: false
         default: auto
       checkpoint:
-        description: "This release is a required stop: the one that ships the legacy cutover, or the last release with the full migration history before a baseline squash. Every later release is cut with it as min_from, so no host skips it"
+        description: "This release is a required stop: one that ships a cutover, or the last release with the full migration history before a baseline squash. Every later release is cut with it as min_from, so no host skips it"
         type: boolean
         required: false
         default: false
-      legacy_sha:
-        description: "A cutover candidate only: the legacy product sha (40 hex) its importer reads. Empty: the image refuses every import."
-        required: false
-        default: ""
       notes:
         description: "Release notes, one per line"
         required: false
@@ -59,7 +55,6 @@ jobs:
       refresh: ${{ steps.refresh.outputs.refresh }}
     env:
       KERNEL: ${{ inputs.kernel }}
-      LEGACY_SHA: ${{ inputs.legacy_sha }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,7 +65,6 @@ jobs:
       - name: The kernel is on product main with ci-required green
         run: |
           printf '%s' "$KERNEL" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::kernel must be a full 40-hex sha"; exit 1; }
-          if [ -n "$LEGACY_SHA" ]; then printf '%s' "$LEGACY_SHA" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::legacy_sha must be a full 40-hex sha"; exit 1; }; fi
           bun .github/core/cut.ts check-kernel "$KERNEL"
       # The release image and updater are the product's (phases 3b and 5): fail before building anything when they are not there yet.
       - name: The product has what a core release builds
@@ -112,7 +106,6 @@ jobs:
         arch: [amd64, arm64]
     env:
       KERNEL: ${{ inputs.kernel }}
-      LEGACY_SHA: ${{ inputs.legacy_sha }}
       NAME: ${{ needs.decide.outputs.name }}
       REFRESH: ${{ needs.decide.outputs.refresh }}
     steps:
@@ -138,7 +131,7 @@ jobs:
         run: |
           docker buildx build --platform "linux/$ARCH" --file core/Dockerfile --provenance=false --sbom=false \
             --label "org.opencontainers.image.revision=$KERNEL" \
-            --build-arg "LEGACY_SHA=$LEGACY_SHA" --build-arg "SECURITY_REFRESH=$REFRESH" \
+            --build-arg "SECURITY_REFRESH=$REFRESH" \
             --cache-from "type=registry,ref=ghcr.io/aiden-hq/aidenhq:buildcache-$ARCH" \
             --cache-to "type=registry,ref=ghcr.io/aiden-hq/aidenhq:buildcache-$ARCH,mode=max" \
             --tag "ghcr.io/aiden-hq/aidenhq:$NAME-$ARCH" --push .
@@ -429,7 +422,6 @@ jobs:
       KERNEL: ${{ inputs.kernel }}
       UPGRADE: ${{ inputs.upgrade }}
       CHECKPOINT: ${{ inputs.checkpoint }}
-      LEGACY_SHA: ${{ inputs.legacy_sha }}
       NOTES: ${{ inputs.notes }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
@@ -456,9 +448,9 @@ jobs:
         run: bun .github/core/changelog.ts final "$RUNNER_TEMP/notes/notes.json" "$RUNNER_TEMP/notes.json"
       - name: The manifest (cut.ts re-checks the kernel, the updater digests and the schema)
         run: |
-          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg checkpoint "$CHECKPOINT" --arg legacy "$LEGACY_SHA" \
+          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg checkpoint "$CHECKPOINT" \
             --slurpfile i "$RUNNER_TEMP/in/image-inputs.json" --slurpfile u "$RUNNER_TEMP/in/updater.json" --slurpfile n "$RUNNER_TEMP/notes.json" \
-            '{release: $release, kernel: $kernel, upgrade: $upgrade, checkpoint: ($checkpoint == "true"), legacy: (if $legacy == "" then null else $legacy end),
+            '{release: $release, kernel: $kernel, upgrade: $upgrade, checkpoint: ($checkpoint == "true"),
               notes: $n[0].notes, images: $i[0].images, foreign: $i[0].foreign, schema: $i[0].schema, updater: $u[0]}' > "$RUNNER_TEMP/inputs.json"
           bun .github/core/cut.ts manifest "$RUNNER_TEMP/inputs.json" "$PWD"
           [ -z "$(git status --porcelain -uall | grep -vxF "?? core/releases/$REL.json" || true)" ] || { echo "::error::cut wrote something besides core/releases/$REL.json"; exit 1; }

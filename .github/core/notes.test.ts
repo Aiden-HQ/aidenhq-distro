@@ -58,7 +58,7 @@ const model = (content: string, ok = true) => (async () => ({ ok, status: ok ? 2
 test("notesFor: the model's changelog replaces the fallback; any failure keeps it with a warning; no new PRs keeps it quietly", async () => {
   const good = JSON.stringify({ summary: "S", highlights: [{ title: "H", body: "B" }], new: [{ title: "N", text: "T" }], under_the_hood: "U" });
   let sent: any = null;
-  const spy = (async (_u: string, init: { body: string }) => { sent = JSON.parse(init.body); return model("```json\n" + good + "\n```")(); }) as unknown as typeof fetch;
+  const spy = (async (_u: string, init: { body: string }) => { sent = JSON.parse(init.body); return model("```json\n" + good + "\n```")(_u, init); }) as unknown as typeof fetch;
   const r = await notesFor(range, { get, key: "k", doFetch: spy });
   assert.deepEqual(r.notes, ["H", "New: N. T", "Under the hood: U"]);
   assert.match(r.body, /^S\n\n## Highlights/);

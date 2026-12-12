@@ -34,11 +34,10 @@ jobs:
         if: steps.pick.outputs.skip == ''
         env:
           KERNEL: ${{ steps.pick.outputs.kernel }}
-          LEGACY: ${{ steps.pick.outputs.legacy }}
         run: |
           printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
             | curl -fsS -H @- -X POST "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/release-core.yml/dispatches" \
-              -d "$(jq -n --arg k "$KERNEL" --arg l "$LEGACY" '{ref: "main", inputs: ({kernel: $k, notes: "Weekly security rebuild: the same product code on the distro'"'"'s current security upgrades"} + (if $l == "" then {} else {legacy_sha: $l} end))}')"
+              -d "$(jq -n --arg k "$KERNEL" '{ref: "main", inputs: {kernel: $k, notes: "Weekly security rebuild: the same product code on the distro'"'"'s current security upgrades"}}')"
           echo "started release-core for $KERNEL" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Skipped
         if: steps.pick.outputs.skip != ''

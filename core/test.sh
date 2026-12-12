@@ -1,5 +1,5 @@
 #!/bin/sh
-# Offline test of core/install.sh (the bootstrap): the release checks, the host refusals, --dry-run, the Mac path and --restore, with
+# Offline test of core/install.sh (the bootstrap): the release checks, the host refusals, --dry-run, the Mac path, with
 # stubbed uname, df, curl, limactl and sudo and fixture manifests. Nothing is installed and nothing is downloaded.
 #   sh core/test.sh            (any POSIX sh; also run under dash)
 set -eu
@@ -282,52 +282,6 @@ printf 'not lima\n' >"$work/fake-lima.tgz"
 if (FAKE_OS=Darwin; HOME="$work/home2"; export FAKE_OS HOME; mkdir -p "$HOME"; run); then bad "a tampered Lima passed"; elif has "isn't the pinned"; then ok "a Lima download with another sha256 is refused"; else bad "lima: $(cat "$work/out")"; fi
 if [ ! -e "$work/home2/.aidenhq/lima/bin/limactl" ] && grep -q 'github.com/lima-vm/lima/releases/download/v2.3.0/lima-2.3.0-Darwin' "$work/log/curl"; then ok "Lima is fetched from its pinned release and never unpacked unchecked"; else bad "lima url: $(cat "$work/log/curl")"; fi
 rm -f "$work/fake-lima.tgz"; mv "$work/limactl.stub" "$stubs/limactl"
-
-# 7. --restore of a real backup: a directory carrying instance.bundle. The pinned product (a short sha) is fetched and checked, and ITS
-#    setup runs with --config, --unattended, --checkout and --restore <the directory>. Git is real; github.com is redirected to a local repo.
-prod="$work/gh/Aiden-HQ/AidenHQ.git"; mkdir -p "$work/src/ops" "$work/gh/Aiden-HQ"
-git init -q "$work/src"
-cat >"$work/src/ops/setup.sh" <<SETUP
-#!/bin/bash
-printf '%s\n' "\$@" >"$work/log/setup-args"
-conf=""; prev=""; for a in "\$@"; do [ "\$prev" = --config ] && conf="\$a"; prev="\$a"; done
-cat "\$conf" >"$work/log/setup-conf"
-SETUP
-git -C "$work/src" add -A; git -C "$work/src" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m product
-SHORT=$(git -C "$work/src" rev-parse HEAD | cut -c1-12)
-git clone -q --bare "$work/src" "$prod"; git -C "$prod" config uploadpack.allowFilter true
-mkinst() { # yaml-first-line: a backup directory $work/backup with the instance repo bundled
-  rm -rf "$work/inst" "$work/backup"; mkdir -p "$work/inst" "$work/backup"; git init -q "$work/inst"
-  printf '%s\nsettings:\n  owner_email: "owner@example.com"\n' "$1" >"$work/inst/instance.yaml"
-  git -C "$work/inst" add -A; git -C "$work/inst" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m i
-  git -C "$work/inst" bundle create -q "$work/backup/instance.bundle" --all; printf 'format=3\n' >"$work/backup/MANIFEST"
-}
-# restore: the installer as the current user, github.com redirected to the local product repo, into a fresh directory.
-restore() {
-  rm -rf "$work/aidenhq" "$work/log/setup-args" "$work/log/setup-conf"
-  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$work/gh/.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/ \
-    AIDENHQ_USER=$(id -un) AIDENHQ_DIR="$work/aidenhq" PAPERCLIP_PASSWORD="${PW-pw}" AIDENHQ_OWNER_NAME="Ada Lovelace" run "$@"
-}
-mkinst "product: $SHORT"
-if restore --restore "$work/backup" --exposure local; then ok "--restore reads the pin (a short sha) from the backup's instance bundle"; else bad "restore: $(cat "$work/out")"; fi
-if grep -qx -- '--unattended' "$work/log/setup-args" && grep -qx -- '--config' "$work/log/setup-args" && grep -qx -- "$work/backup" "$work/log/setup-args" && grep -qx -- '--exposure' "$work/log/setup-args" && grep -qx -- '--checkout' "$work/log/setup-args"; then ok "setup gets --config, --unattended, --checkout and the backup directory"; else bad "setup args: $(cat "$work/log/setup-args" 2>/dev/null)"; fi
-if grep -q "^PAPERCLIP_PASSWORD='pw'" "$work/log/setup-conf" && grep -q "^OWNER_EMAIL='owner@example.com'" "$work/log/setup-conf" && grep -q "^OWNER_NAME='Ada Lovelace'" "$work/log/setup-conf" && [ -d "$work/aidenhq/.git" ]; then ok "the config carries the password, the backed-up owner and the name; the checkout exists"; else bad "setup conf: $(cat "$work/log/setup-conf" 2>/dev/null)"; fi
-# A retry after setup stopped on an input it named: the checkout the first run made is reused (it is that commit, clean).
-rm -f "$work/log/setup-args"
-again() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$work/gh/.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/ AIDENHQ_USER=$(id -un) AIDENHQ_DIR="$work/aidenhq" PAPERCLIP_PASSWORD=pw run "$@"; }
-if again --restore "$work/backup" --exposure local && [ -s "$work/log/setup-args" ]; then ok "--restore reuses the clean checkout a first run left"; else bad "retry: $(cat "$work/out")"; fi
-echo dirty >>"$work/aidenhq/ops/setup.sh"
-if again --restore "$work/backup" --exposure local; then bad "a changed checkout passed"; elif has "not a clean checkout"; then ok "--restore refuses a checkout that is not that commit, clean"; else bad "dirty: $(cat "$work/out")"; fi
-if (FAKE_OS=Darwin; export FAKE_OS; run --restore "$work/backup"); then bad "a Mac restore passed"; elif has "restore from inside the Linux host"; then ok "a restore on a Mac is refused before the VM starts"; else bad "mac restore: $(cat "$work/out")"; fi
-mkinst "product: 0000000000000"
-if restore --restore "$work/backup"; then bad "an unknown pin passed"; elif has "has no commit"; then ok "--restore of a pin the product does not have is refused"; else bad "unknown pin: $(cat "$work/out")"; fi
-mkinst "nothing: here"
-if restore --restore "$work/backup"; then bad "a backup that names no product passed"; elif has "pass --legacy-release"; then ok "--restore of a backup that names no product asks for --legacy-release"; else bad "no product: $(cat "$work/out")"; fi
-rm -f "$work/log/curl"
-restore --restore "$work/backup" --legacy-release v2026.12.4 >/dev/null 2>&1 || true
-if grep -q 'v2026.12.4/v2026.12.4.json' "$work/log/curl" 2>/dev/null; then ok "--legacy-release names the release by hand"; else bad "legacy-release: $(cat "$work/log/curl" 2>/dev/null)"; fi
-if restore --restore "$work/backup.tgz"; then bad "a file passed as a backup"; elif has "is not a backup directory"; then ok "--restore wants a backup directory"; else bad "file: $(cat "$work/out")"; fi
-if PW="" restore --restore "$work/backup"; then bad "no password passed"; elif has "needs PAPERCLIP_PASSWORD"; then ok "--restore without PAPERCLIP_PASSWORD is refused"; else bad "password: $(cat "$work/out")"; fi
 
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

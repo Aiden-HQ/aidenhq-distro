@@ -1,11 +1,8 @@
-// The release line's names (README "Releases"). Tags are `core-<YYYY.M.D[.N]>`; a legacy tool must never match one: the legacy
-// NAME (below; the legacy product's scripts/compiler/release.ts) is anchored at a digit or `v`.
+// The release line's names (README "Releases"). Tags are `core-<YYYY.M.D[.N]>`.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const CORE_NAME = /^core-\d{4}\.\d{1,2}\.\d{1,2}(\.\d+)?$/;
-/** A legacy release name (`2026.11.18`, `v2026.12.10.1`): what legacy updaters list. GitHub's latest stays one forever (the bridge). */
-export const LEGACY_NAME = /^v?\d{4}\.\d{1,2}(\.\d+){0,2}$/;
 export const CORE_MANIFEST_DIR = "core/releases";
 /** The stable channel installed core updaters read (product docs/design/core-releases.md): only promote.ts writes it. */
 export const CHANNEL = "core/stable.json";

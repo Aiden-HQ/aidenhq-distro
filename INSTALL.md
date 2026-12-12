@@ -73,7 +73,6 @@ Pass options with `sh -s --`, for example `curl -fsSL https://get.aidenhq.ai | s
 | `--link` | | print a new one-time setup link |
 | `--reset <email>` | | end that owner's sessions and lift a lockout; prints a recovery link |
 | `--uninstall` | | stop AidenHQ and remove its service; its data, secrets and master key are kept |
-| `--restore <backup>` | | restore a legacy backup directory with the legacy product that made it (`--legacy-release <name>` to name it; needs `PAPERCLIP_PASSWORD`) |
 
 Other inputs: `AIDENHQ_OWNER_EMAIL` and `AIDENHQ_OWNER_NAME` (the board's owner account), `OPENROUTER_KEY` (the model key; the
 first-run page asks when unset) and `TS_AUTHKEY` (joins a host that is not on a tailnet, so `auto` picks `tailscale`). Secrets go

@@ -22,6 +22,7 @@ export const clean = (v, n = MAX) => String(v ?? "")
 const text = (v, n) => { const t = typeof v === "string" ? clean(v, n) : ""; return /^graduation\b/i.test(t) ? "" : t; };
 
 /** The model's answer as a changelog: every field checked and cleaned; invalid items are dropped, never repaired. */
+/** @returns {Record<string, any>} the model's changelog, cleaned: each list's items are kept only when they carry text. */
 export function tidy(raw) {
   const o = raw && typeof raw === "object" ? raw : {};
   const items = (list, body, n, limit) => (Array.isArray(list) ? list : [])

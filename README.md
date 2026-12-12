@@ -68,13 +68,10 @@ A release pins one product commit, `kernel` (a commit of AidenHQ on its `main`),
 binaries by digest, its `notes` and, on the published copy, the `tested` stamp:
 
 - Tags are `core-<YYYY.M.D[.N]>` (`core-2026.12.20`, a day's second cut `core-2026.12.20.1`); names compare part by part as numbers.
-  A legacy updater never sees one: it lists only legacy names (`^v?\d{4}…`, `.github/core/names.ts` `LEGACY_NAME`).
+  A legacy updater never sees one: it lists only legacy names (`^v?\d{4}…`).
 - [`release-core.yml`](.github/workflows/release-core.yml) is dispatched on main (`kernel` = a product main sha with `ci-required`
-  green), by hand or by `core-nightly.yml` and `core-weekly.yml`. A cutover candidate also names `legacy_sha`, the legacy product sha
-  its importer reads (baked into the image as `AIDENHQ_LEGACY_SHA`, and written into the manifest as `legacy`); without it the image
-  refuses every import. The cut also writes `module_api`, the product's `core/sdk/package.json` version at `kernel`, which installed
-  kernels check their own local and third-party modules against before they take the release. A legacy install cuts over only to a
-  release whose `legacy` is the product it runs.
+  green), by hand or by `core-nightly.yml` and `core-weekly.yml`. The cut also writes `module_api`, the product's `core/sdk/package.json` version at `kernel`, which installed
+  kernels check their own local and third-party modules against before they take the release.
 - **Stage 1** builds the `aidenhq` image and each official service image (`ghcr.io/aiden-hq/aidenhq-<name>-adapter`, the apps gate,
   the agent computer and the rest the product's `core/` Dockerfiles define; amd64 and arm64), their digests joining the manifest's
   `images`, and the updater binaries; beside them it runs the product's release tiers (`Aiden-HQ/AidenHQ`
@@ -83,7 +80,7 @@ binaries by digest, its `notes` and, on the published copy, the `tested` stamp:
   tag. The App (`PRODUCT_RELEASE_APP_ID`, `PRODUCT_RELEASE_APP_KEY` in the `releases` environment, main only) is the one automated
   bypass of the main ruleset; the tag and the dispatch use `GITHUB_TOKEN`.
 - **Stage 2** verifies the tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`,
-  then checks that GitHub's latest is still the stable channel's newest (or the legacy bridge, before the first promotion). Its last
+  then checks that GitHub's latest is still the stable channel's newest. Its last
   job dispatches graduation. A run that fails before publishing deletes its draft and tag and opens an issue; the name is used up.
 - **Every core release has a counterpart on the product repo** (`Aiden-HQ/AidenHQ` releases): the same tag at the release's kernel
   commit, the same title and notes plus a link back here, the same pre-release / latest state. [`mirror-product.yml`](.github/workflows/mirror-product.yml)

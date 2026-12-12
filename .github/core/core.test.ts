@@ -1,5 +1,4 @@
-// The release line: names, cut, tag stage and promotion, offline. Its hard requirement: a legacy updater never sees a `core-*`
-// release, and GitHub's latest stays the legacy bridge.
+// The release line: names, cut, tag stage and promotion, offline.
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +6,7 @@ import { join } from "node:path";
 import { checkpointProblem, validateManifest } from "./manifest.ts";
 import { decide, noteLines, type Deps as NightlyDeps } from "./nightly.ts";
 import { type CutDeps, type CutInputs, cut, kernelOk, moduleApi, writeManifest } from "./cut.ts";
-import { CHANNEL, CORE_NAME, LEGACY_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
+import { CHANNEL, CORE_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
 import { type Api, type Channel, assertLatest, parseChannel, promote, promoted, select, unreachable } from "./promote.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
 import { EXPECTED, baselineOf, judgedFailed, verdict } from "./graduate.ts";
@@ -24,11 +23,8 @@ const inputs = (o: Partial<CutInputs> = {}): CutInputs => ({
 });
 const deps = (o: Partial<CutDeps> = {}): CutDeps => ({ checkpoint: () => null, published: async () => true, kernelOk: async () => {}, packagedSchema: async () => 17, moduleApi: async () => "2.1.0", ...o });
 
-test("legacy NAME rejects core-* tags, and CORE_NAME accepts only them", () => {
-  for (const t of ["core-2026.12.20", "core-2026.12.20.1", "core-2026.1.2"]) {
-    expect(LEGACY_NAME.test(t)).toBe(false);
-    expect(CORE_NAME.test(t)).toBe(true);
-  }
+test("CORE_NAME accepts core-* tags only", () => {
+  for (const t of ["core-2026.12.20", "core-2026.12.20.1", "core-2026.1.2"]) expect(CORE_NAME.test(t)).toBe(true);
   for (const t of ["2026.12.20", "v2026.12.20", "v2026.12.5.7", "core-v2026.12.20", "core-2026.12", "core-2026.12.20.1.2", "core-latest", "xcore-2026.12.20"]) expect(CORE_NAME.test(t)).toBe(false);
 });
 
@@ -219,12 +215,6 @@ test("the checkpoint: marked once, then every later release is cut with it as mi
   expect(checkpointProblem({ release: "core-2026.12.20.2", min_from: "core-2026.12.20.1" }, CP)).toMatch(/must be core-2026\.12\.20$/);
 });
 
-test("legacy: the legacy product a cutover release imports is written only when named, and only as a full sha", async () => {
-  const sha = "a".repeat(40);
-  expect((await cut(inputs({ legacy: sha }), deps())).legacy).toBe(sha);
-  for (const none of [undefined, null, ""]) expect("legacy" in (await cut(inputs({ legacy: none }), deps()))).toBe(false);
-  await expect(cut(inputs({ legacy: "main" }), deps())).rejects.toThrow(/legacy is a full 40-hex product sha/);
-});
 
 test("stopIn is the newest marked manifest or stable-channel stop of a checkout, ignoring the rest", async () => {
   const root = mkdtempSync(join(tmpdir(), "core-floor-"));
@@ -305,7 +295,7 @@ function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", desce
 }
 const cutOf = (release: string, min_from: string | null = null) => ({ [manifestPath(release)]: { release, min_from, kernel: KERNEL } });
 /** Every listed release (and the one `m` needs) with no prerequisite of its own: enough for a test that is not about them. */
-const flat = (c: Channel, m: { min_from: string | null }): Record<string, string | null> => Object.fromEntries([...(c.newest ? [c.newest] : []), ...c.stops, ...(m.min_from ? [m.min_from] : [])].map((r) => [r, null]));
+const flat = (c: Channel, m: { release?: string; min_from: string | null; checkpoint?: true }): Record<string, string | null> => Object.fromEntries([...(c.newest ? [c.newest] : []), ...c.stops, ...(m.min_from ? [m.min_from] : [])].map((r) => [r, null]));
 const PASS = (release: string, baseline?: string) => ({ release, passed: true as const, ...(baseline ? { baseline } : {}) });
 
 test("promote writes the channel (the release becomes newest, the release it needs first a stop), then makes it GitHub's latest", async () => {
@@ -355,7 +345,7 @@ test("the live channel: every host that can take a listed release reaches newest
   const live = parseChannel(readFileSync(join(root, CHANNEL), "utf8"));
   const listed = [live.newest!, ...live.stops].map(man);
   const starts = new Set([...listed.map((x) => x.release), ...listed.map((x) => x.min_from).filter((x): x is string => !!x)]);
-  for (const from of starts) expect(hops(listed, live.stops, from).at(-1)).toBe(live.newest);
+  for (const from of starts) expect(hops(listed, live.stops, from).at(-1)).toBe(live.newest!);
   // The newest stop of the checkout is a listed stop or marked release: the next cut's min_from is reachable.
   const floor = stopIn(root);
   expect(floor === null || live.stops.includes(floor) || man(floor).checkpoint === true).toBe(true);
@@ -403,7 +393,6 @@ test("the channel file on main parses, and assert-latest holds latest to a gradu
   const live = parseChannel(readFileSync(join(import.meta.dir, "../../", CHANNEL), "utf8"));
   for (const stop of live.stops) expect(live.newest !== null && compareCore(stop, live.newest) <= 0).toBe(true);
   const ch = { [CHANNEL]: { newest: "core-2026.12.20", stops: [] } };
-  await expect(assertLatest(mainRepo(ch, "v2026.12.10.1").api)).resolves.toBe("v2026.12.10.1");
   await expect(assertLatest(mainRepo(ch, "core-2026.12.20").api)).resolves.toBe("core-2026.12.20");
   // A promotion racing the check (latest still the previous newest) passes; the release being published, or anything newer than
   // the channel's newest, never does.

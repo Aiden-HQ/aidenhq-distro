@@ -37,6 +37,7 @@ put on PATH).
 ```sh
 sh core/test.sh && dash core/test.sh   # installer checks (CI also runs shellcheck on every .sh)
 bun test ./.github/core/ ./.github/library/check.test.mjs
+(cd .github/core && bun install && ./node_modules/.bin/tsc -p tsconfig.json)   # release scripts typecheck
 sh web/build.sh && bun test ./web/worker.test.mjs   # site build + web/check-site.mjs (tags, links, twins, sitemap)
 ```
 
