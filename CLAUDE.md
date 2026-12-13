@@ -15,7 +15,7 @@ gitignored `CLAUDE.local.md`, never in this file. The legacy release line is on 
   manifest's sha256 and the distro commit; get.aidenhq.ai serves the stable channel's newest release's copy.
 - `core/releases/<name>.json`: one manifest per release (tags `core-*`). `core/stable.json`: the stable channel installed updaters
   read; only `promote.ts` writes it.
-- `.github/workflows/`: `ci` (installer, release scripts, site), `release-core` (stage 1: build, notes, cut; stage 2 on the tag:
+- `.github/workflows/`: `ci` (installer, release scripts, site), `release-core` (stage 1: build, notes, the telemetry gate, cut; stage 2 on the tag:
   verify, publish as pre-release), `core-nightly` (the daily cut), `core-weekly` (the security rebuild), `graduate-core` (fresh
   and upgrade installs on hosted runners, then promotion: the channel's newest and GitHub's latest), `mirror-ar` (Artifact
   Registry mirror), `mirror-product` (the counterpart release on the product repo), `library`. Their scripts are in `.github/core/` (`changelog.ts` + `notes.mjs` write the release notes;

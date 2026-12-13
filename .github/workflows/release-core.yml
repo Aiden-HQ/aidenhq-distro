@@ -366,6 +366,39 @@ jobs:
     with:
       sha: ${{ inputs.kernel }}
 
+  # The live telemetry receiver must accept this kernel's own example of every telemetry kind, judged by its dry-run endpoint
+  # (.github/core/telemetry-gate.ts): a kind the receiver does not know yet would be refused from every install. Deploy the
+  # receiver (Aiden-HQ/aidenhq-telemetry) first, then re-run this job.
+  telemetry:
+    needs: decide
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Aiden-HQ/AidenHQ
+          ref: ${{ inputs.kernel }}
+          path: product
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /core/src/kinds/
+            /package.json
+            /bun.lock
+            /bunfig.toml
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - name: The contract's one dependency (zod), from the product's own lock
+        working-directory: product
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: The live receiver accepts this release's telemetry
+        run: bun .github/core/telemetry-gate.ts product
+
   # The release notes from the product PRs merged since the previous core cut, ranked and written by one model call
   # (.github/core/changelog.ts); any failure keeps the dispatched notes with a warning in the summary. Beside the builds, so its
   # minute or two is off the critical path. Only this job sees the model key; it can write nothing.
@@ -395,9 +428,9 @@ jobs:
           retention-days: 1
 
   cut:
-    needs: [decide, merge, image-scan, updater, tiers, notes]
-    # A failed notes job never holds the cut (it falls back to the dispatched notes); every build must have passed.
-    if: ${{ !cancelled() && needs.decide.result == 'success' && needs.merge.result == 'success' && needs.image-scan.result == 'success' && needs.updater.result == 'success' && needs.tiers.result == 'success' }}
+    needs: [decide, merge, image-scan, updater, tiers, notes, telemetry]
+    # A failed notes job never holds the cut (it falls back to the dispatched notes); every build and the telemetry gate must have passed.
+    if: ${{ !cancelled() && needs.decide.result == 'success' && needs.merge.result == 'success' && needs.image-scan.result == 'success' && needs.updater.result == 'success' && needs.tiers.result == 'success' && needs.telemetry.result == 'success' }}
     outputs:
       handed_off: ${{ steps.handoff.outputs.handed_off }}
     # The App's secrets live in this environment, which only main can use.
@@ -640,7 +673,7 @@ jobs:
   # A run that failed before publishing leaves no draft and no tag behind (the name is used up: its file is on main). One that failed
   # after publishing leaves the pre-release and says that.
   alert:
-    needs: [decide, image, merge, image-scan, updater, tiers, cut, verify, publish, latest, graduate, product]
+    needs: [decide, image, merge, image-scan, updater, tiers, telemetry, cut, verify, publish, latest, graduate, product]
     if: failure() || cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
