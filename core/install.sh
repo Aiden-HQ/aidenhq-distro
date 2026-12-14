@@ -698,7 +698,7 @@ take_stops() { # until install-args...
     [ -z "$stop_at" ] || ! ver_ge "${after#core-}" "${stop_at#core-}" || return 0
     if [ -n "$tip" ] && ver_ge "${after#core-}" "${tip#core-}"; then
       tip=$(channel_tip)
-      [ -z "$tip" ] || ! ver_ge "${after#core-}" "${tip#core-}" || return 0
+      if [ -n "$tip" ] && ver_ge "${after#core-}" "${tip#core-}"; then return 0; fi
     fi
     say "now on $after; taking the next release"
   done

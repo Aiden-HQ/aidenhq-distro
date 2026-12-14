@@ -255,7 +255,7 @@ cat >"$work/fake-bin/aidenhq-updater" <<EOF
 printf '%s\n' "\$*" >>"$work/log/bin"
 case "\$1" in
   selftest) exit 0 ;;
-  status) r=\$(cat "$work/st/running" 2>/dev/null); if [ -n "\$r" ]; then printf '{\n  "running": "%s",\n  "phase": "good"\n}\n' "\$r"; else printf '{\n  "running": null,\n  "phase": "none"\n}\n'; fi ;;
+  status) [ ! -f "\$0.status-hook" ] || . "\$0.status-hook"; r=\$(cat "$work/st/running" 2>/dev/null); if [ -n "\$r" ]; then printf '{\n  "running": "%s",\n  "phase": "good"\n}\n' "\$r"; else printf '{\n  "running": null,\n  "phase": "none"\n}\n'; fi ;;
   cutover)
     case "\$*" in *--rollback*) end=rolled_back ;; *) end=\${FAKE_CUTOVER:-good} ;; esac
     printf '{\n  "phase": "%s",\n  "legacyRoot": "%s",\n  "owner": null,\n  "to": {\n    "format": 1,\n    "notes": {\n      "release": "core-2026.1.1"\n    },\n    "release": "%s"\n  },\n  "settled": true,\n  "why": "x"\n}\n' "\$end" "\$3" "\$5" >"$work/st/cutover.json"
@@ -413,6 +413,16 @@ if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" LEGACY
   && [ "$(grep -c '^AIDENHQ_SETUP_URL=' "$work/out")" = 1 ] && has 'AIDENHQ_SETUP_URL=http://board.example/setup#3'; then
   ok "a core host below a stop takes every stop to the newest in one run, and shows only the last run's setup link"
 else bad "core stops: $(cat "$work/out") / $(cat "$work/log/installs" 2>/dev/null)"; fi
+# A channel tip that can't be read again once reached is unknown: the updater's pick decides (here it moves on to NEXT).
+rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n%s\n' "$CK" core-2026.12.29 >"$work/st/stops"
+printf '{\n  "newest": "%s",\n  "stops": []\n}\n' "$CK" >"$work/stable.json"
+cat >"$work/fake-bin/aidenhq-updater.status-hook" <<EOF
+rm -f "$work/stable.json"
+EOF
+if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" LEGACY_HOMES="$work/none"; export CORE_STATE BIN LEGACY_HOMES; INSTALLER="$work/install-past.sh" run) \
+  && [ "$(cat "$work/st/running")" = core-2026.12.29 ]; then ok "a channel tip that can't be read again is not taken as reached"
+else bad "tip refresh: $(cat "$work/out") / $(cat "$work/log/installs" 2>/dev/null)"; fi
+rm -f "$work/fake-bin/aidenhq-updater.status-hook"
 # A channel that moved past the release this installer was made for: the run follows it to the channel's newest.
 rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n%s\n%s\n' "$CK" "$PAST" core-2026.12.29 >"$work/st/stops"
 printf '{\n  "newest": "core-2026.12.29",\n  "stops": []\n}\n' >"$work/stable.json"
