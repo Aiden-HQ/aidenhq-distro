@@ -35,7 +35,7 @@ function world(o: { updateOut?: string; updateRc?: number; states?: string[]; in
   exe(
     join(d, "updater"),
     `case "$1" in
-  update) echo "$AIDENHQ_TELEMETRY" >${JSON.stringify(join(d, "update-telemetry"))}; printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
+  update) echo "$AIDENHQ_TELEMETRY $AIDENHQ_HOST_KIND" >${JSON.stringify(join(d, "update-telemetry"))}; printf '%s\\n' ${JSON.stringify(o.updateOut ?? "the updater replaced itself; its service restarted and carries the update on")}; exit ${o.updateRc ?? 0} ;;
   status) f=${JSON.stringify(join(d, "states"))}; line=$(head -n 1 "$f"); echo "$line" | tee ${JSON.stringify(join(d, "state.json"))}; [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"; exit 0 ;;
 esac`,
   );
@@ -46,7 +46,7 @@ esac`,
     `DEFAULT_RELEASE=${REL}
 f=${JSON.stringify(join(d, "installs"))}; line=$(head -n 1 "$f"); [ "$(wc -l <"$f")" -gt 1 ] && sed -i.bak 1d "$f"
 echo "$line" >>${JSON.stringify(join(d, "install-runs"))}
-echo "$AIDENHQ_TELEMETRY" >${JSON.stringify(join(d, "install-telemetry"))}
+echo "$AIDENHQ_TELEMETRY $AIDENHQ_HOST_KIND" >${JSON.stringify(join(d, "install-telemetry"))}
 case "$line" in ok*) echo AIDENHQ_SETUP_URL=http://localhost:3121/setup?token=x; echo AIDENHQ_BOARD_URL=http://localhost:3121 ;; *) echo "$line"; exit 1 ;; esac
 `,
   );
@@ -121,12 +121,12 @@ test("an installer GitHub's API rate-limits waits for the limit's reset and is t
   expect(r.out).toContain("has 3 calls left for this address: waiting");
 }, 60_000);
 
-test("graduation forces telemetry off: a service drop-in, the installer's environment and the update's sudo call", () => {
+test("graduation forces telemetry off and marks its host kind test: a service drop-in, the installer's environment and the update's sudo call", () => {
   const i = world();
   expect(i.run(["install", REL]).code).toBe(0);
-  expect(i.read("dropin/telemetry.conf")).toBe("[Service]\nEnvironment=AIDENHQ_TELEMETRY=off");
-  expect(i.read("install-telemetry")).toBe("off");
+  expect(i.read("dropin/telemetry.conf")).toBe("[Service]\nEnvironment=AIDENHQ_TELEMETRY=off\nEnvironment=AIDENHQ_HOST_KIND=test");
+  expect(i.read("install-telemetry")).toBe("off test");
   const u = world({ states: [st(REL, "good"), st(REL, "good", true)] });
   expect(u.run(["update", REL]).code).toBe(0);
-  expect(u.read("update-telemetry")).toBe("off");
+  expect(u.read("update-telemetry")).toBe("off test");
 });
