@@ -652,8 +652,9 @@ main() {
   check_host
   get_release
   plan_move
-  # Only a legacy install this run moves may count its own Docker usage toward the disk minimum.
-  [ -z "$DISK_SHORT" ] || [ "$MOVE" = fresh ] || { printf 'error: this machine cannot run AidenHQ:\n    - %s\n' "$DISK_SHORT" >&2; exit 1; }
+  # Only a legacy install this run moves (or carries on moving) may count its own Docker usage toward the disk minimum.
+  case "$MOVE" in fresh | recorded) DISK_SHORT="" ;; esac
+  [ -z "$DISK_SHORT" ] || { printf 'error: this machine cannot run AidenHQ:\n    - %s\n' "$DISK_SHORT" >&2; exit 1; }
   [ -n "$MOVE" ] || check_tunnel
   if [ "$DRY" = 1 ]; then
     say "dry run: $NAME (distro commit ${RELEASE_COMMIT:-unbaked}) checks out: manifest sha256 verified, updater linux-$ARCH sha256 $UPDATER_SHA; nothing was installed"
