@@ -659,6 +659,9 @@ updater() {
   # shellcheck disable=SC2154
   as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" AIDENHQ_TELEMETRY="${AIDENHQ_TELEMETRY:-}" DO_NOT_TRACK="${DO_NOT_TRACK:-}" AIDENHQ_HOST_KIND="${AIDENHQ_HOST_KIND:-}" "$BIN" "$@"
 }
+channel_tip() {
+  curl -fsSL --retry 2 "https://raw.githubusercontent.com/$REPO/main/core/stable.json" 2>/dev/null | sed -n 's/^[[:space:]]*"newest": "\(core-[0-9.]*\)".*/\1/p' | head -n 1 || :
+}
 # One updater install whose closing lines (the board's address and the one-time setup link, which every run issues afresh and so
 # voids the one before) are held back in $WORK/closing rather than shown: the caller shows the last run's only.
 updater_held() {
@@ -679,13 +682,9 @@ updater_held() {
 # newest release is still repaired by one run.
 take_stops() { # until install-args...
   stop_at="$1"; shift
-  # The channel's newest now (core/stable.json on main): reached, nothing is left to take. Only a stop condition, never a pick; when
-  # it can't be read, the release this installer was made for stands in.
-  tip=""
-  if [ -z "$stop_at" ]; then
-    tip=$(curl -fsSL --retry 2 "https://raw.githubusercontent.com/$REPO/main/core/stable.json" 2>/dev/null | sed -n 's/^[[:space:]]*"newest": "\(core-[0-9.]*\)".*/\1/p' | head -n 1) || tip=""
-    tip="${tip:-$NAME}"
-  fi
+  # The channel's newest (core/stable.json on main), read again once reached: nothing is left to take. Only a stop condition, never
+  # a pick; unread, the loop runs until the updater's pick stays put.
+  tip=""; [ -n "$stop_at" ] || tip=$(channel_tip)
   n=0
   while [ "$n" -lt 30 ]; do
     n=$((n + 1))
@@ -697,7 +696,10 @@ take_stops() { # until install-args...
     after=$(running_release)
     [ -n "$after" ] && [ "$after" != "$before" ] || return 0
     [ -z "$stop_at" ] || ! ver_ge "${after#core-}" "${stop_at#core-}" || return 0
-    [ -z "$tip" ] || ! ver_ge "${after#core-}" "${tip#core-}" || return 0
+    if [ -n "$tip" ] && ver_ge "${after#core-}" "${tip#core-}"; then
+      tip=$(channel_tip)
+      [ -z "$tip" ] || ! ver_ge "${after#core-}" "${tip#core-}" || return 0
+    fi
     say "now on $after; taking the next release"
   done
 }
