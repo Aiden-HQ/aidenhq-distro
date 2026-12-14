@@ -173,8 +173,8 @@ short or a missing check is retried. The same scripts run by hand on any fresh U
 The Worker ([`web/worker.js`](web/worker.js)) serves the `install.sh` of the stable channel's `newest` (`core/stable.json` on main),
 and only a copy baked for exactly that tag (`DEFAULT_RELEASE`, the manifest's sha256 and the distro commit), as `text/plain`. Each
 copy is cached for five minutes, and the last good copy is kept for when GitHub fails; with neither it answers 502. A promotion
-changes what it serves with no site deploy. A legacy server that re-runs it gets the core installer, which refuses a legacy host
-while the release names a `min_from` and prints the cutover command to run instead.
+changes what it serves with no site deploy. A legacy server that re-runs it gets the core installer, which moves the legacy host onto the
+core itself (through the cutover release that imports what it runs) and goes on to the release (INSTALL.md "Re-runs, updates and logs").
 
 ### Test locally
 

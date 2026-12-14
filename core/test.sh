@@ -75,6 +75,9 @@ cat >"$stubs/curl" <<EOF
 out=""
 while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2"; shift ;; https://*) echo "\$1" >>"$work/log/curl"; url="\$1" ;; esac; shift; done
 case "\${url:-}" in */releases/download/core-*) f="$work/assets/\${url##*/}"; [ -f "\$f" ] && { cp "\$f" "\$out"; exit 0; } ;; esac
+# The distro's compare API (whether a tag's commit is on main) and a release file at its tag's commit (\$work/tagged first, else the asset).
+case "\${url:-}" in https://api.github.com/repos/*/compare/*) printf '{\n  "url": "x",\n  "status": "%s",\n  "files": [\n    {\n      "status": "added"\n    }\n  ]\n}\n' "\${FAKE_COMPARE:-ahead}" >"\$out"; exit 0 ;; esac
+case "\${url:-}" in https://raw.githubusercontent.com/*/core/releases/*.json) f="$work/tagged/\${url##*/}"; [ -f "\$f" ] || f="$work/assets/\${url##*/}"; [ -f "\$f" ] && { cp "\$f" "\$out"; exit 0; } ;; esac
 case "\${url:-}" in *lima-vm/lima*) [ -f "$work/fake-lima.tgz" ] && { cp "$work/fake-lima.tgz" "\$out"; exit 0; } ;; esac
 exit 1
 EOF
@@ -83,7 +86,13 @@ printf '#!/bin/sh\ncase "$*" in *aidenhq-install-*) printf "%%s\\n" "$@" >"%s/lo
 printf '#!/bin/sh\nexit 0\n' >"$stubs/mv"
 cat >"$stubs/env" <<EOF
 #!/bin/sh
-case "\$1" in AIDENHQ_SECRETS_FILE=*) for a in "\$@"; do printf '%s\n' "\$a"; done >"$work/log/updater-env"; exit 0 ;; esac
+case "\$1" in AIDENHQ_SECRETS_FILE=*)
+  for a in "\$@"; do printf '%s\n' "\$a"; done >"$work/log/updater-env"
+  shift 10; printf '%s\n' "\$*" >>"$work/log/installs"
+  # The updater's own pick: the next release in the fake channel, which the fake updater's status then reports as running.
+  if [ -s "$work/st/stops" ]; then head -n 1 "$work/st/stops" >"$work/st/running"; tail -n +2 "$work/st/stops" >"$work/st/stops.next"; /bin/mv "$work/st/stops.next" "$work/st/stops"; fi
+  exit 0 ;;
+esac
 exec /usr/bin/env "\$@"
 EOF
 # tee never touches /run here: it records the bytes on stdin and the arguments.
@@ -119,7 +128,7 @@ printf 'MemTotal:       16000000 kB\n' >"$work/meminfo"
 printf 'UBUNTU_CODENAME=noble\n' >"$work/os-release"
 mkdir -p "$work/systemd"
 run() { # args...: the baked installer with the stubs, fixture host files, the release assets behind the curl stub; output to $work/out
-  PATH="$stubs:/usr/bin:/bin:/usr/sbin:/sbin" SYSTEMD_DIR="$work/systemd" MEMINFO="$work/meminfo" OS_RELEASE="$work/os-release" sh "$work/install.sh" "$@" >"$work/out" 2>&1
+  PATH="$stubs:/usr/bin:/bin:/usr/sbin:/sbin" SYSTEMD_DIR="$work/systemd" MEMINFO="$work/meminfo" OS_RELEASE="$work/os-release" sh "${INSTALLER:-$work/install.sh}" "$@" >"$work/out" 2>&1
 }
 has() { grep -q -- "$1" "$work/out"; }
 
@@ -220,38 +229,174 @@ if (APT_GET=aidenhq-no-such-apt-get; export APT_GET; run --dry-run); then bad "a
 if run --one-click --dry-run; then bad "--one-click without a hash passed"; elif has "needs --setup-token-hash"; then ok "--one-click without the token hash is refused"; else bad "one-click: $(cat "$work/out")"; fi
 if run --exposure cloudflare --dry-run; then bad "--exposure cloudflare passed"; elif has "--exposure is auto, local, public or tailscale"; then ok "--exposure cloudflare is refused"; else bad "cloudflare: $(cat "$work/out")"; fi
 
-# 5b. A release past a checkpoint (its manifest's min_from) is refused on a legacy install, which is sent to the cutover release: the
-#     first release in the min_from chain whose manifest names "legacy". A host with no legacy install, a core host (its state file
-#     exists) and a release with no min_from are not refused. The chain is PAST -> CK (no cutover) -> CUT (the cutover).
+# 5b. A legacy install (its kernel unit and checkout) asked for a release past a checkpoint (its manifest's min_from) is moved onto the
+#     new core by the installer itself, through the cutover release that imports exactly the product it applied (the first in the
+#     min_from chain whose manifest's `legacy` is <checkout>/data/applied-product), then taken on through the stops to the release.
+#     The chain is PAST -> CK (no cutover) -> CUT (the cutover). A move the updater recorded and has not settled is carried on, never
+#     started again. Nothing the installer says asks for a root or updater command.
 CUT=core-2026.12.10.22 CK=core-2026.12.13 PAST=core-2026.12.27
-sed "s/\"release\": \"$REL\"/\"release\": \"$CUT\",\n  \"legacy\": \"0123456789012345678901234567890123456789\"/" "$work/$REL.json" >"$work/assets/$CUT.json"
+LSHA=0123456789012345678901234567890123456789
+sed "s/\"release\": \"$REL\"/\"release\": \"$CUT\",\n  \"legacy\": \"$LSHA\"/" "$work/$REL.json" >"$work/assets/$CUT.json"
 sed "s/\"release\": \"$REL\"/\"release\": \"$CK\",\n  \"min_from\": \"$CUT\"/" "$work/$REL.json" >"$work/assets/$CK.json"
 sed "s/\"release\": \"$REL\"/\"release\": \"$PAST\",\n  \"min_from\": \"$CK\"/" "$work/$REL.json" >"$work/assets/$PAST.json"
-mkdir -p "$work/legacy-home/.config/systemd/user" "$work/legacy-home/aidenhq/ops"; : >"$work/legacy-home/.config/systemd/user/aidenhq-kernel.service"
-legacy() { (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/no-core-state.json"; export LEGACY_HOMES CORE_STATE; run "$@"); }
-rm -f "$work/log/updater-ran"
-if legacy --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "a legacy install jumped past the checkpoint"
-elif has "$PAST needs $CK installed first" && has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $CUT" && ! has "release $CK" && [ ! -e "$work/log/updater-ran" ]; then ok "a legacy install is refused a release past the checkpoint and sent to the cutover release the min_from chain ends at"; else bad "legacy past checkpoint: $(cat "$work/out")"; fi
+# The installer get.aidenhq.ai would serve once PAST is the newest: baked for PAST.
+sed -e "s/^DEFAULT_RELEASE=.*/DEFAULT_RELEASE=$PAST/" -e "s/^RELEASE_SHA256=\"\"/RELEASE_SHA256=\"$(sum "$work/assets/$PAST.json")\"/" "$here/install.sh" >"$work/install-past.sh"
+mkdir -p "$work/legacy-home/.config/systemd/user" "$work/legacy-home/aidenhq/ops" "$work/legacy-home/aidenhq/data" "$work/tagged" "$work/fake-bin"
+: >"$work/legacy-home/.config/systemd/user/aidenhq-kernel.service"
+LROOT="$work/legacy-home/aidenhq"
+# The fake core updater: status reports $work/st/running; cutover records its call and, like the real verb, writes its journal
+# (JSON.stringify(state, null, 2)) and, on a good move, the core's state file.
+cat >"$work/fake-bin/aidenhq-updater" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$work/log/bin"
+case "\$1" in
+  selftest) exit 0 ;;
+  status) r=\$(cat "$work/st/running" 2>/dev/null); if [ -n "\$r" ]; then printf '{\n  "running": "%s",\n  "phase": "good"\n}\n' "\$r"; else printf '{\n  "running": null,\n  "phase": "none"\n}\n'; fi ;;
+  cutover)
+    case "\$*" in *--rollback*) end=rolled_back ;; *) end=\${FAKE_CUTOVER:-good} ;; esac
+    printf '{\n  "phase": "%s",\n  "legacyRoot": "%s",\n  "owner": null,\n  "to": {\n    "format": 1,\n    "notes": {\n      "release": "core-2026.1.1"\n    },\n    "release": "%s"\n  },\n  "settled": true,\n  "why": "x"\n}\n' "\$end" "\$3" "\$5" >"$work/st/cutover.json"
+    echo "cutover: \$end"
+    [ "\$end" = good ] || exit 1
+    : >"$work/st/state.json"; echo "\$5" >"$work/st/running" ;;
+esac
+exit 0
+EOF
+chmod +x "$work/fake-bin/aidenhq-updater"
+# The util-linux flock and git ls-remote: flock records the lock it took and runs the command; ls-remote answers a tag's commit.
+cat >"$stubs/flock" <<EOF
+#!/bin/sh
+[ "\$1" != -w ] || shift 2
+echo "\$1" >>"$work/log/flock"; shift
+exec "\$@"
+EOF
+cat >"$stubs/git" <<EOF
+#!/bin/sh
+echo "\$*" >>"$work/log/git"
+for a in "\$@"; do case "\$a" in refs/tags/*) [ -n "\${FAKE_NO_TAG:-}" ] || printf '%s\trefs/tags/%s\n' fedcba9876543210fedcba9876543210fedcba98 "\${a#refs/tags/}"; exit 0 ;; esac; done
+exit 0
+EOF
+chmod +x "$stubs/flock" "$stubs/git"
+journal() { # phase settled root to: a journal as the updater writes it
+  printf '{\n  "phase": "%s",\n  "legacyRoot": "%s",\n  "owner": null,\n  "connections": {},\n  "to": {\n    "format": 1,\n    "release": "%s",\n    "updater": {\n      "linux-amd64": "sha256:%s"\n    }\n  },\n  "manifestSha256": "%s",\n  "settled": %s,\n  "last": null,\n  "why": null\n}\n' "$1" "$3" "$4" "$UP" "$MSHA" "$2" >"$work/st/cutover.json"
+}
+# A fresh legacy host: no core state, the legacy checkout at LSHA, the fake channel holding CK then PAST after the cutover.
+fresh_legacy() {
+  rm -rf "$work/st" "$work/log/bin" "$work/log/installs" "$work/log/git" "$work/log/curl" "$work/log/updater-env" "$work/log/flock"
+  mkdir -p "$work/st"; printf '%s\n%s\n' "$CK" "$PAST" >"$work/st/stops"
+  printf '%s\n' "$LSHA" >"$LROOT/data/applied-product"
+}
+legacy() { (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater"; export LEGACY_HOMES CORE_STATE BIN; run "$@"); }
+no_command_text() { ! grep -v '^cutover: ' "$work/out" | grep -q 'sudo \|aidenhq-updater '; }
+
+fresh_legacy
+if INSTALLER="$work/install-past.sh" legacy \
+  && [ "$(grep -c '^cutover ' "$work/log/bin")" = 1 ] && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" \
+  && grep -q "refs/tags/$CUT" "$work/log/git" && grep -q "compare/fedcba9876543210fedcba9876543210fedcba98...main" "$work/log/curl" \
+  && grep -q "raw.githubusercontent.com/.*/fedcba9876543210fedcba9876543210fedcba98/core/releases/$CUT.json" "$work/log/curl" \
+  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto')" ] \
+  && [ "$(cat "$work/st/running")" = "$PAST" ] && no_command_text; then
+  ok "a legacy host is moved through the cutover release (its updater checked at its tag), then taken through the stops to the newest"
+else bad "legacy move: $(cat "$work/out") / bin: $(cat "$work/log/bin" 2>/dev/null) / installs: $(cat "$work/log/installs" 2>/dev/null)"; fi
+if [ -s "$work/log/flock" ] && grep -qx "$work/st/lock" "$work/log/flock"; then ok "the journal is read again under the updater's lock after the move"; else bad "journal lock: $(cat "$work/log/flock" 2>/dev/null)"; fi
+
+# A named release on a legacy host: the move, the stops up to its own checkpoint, then the release itself.
+fresh_legacy
+if legacy --release "$PAST" --release-file "$work/assets/$PAST.json" && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" \
+  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto --release %s' "$PAST")" ]; then
+  ok "a named release past the checkpoint: the move, the stop before it, then the release"
+else bad "named release: $(cat "$work/out") / installs: $(cat "$work/log/installs" 2>/dev/null)"; fi
+
+# A requested release that carries the cutover itself is the one moved through.
 BR=core-2026.12.10.23
 sed "s/\"release\": \"$CUT\",/\"release\": \"$BR\",\n  \"min_from\": \"$CUT\",/" "$work/assets/$CUT.json" >"$work/assets/$BR.json"
-if legacy --release "$BR" --release-file "$work/assets/$BR.json"; then bad "a legacy install jumped past the cutover"
-elif has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $BR"; then ok "a requested release that itself carries the cutover is the one named"; else bad "requested bridge: $(cat "$work/out")"; fi
-if legacy --release "$CK" --release-file "$work/assets/$CK.json"; then bad "a legacy install jumped past the cutover"
-elif has "aidenhq-updater cutover --legacy-root '$work/legacy-home/aidenhq' --release $CUT"; then ok "a checkpoint that names the cutover release directly sends the legacy install there"; else bad "legacy one hop: $(cat "$work/out")"; fi
-sed "s/\"release\": \"$CUT\",/\"release\": \"$CUT\",\n  \"legacy_gone\": 1,/;/\"legacy\":/d" "$work/assets/$CUT.json" >"$work/assets/$CUT.json.nolegacy"
+fresh_legacy; : >"$work/st/stops"
+if legacy --release "$BR" --release-file "$work/assets/$BR.json" && grep -qx "cutover --legacy-root $LROOT --release $BR" "$work/log/bin"; then ok "a requested release that itself carries the cutover is the one moved through"; else bad "requested bridge: $(cat "$work/out")"; fi
+
+# The dry run on a legacy host says what a real run does, and changes nothing (no tag read, no updater, no move, no install).
+fresh_legacy
+if INSTALLER="$work/install-past.sh" legacy --dry-run && has "moves it onto the new core through $CUT" && has "checks out" \
+  && [ ! -e "$work/log/bin" ] && [ ! -e "$work/log/git" ] && [ ! -e "$work/log/installs" ] && [ ! -e "$work/st/lock" ] && no_command_text; then
+  ok "the dry run on a legacy host names the move and changes nothing"
+else bad "legacy dry run: $(cat "$work/out") / bin: $(cat "$work/log/bin" 2>/dev/null)"; fi
+
+# A recorded move the updater has not settled is carried on, on the release and checkout it recorded (the legacy unit is gone and the
+# core state file exists by then), and never started again: no tag read, no updater download, one cutover.
+fresh_legacy; : >"$work/st/state.json"; : >"$work/st/lock"; journal reopening false "$LROOT" "$CUT"; echo "$CUT" >"$work/st/running"
+if (LEGACY_HOMES="$work/none" CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater"; export LEGACY_HOMES CORE_STATE BIN; INSTALLER="$work/install-past.sh" run) \
+  && [ "$(grep -c '^cutover ' "$work/log/bin")" = 1 ] && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" \
+  && [ ! -e "$work/log/git" ] && ! grep -q "download/$CUT/aidenhq-updater" "$work/log/curl" && grep -qx "$work/st/lock" "$work/log/flock" \
+  && [ "$(cat "$work/st/running")" = "$PAST" ] && no_command_text; then
+  ok "an unsettled recorded move is carried on (its recorded release and checkout, read under the lock), then on to the newest"
+else bad "resume: $(cat "$work/out") / bin: $(cat "$work/log/bin" 2>/dev/null) / git: $(cat "$work/log/git" 2>/dev/null)"; fi
+fresh_legacy; journal verified false "$LROOT" "$CUT"
+if INSTALLER="$work/install-past.sh" legacy --dry-run && has "is recorded at verified" && [ ! -e "$work/log/bin" ]; then ok "the dry run names a recorded move and changes nothing"; else bad "resume dry run: $(cat "$work/out")"; fi
+
+# A rollback that failed (failed_hard) runs its rollback again; the run then stops, saying legacy runs as before.
+fresh_legacy; journal failed_hard true "$LROOT" "$CUT"
+if INSTALLER="$work/install-past.sh" legacy; then bad "a failed_hard move went on to install"
+elif grep -qx "cutover --legacy-root $LROOT --release $CUT --rollback" "$work/log/bin" && has "rolled back" && [ ! -e "$work/log/installs" ] && no_command_text; then ok "a recorded failed rollback is run again, and the run stops saying so"
+else bad "failed_hard: $(cat "$work/out") / bin: $(cat "$work/log/bin" 2>/dev/null)"; fi
+
+# A move that stops (here: rolled back) ends the run with a plain line and no command to type; nothing is installed after it.
+fresh_legacy
+if (FAKE_CUTOVER=rolled_back; export FAKE_CUTOVER; INSTALLER="$work/install-past.sh" legacy); then bad "a rolled-back move went on"
+elif has "was rolled back" && [ ! -e "$work/log/installs" ] && no_command_text; then ok "a move that rolls back stops the run plainly, with no command to type"
+else bad "rolled back: $(cat "$work/out")"; fi
+
+# A settled move (good) is a core host: no move, the updater's own selection.
+fresh_legacy; : >"$work/st/state.json"; journal good true "$LROOT" "$CUT"; echo "$PAST" >"$work/st/running"
+if INSTALLER="$work/install-past.sh" legacy && { [ ! -e "$work/log/bin" ] || ! grep -q '^cutover' "$work/log/bin"; }; then ok "a settled move is left alone"; else bad "settled: $(cat "$work/out")"; fi
+
+# A journal that does not read is never taken for "no move".
+fresh_legacy; printf '{ "phase": ' >"$work/st/cutover.json"
+if INSTALLER="$work/install-past.sh" legacy; then bad "an unreadable journal passed"; elif has "does not read" && [ ! -e "$work/log/bin" ]; then ok "an unreadable journal stops the run, nothing changed"; else bad "bad journal: $(cat "$work/out")"; fi
+
+# The cutover must import exactly what this host applied; a tag off the distro's main, or an updater whose sha256 differs from the
+# release file at the tag, is refused before anything runs.
+fresh_legacy; printf '%s\n' 1111111111111111111111111111111111111111 >"$LROOT/data/applied-product"
+if INSTALLER="$work/install-past.sh" legacy; then bad "a cutover for another product was taken"
+elif has "no release on the way to $PAST imports that product" && [ ! -e "$work/log/bin" ] && [ ! -e "$work/log/git" ] && no_command_text; then ok "a cutover release for another legacy product is not used"
+else bad "product mismatch: $(cat "$work/out")"; fi
+fresh_legacy; rm -f "$LROOT/data/applied-product"
+if INSTALLER="$work/install-past.sh" legacy; then bad "a legacy host with no applied product moved"; elif has "records no product it applied" && [ ! -e "$work/log/bin" ]; then ok "a legacy host that records no applied product is told so, nothing changed"; else bad "no product: $(cat "$work/out")"; fi
+fresh_legacy
+if (FAKE_COMPARE=behind; export FAKE_COMPARE; INSTALLER="$work/install-past.sh" legacy); then bad "a tag off main passed"; elif has "is not on" && [ ! -e "$work/log/bin" ]; then ok "a cutover release whose tag is not on main is refused before anything runs"; else bad "off main: $(cat "$work/out")"; fi
+fresh_legacy
+if (FAKE_NO_TAG=1; export FAKE_NO_TAG; INSTALLER="$work/install-past.sh" legacy); then bad "an untagged release passed"; elif has "has no tag" && [ ! -e "$work/log/bin" ]; then ok "a cutover release with no tag is refused"; else bad "no tag: $(cat "$work/out")"; fi
+fresh_legacy; sed "s/sha256:$UP/sha256:$(printf '%064d' 0)/" "$work/assets/$CUT.json" >"$work/tagged/$CUT.json"
+if INSTALLER="$work/install-past.sh" legacy; then bad "an updater the tagged release file does not name passed"; elif has "refusing to run it" && [ ! -e "$work/log/bin" ]; then ok "the cutover's updater is checked against the release file at its tag"; else bad "tagged digest: $(cat "$work/out")"; fi
+rm -f "$work/tagged/$CUT.json"
+
+# When no release in the chain carries the cutover, the legacy install is told so.
+sed "/\"legacy\":/d" "$work/assets/$CUT.json" >"$work/assets/$CUT.json.nolegacy"
 cp "$work/assets/$CUT.json" "$work/assets/$CUT.json.good"; cp "$work/assets/$CUT.json.nolegacy" "$work/assets/$CUT.json"
-if legacy --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "a legacy install was let through when no release carries the cutover"
-elif has "no published release carries the legacy cutover any more" && ! has "cutover --legacy-root"; then ok "when no release in the chain carries the cutover, a legacy install is told so"; else bad "no cutover in chain: $(cat "$work/out")"; fi
+fresh_legacy
+if INSTALLER="$work/install-past.sh" legacy; then bad "a legacy install was let through when no release carries the cutover"
+elif has "no published release carries the legacy cutover any more" && [ ! -e "$work/log/bin" ] && no_command_text; then ok "when no release in the chain carries the cutover, a legacy install is told so"; else bad "no cutover in chain: $(cat "$work/out")"; fi
 cp "$work/assets/$CUT.json.good" "$work/assets/$CUT.json"
-if legacy --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "the dry run let a legacy install past the checkpoint"; elif has "needs $CK installed first"; then ok "the dry run refuses it too"; else bad "legacy dry run: $(cat "$work/out")"; fi
+
+# Not a legacy host, a core host with a legacy leftover, a leftover unit without its checkout, a release with no checkpoint.
 if (CORE_STATE="$work/no-core-state.json"; LEGACY_HOMES="$work/none"; export CORE_STATE LEGACY_HOMES; run --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"); then ok "a host with no legacy install installs a release past the checkpoint"; else bad "fresh past checkpoint: $(cat "$work/out")"; fi
 : >"$work/core-state.json"
-if (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/core-state.json"; export LEGACY_HOMES CORE_STATE; run --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"); then ok "a core host with a legacy leftover is left to the updater's own rule"; else bad "core host: $(cat "$work/out")"; fi
-mkdir -p "$work/my aiden/ops"; printf 'AIDENHQ_DIR=%s\n' "$work/my aiden" >"$work/legacy-home/.config/aidenhq-checkout.env"
-if legacy --release "$PAST" --release-file "$work/assets/$PAST.json"; then bad "a legacy install with a custom checkout jumped"; elif has "aidenhq-updater cutover --legacy-root '$work/my aiden' --release $CUT"; then ok "a legacy install with a custom checkout is found by its unit and told that checkout"; else bad "custom checkout: $(cat "$work/out")"; fi
+if (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/core-state.json"; export LEGACY_HOMES CORE_STATE; run --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json") && ! has "new core through"; then ok "a core host with a legacy leftover is left to the updater's own rule"; else bad "core host: $(cat "$work/out")"; fi
+mkdir -p "$work/my aiden/ops" "$work/my aiden/data"; printf '%s\n' "$LSHA" >"$work/my aiden/data/applied-product"; printf 'AIDENHQ_DIR=%s\n' "$work/my aiden" >"$work/legacy-home/.config/aidenhq-checkout.env"
+fresh_legacy
+if INSTALLER="$work/install-past.sh" legacy && grep -qx "cutover --legacy-root $work/my aiden --release $CUT" "$work/log/bin"; then ok "a legacy install with a custom checkout is found by its unit and moved from that checkout"; else bad "custom checkout: $(cat "$work/out") / $(cat "$work/log/bin" 2>/dev/null)"; fi
 printf 'AIDENHQ_DIR=%s\n' "$work/gone" >"$work/legacy-home/.config/aidenhq-checkout.env"
-if legacy --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json"; then ok "a leftover legacy unit with no checkout does not block an install"; else bad "leftover unit: $(cat "$work/out")"; fi
-if legacy --dry-run; then ok "a release with no min_from is installable on a legacy host"; else bad "checkpoint release: $(cat "$work/out")"; fi
+if legacy --dry-run --release "$PAST" --release-file "$work/assets/$PAST.json" && ! has "new core through"; then ok "a leftover legacy unit with no checkout does not block an install"; else bad "leftover unit: $(cat "$work/out")"; fi
+rm -f "$work/legacy-home/.config/aidenhq-checkout.env"
+if legacy --dry-run && ! has "new core through"; then ok "a release with no min_from is installable on a legacy host"; else bad "checkpoint release: $(cat "$work/out")"; fi
+
+# A core host below a stop: one installer run takes every stop to the newest (the updater's own pick each time, never a pinned name).
+rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n%s\n' "$CK" "$PAST" >"$work/st/stops"
+if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" LEGACY_HOMES="$work/none"; export CORE_STATE BIN LEGACY_HOMES; INSTALLER="$work/install-past.sh" run) \
+  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto')" ] && [ "$(cat "$work/st/running")" = "$PAST" ]; then
+  ok "a core host below a stop takes every stop to the newest in one run"
+else bad "core stops: $(cat "$work/out") / $(cat "$work/log/installs" 2>/dev/null)"; fi
+
+# No line of the installer's own tells the user to run a root or updater command.
+msgs=$(grep -oE '(say|die|refuse) "[^"]*"' "$here/install.sh")
+if printf '%s\n' "$msgs" | grep -qE 'sudo |aidenhq-updater '; then bad "an installer message names a root or updater command: $(printf '%s\n' "$msgs" | grep -E 'sudo |aidenhq-updater ')"; else ok "no installer message names a root or updater command"; fi
 
 # 5c. The cloudflare exposure is gone: a host whose stored exposure (or open switch, either side) is cloudflare is refused a release
 #     that no longer ships cloudflared before the updater binary is fetched or replaced; a release that still pins cloudflared, and a
@@ -287,6 +432,10 @@ mkdir -p "$work/home"
 if grep -q 'guestPort: 3121' "$work/log/template.yaml" 2>/dev/null && grep -q 'guestPort: 3130' "$work/log/template.yaml" && ! grep -q 'guestPort: 3120\|guestPort: 8200\|guestPort: 5432' "$work/log/template.yaml" && grep -q 'vmType: vz' "$work/log/template.yaml" && [ -f "$work/home/Library/LaunchAgents/ai.aidenhq.vm.plist" ]; then ok "the Mac path forwards only 3121 and 3130 into the VM and starts it at login"; else bad "mac: $(cat "$work/log/template.yaml" 2>/dev/null | head -5)"; fi
 
 if grep -qx 'AIDENHQ_HOST_KIND="mac-vm"' "$work/log/vm-stdin" 2>/dev/null; then ok "the Mac path tells the updater inside the VM its host kind is mac-vm"; else bad "mac host kind: not in the VM's env file"; fi
+# The same installer runs in the VM with the same arguments: a legacy install in the VM takes the same move.
+rm -f "$work/log/limactl"
+(FAKE_OS=Darwin; HOME="$work/home"; export FAKE_OS HOME; run --release "$PAST") || true
+if grep -q "exec sh \"\$HOME/.aidenhq-install.sh\" \"\$@\" aidenhq-install --release $PAST\$" "$work/log/limactl" 2>/dev/null; then ok "the Mac path runs this installer in the VM with the same arguments"; else bad "mac args: $(cat "$work/log/limactl" 2>/dev/null)"; fi
 rm -f "$work/log/vm-stdin"
 (FAKE_OS=Darwin; HOME="$work/home"; AIDENHQ_TELEMETRY=off; DO_NOT_TRACK=1; export FAKE_OS HOME AIDENHQ_TELEMETRY DO_NOT_TRACK; run) || true
 if grep -qx 'AIDENHQ_TELEMETRY="off"' "$work/log/vm-stdin" 2>/dev/null && grep -qx 'DO_NOT_TRACK="1"' "$work/log/vm-stdin"; then ok "the Mac path passes the telemetry opt-out into the VM"; else bad "mac telemetry: not in the VM's env file"; fi

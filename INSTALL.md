@@ -81,11 +81,16 @@ to the updater through root-only files in `/run`, written over a pipe and delete
 ## Re-runs, updates and logs
 
 - **Re-runs** are safe. On a host that already runs AidenHQ the updater's own stop selection decides what it installs, so a rerun
-  never jumps past a required stop.
+  never jumps past a required stop; the installer runs it again while it moves, so one rerun ends on the newest release.
 - **Updates.** The install updates itself only to releases the stable channel (`core/stable.json`) names, taking every required
   stop on its way (README "The stable channel"). Releases are promoted there by graduation.
-- **A legacy server** (one installed before the core) moves onto the core through the cutover release its own updater takes; the
-  installer refuses it and prints the cutover command (the first release in the `min_from` chain whose manifest names `legacy`) while the release names a stop it has not reached.
+- **A legacy server** (one installed before the core) is moved onto the core by the installer itself when the release names a stop it
+  has not reached: through the cutover release, the first in the `min_from` chain whose manifest's `legacy` is the product the server
+  last applied (`<checkout>/data/applied-product`). That release's updater is checked like the bridge's own runner checks it (its tag's
+  commit on the distro's main, its release file at that commit, the binary's sha256, its selftest), `aidenhq-updater cutover` moves
+  the server, and the run goes on through the stops to the release. A move the updater recorded and has not settled
+  (`/var/lib/aidenhq/updater/cutover.json`, read under the updater's lock) is carried on, on the release it recorded, never started
+  again. A move that stops says where it stopped; running the same install line again carries it on (or, after a rollback, tries again).
 - **Logs**: `/var/log/aidenhq-install.log` (mode 0600).
 
 ## Trust
