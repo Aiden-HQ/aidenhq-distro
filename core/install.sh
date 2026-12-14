@@ -120,8 +120,9 @@ check_host() {
   [ "${ram:-0}" -ge "$MIN_RAM_KB" ] || refuse "less than 6 GB of RAM ($((${ram:-0} / 1024)) MB)"
   disk=$(df -Pk /var/lib 2>/dev/null | awk 'NR == 2 { print $4 }' || echo 0)
   disk=${disk:-0}
-  if [ -e "$BIN" ]; then
-    # A rerun: the minimum is for the install, and what this host already holds in Docker is part of it (installed_gb). Docker
+  if [ -e "$BIN" ] || [ -n "$(legacy_root)" ]; then
+    # A rerun, or a legacy install this run moves onto the core: the minimum is for the install, and what this host already holds in
+    # Docker is part of it (installed_gb). Docker
     # missing, cold or unreadable contributes 0, so the check falls back to the raw free space and never fails on it.
     used_gb=$(installed_gb)
     used_kb=$((used_gb * 1024 * 1024))
@@ -179,13 +180,14 @@ root_test() { # test-args...
 # host is a core host: the updater's own min_from rule governs it.
 legacy_root() {
   ! root_test -e "$STATE_FILE" || return 0
+  # Read as root: the legacy owner's home is often closed to the user running this installer (drwxr-x---).
   for h in ${LEGACY_HOMES:-/home/* /root}; do
     # Legacy's kernel unit is the sign of the install, wherever its checkout is (ops/setup.sh records a custom one in aidenhq-checkout.env).
-    [ -f "$h/.config/systemd/user/aidenhq-kernel.service" ] || continue
-    dir=$(sed -n 's/^AIDENHQ_DIR=//p' "$h/.config/aidenhq-checkout.env" 2>/dev/null | head -n 1)
+    root_test -f "$h/.config/systemd/user/aidenhq-kernel.service" || continue
+    dir=$(root_cat "$h/.config/aidenhq-checkout.env" | sed -n 's/^AIDENHQ_DIR=//p' | head -n 1)
     dir="${dir:-$h/aidenhq}"
     # The unit can outlive the install: the checkout must still be there.
-    [ -d "$dir/ops" ] || continue
+    root_test -d "$dir/ops" || continue
     printf '%s' "$dir"; return 0
   done
 }
@@ -660,14 +662,14 @@ main() {
   # (a pinned name would): it runs again while it moves, so the host ends on the newest release in this one run.
   if ! as_root test -e "$STATE_FILE"; then
     if [ -n "$RELEASE" ]; then set -- "$@" --release "$RELEASE"; elif [ "$NAME" = "$DEFAULT_RELEASE" ]; then set -- "$@" --release "$NAME"; fi
-    updater "$@"
+    updater_step "$@"
     return 0
   fi
   if [ -n "$RELEASE" ]; then
     # A named release on a core host: the stops up to its own checkpoint first, then the release itself.
     MIN_FROM=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$NAME.json" | head -n 1)
     [ -z "$MIN_FROM" ] || take_stops "$MIN_FROM" "$@"
-    updater "$@" --release "$RELEASE"
+    updater_step "$@" --release "$RELEASE"
     return 0
   fi
   take_stops "" "$@"
@@ -677,6 +679,21 @@ main() {
 # The release the core runs now (`aidenhq-updater status`); empty when it can't tell.
 running_release() {
   as_root "$BIN" status 2>/dev/null | sed -n 's/^  "running": "\(core-[0-9.]*\)",\{0,1\}$/\1/p' | head -n 1
+}
+# The installed updater's `install` for one step. An updater that replaced its own binary runs the same command again by the new one;
+# a published updater whose rerun fails (it spawns the replaced file's old path) leaves the new binary on disk, so the step runs again
+# by it, at most twice more. Any other failure stops the installer.
+updater_step() {
+  tries=0
+  while :; do
+    pre=$(sha256_of "$BIN" 2>/dev/null) || pre=""
+    rc=0; updater "$@" || rc=$?
+    [ "$rc" != 0 ] || return 0
+    post=$(sha256_of "$BIN" 2>/dev/null) || post=""
+    tries=$((tries + 1))
+    [ -n "$post" ] && [ "$post" != "$pre" ] && [ "$tries" -le 2 ] || return "$rc"
+    say "the updater replaced itself for this step; running the step again with the new one"
+  done
 }
 # The updater's own `install`, with what the installer passes it; a failed run stops the installer.
 updater() {
@@ -690,7 +707,7 @@ channel_tip() {
 # voids the one before) are held back in $WORK/closing rather than shown: the caller shows the last run's only.
 updater_held() {
   rm -f "$WORK/closing.new"
-  { rc=0; updater "$@" || rc=$?; echo "$rc" >"$WORK/rc"; } \
+  { rc=0; updater_step "$@" || rc=$?; echo "$rc" >"$WORK/rc"; } \
     | awk -v f="$WORK/closing.new" 'held || /^[[:space:]]*(The board listens on this server only|AIDENHQ_EXPOSURE=)/ { held = 1; print >f; next } { print; fflush() }'
   rc=$(cat "$WORK/rc")
   if [ "$rc" = 0 ]; then

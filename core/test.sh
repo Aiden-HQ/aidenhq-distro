@@ -50,6 +50,7 @@ EOF
 cat >"$stubs/sudo" <<EOF
 #!/bin/sh
 [ "\$1" != -n ] || shift
+echo "\$*" >>"$work/log/sudo"
 exec "\$@"
 EOF
 # Docker's own usage for an installed host: images, containers, volumes and build cache, ~19 GB.
@@ -92,6 +93,8 @@ case "\$1" in AIDENHQ_SECRETS_FILE=*)
   shift 10; printf '%s\n' "\$*" >>"$work/log/installs"
   # The closing lines every install prints: a new one-time setup link each run.
   [ -z "\${FAKE_INSTALL_FAIL:-}" ] || { echo "install failed at release: x"; exit 1; }
+  # A published updater that replaced itself and then could not rerun (it spawned the replaced file's old path): the new binary is on disk.
+  if [ -e "$work/self-replace-once" ]; then rm -f "$work/self-replace-once"; echo "# replaced" >>"\$BIN_FILE"; echo "ENOENT: posix_spawn '\$BIN_FILE (deleted)'"; exit 1; fi
   printf 'AIDENHQ_EXPOSURE=local\nAIDENHQ_SETUP_URL=http://board.example/setup#%s\n' "\$(wc -l <"$work/log/installs" | tr -d ' ')"
   # The updater's own pick: the next release in the fake channel, which the fake updater's status then reports as running.
   if [ -s "$work/st/stops" ]; then head -n 1 "$work/st/stops" >"$work/st/running"; tail -n +2 "$work/st/stops" >"$work/st/stops.next"; /bin/mv "$work/st/stops.next" "$work/st/stops"; fi
@@ -435,6 +438,22 @@ if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" LEGACY
   && [ "$(wc -l <"$work/log/installs" | tr -d ' ')" = 3 ] && [ "$(cat "$work/st/running")" = core-2026.12.29 ]; then ok "a channel past the baked release is followed to its newest, and the run stops there"
 else bad "channel ahead: $(cat "$work/out") / $(cat "$work/log/installs" 2>/dev/null)"; fi
 rm -f "$work/stable.json"
+
+# A hop whose updater replaced itself and then failed to rerun runs again by the new binary; the run goes on to the newest.
+rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n%s\n' "$CK" "$PAST" >"$work/st/stops"
+cp "$work/fake-bin/aidenhq-updater" "$work/fake-bin/aidenhq-updater.orig"; : >"$work/self-replace-once"
+if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" BIN_FILE="$work/fake-bin/aidenhq-updater" LEGACY_HOMES="$work/none"; export CORE_STATE BIN BIN_FILE LEGACY_HOMES; INSTALLER="$work/install-past.sh" run) \
+  && has "the updater replaced itself" && [ "$(cat "$work/st/running")" = "$PAST" ]; then ok "a hop whose updater replaced itself and failed to rerun is run again by the new binary"
+else bad "self-replace: $(cat "$work/out")"; fi
+cp "$work/fake-bin/aidenhq-updater.orig" "$work/fake-bin/aidenhq-updater"; rm -f "$work/self-replace-once"
+
+# A legacy install is found through root even when its owner's home is closed to the user running the installer, and its Docker
+# usage counts toward the disk minimum like an installed core's (52 GB free plus ~19 GB installed passes).
+rm -f "$work/log/sudo"; fresh_legacy
+if (FAKE_DISK_KB=54525952; export FAKE_DISK_KB; INSTALLER="$work/install-past.sh" legacy) && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" \
+  && grep -q "test -f $work/legacy-home/.config/systemd/user/aidenhq-kernel.service" "$work/log/sudo" && grep -q "cat $LROOT/data/applied-product" "$work/log/sudo"; then
+  ok "a legacy install is read through root, and its Docker usage counts toward the disk minimum"
+else bad "legacy via root/disk: $(cat "$work/out") / $(cat "$work/log/sudo" 2>/dev/null | tail -5)"; fi
 
 # A hop that fails stops the run, failing.
 rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n' "$CK" >"$work/st/stops"
