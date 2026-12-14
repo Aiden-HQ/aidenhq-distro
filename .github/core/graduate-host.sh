@@ -106,10 +106,12 @@ api_room() { # [force]
 
 # Graduation sends no telemetry: a systemd drop-in puts AIDENHQ_TELEMETRY=off into the updater's service on both legs, however
 # old the installer that creates it (the baseline's own install.sh passes nothing). Direct calls below pass it by environment.
+# Should any batch still go (an updater that predates the opt-out), AIDENHQ_HOST_KIND=test marks the install, so the receiver keeps
+# it out of user counts.
 telemetry_off() {
   local d="${GRAD_UNIT_DROPIN:-/etc/systemd/system/aidenhq-updater.service.d}"
   sudo mkdir -p "$d"
-  printf '[Service]\nEnvironment=AIDENHQ_TELEMETRY=off\n' | sudo tee "$d/telemetry.conf" >/dev/null
+  printf '[Service]\nEnvironment=AIDENHQ_TELEMETRY=off\nEnvironment=AIDENHQ_HOST_KIND=test\n' | sudo tee "$d/telemetry.conf" >/dev/null
   sudo systemctl daemon-reload 2>/dev/null || true
 }
 
@@ -130,8 +132,8 @@ install_release() {
   api_room; end=$((SECONDS + 2400))
   for try in 1 2 3; do
     rc=0
-    OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" AIDENHQ_TELEMETRY=off DO_NOT_TRACK=1 \
-      sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME,AIDENHQ_TELEMETRY,DO_NOT_TRACK \
+    OPENROUTER_KEY="${OPENROUTER_KEY:-}" AIDENHQ_OWNER_EMAIL=owner@example.com AIDENHQ_OWNER_NAME="Graduation Owner" AIDENHQ_TELEMETRY=off DO_NOT_TRACK=1 AIDENHQ_HOST_KIND=test \
+      sudo --preserve-env=OPENROUTER_KEY,AIDENHQ_OWNER_EMAIL,AIDENHQ_OWNER_NAME,AIDENHQ_TELEMETRY,DO_NOT_TRACK,AIDENHQ_HOST_KIND \
       timeout $((end - SECONDS)) sh "$GRAD_DIR/install-$rel.sh" --exposure local --no-tailscale --non-interactive >"$out" 2>&1 || rc=$?
     limited=$([ "$rc" != 0 ] && grep -oE 'GET https://api\.github\.com/[^ ]*: (403|429)' "$out" | tail -n 1 || true)
     [ -n "$limited" ] && [ "$try" -lt 3 ] && [ $((end - SECONDS)) -gt 600 ] || break
@@ -186,7 +188,7 @@ run_update() { # release out
   local rc=0 busy=$((SECONDS + 300))
   while :; do
     rc=0
-    sudo env AIDENHQ_TELEMETRY=off DO_NOT_TRACK=1 timeout 2400 "$UPDATER" update "$1" >"$2" 2>&1 || rc=$?
+    sudo env AIDENHQ_TELEMETRY=off DO_NOT_TRACK=1 AIDENHQ_HOST_KIND=test timeout 2400 "$UPDATER" update "$1" >"$2" 2>&1 || rc=$?
     [ "$rc" != 0 ] && grep -q 'another updater command is running' "$2" && [ "$SECONDS" -lt "$busy" ] || break
     log "updater lock busy; retrying"; sleep 5
   done
