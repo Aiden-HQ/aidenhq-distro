@@ -257,6 +257,7 @@ case "\$1" in
   selftest) exit 0 ;;
   status) [ ! -f "\$0.status-hook" ] || . "\$0.status-hook"; r=\$(cat "$work/st/running" 2>/dev/null); if [ -n "\$r" ]; then printf '{\n  "running": "%s",\n  "phase": "good"\n}\n' "\$r"; else printf '{\n  "running": null,\n  "phase": "none"\n}\n'; fi ;;
   cutover)
+    ls -ld "\$CORE_DATA" | cut -c1-10 >>"$work/log/data-root-mode"
     case "\$*" in *--rollback*) end=rolled_back ;; *) end=\${FAKE_CUTOVER:-good} ;; esac
     printf '{\n  "phase": "%s",\n  "legacyRoot": "%s",\n  "owner": null,\n  "to": {\n    "format": 1,\n    "notes": {\n      "release": "core-2026.1.1"\n    },\n    "release": "%s"\n  },\n  "settled": true,\n  "why": "x"\n}\n' "\$end" "\$3" "\$5" >"$work/st/cutover.json"
     echo "cutover: \$end"
@@ -280,6 +281,10 @@ for a in "\$@"; do case "\$a" in refs/tags/*) [ -n "\${FAKE_NO_TAG:-}" ] || prin
 exit 0
 EOF
 chmod +x "$stubs/flock" "$stubs/git"
+# The core data root the move opens (/var/lib/aidenhq on a host): a work directory here.
+CORE_DATA="$work/data-default"; export CORE_DATA
+# shellcheck disable=SC2012 # the mode string of one known directory
+mode() { ls -ld "$1" | cut -c1-10; }
 journal() { # phase settled root to: a journal as the updater writes it
   printf '{\n  "phase": "%s",\n  "legacyRoot": "%s",\n  "owner": null,\n  "connections": {},\n  "to": {\n    "format": 1,\n    "release": "%s",\n    "updater": {\n      "linux-amd64": "sha256:%s"\n    }\n  },\n  "manifestSha256": "%s",\n  "settled": %s,\n  "last": null,\n  "why": null\n}\n' "$1" "$3" "$4" "$UP" "$MSHA" "$2" >"$work/st/cutover.json"
 }
@@ -435,6 +440,30 @@ rm -f "$work/stable.json"
 rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n' "$CK" >"$work/st/stops"
 if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" LEGACY_HOMES="$work/none" FAKE_INSTALL_FAIL=1; export CORE_STATE BIN LEGACY_HOMES FAKE_INSTALL_FAIL; run --release "$PAST" --release-file "$work/assets/$PAST.json"); then bad "a failed hop passed"
 elif has "install failed at release" && [ "$(wc -l <"$work/log/installs" | tr -d ' ')" = 1 ]; then ok "a failed hop stops the run"; else bad "failed hop: $(cat "$work/out")"; fi
+
+# The core data root is traverse-only (0711) while the move runs, so the legacy owner can copy the ported modules out of it, and
+# 0700 again once the move settles (AidenHQ #4397's precopy failure); a root the move would make is made 0711 first.
+mkdir -p "$work/data-root"; chmod 0700 "$work/data-root"; rm -f "$work/log/data-root-mode"
+fresh_legacy
+if (CORE_DATA="$work/data-root"; export CORE_DATA; INSTALLER="$work/install-past.sh" legacy) && [ "$(cat "$work/log/data-root-mode")" = drwx--x--x ] \
+  && [ "$(mode "$work/data-root")" = drwx------ ]; then ok "the data root is 0711 during the move and 0700 after it"
+else bad "data root: $(cat "$work/log/data-root-mode" 2>/dev/null) / $(mode "$work/data-root")"; fi
+rm -rf "$work/data-root"; rm -f "$work/log/data-root-mode"
+fresh_legacy
+if (CORE_DATA="$work/data-root"; export CORE_DATA; FAKE_CUTOVER=rolled_back; export FAKE_CUTOVER; INSTALLER="$work/install-past.sh" legacy); then bad "a rolled-back move passed"
+elif [ "$(cat "$work/log/data-root-mode")" = drwx--x--x ] && [ "$(mode "$work/data-root")" = drwx------ ]; then ok "a data root the move needs is made 0711, and 0700 once the move rolled back"
+else bad "made data root: $(cat "$work/log/data-root-mode" 2>/dev/null) / $(ls -ld "$work/data-root" 2>&1)"; fi
+# A move stopped part-way leaves the root open for the resume.
+chmod 0700 "$work/data-root"; rm -f "$work/log/data-root-mode"
+fresh_legacy
+if (CORE_DATA="$work/data-root"; export CORE_DATA; FAKE_CUTOVER=frozen; export FAKE_CUTOVER; INSTALLER="$work/install-past.sh" legacy); then bad "a stopped move passed"
+elif [ "$(mode "$work/data-root")" = drwx--x--x ] && has "stopped at 'frozen'"; then ok "a move stopped part-way keeps the data root traversable for its resume"
+else bad "stopped root: $(cat "$work/out") / $(mode "$work/data-root")"; fi
+rm -rf "$work/data-root"
+# A previous attempt that rolled back (settled) starts a fresh move, whatever staging it left behind.
+fresh_legacy; journal rolled_back true "$LROOT" "$CUT"; mkdir -p "$work/st/cutover/local-port/modules"
+if INSTALLER="$work/install-past.sh" legacy && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" && grep -q "refs/tags/$CUT" "$work/log/git"; then ok "after a settled rollback a fresh move starts"
+else bad "after rollback: $(cat "$work/out")"; fi
 
 # No line of the installer's own tells the user to run a root or updater command.
 msgs=$(grep -oE '(say|die|refuse) "[^"]*"' "$here/install.sh")

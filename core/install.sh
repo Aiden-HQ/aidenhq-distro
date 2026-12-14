@@ -321,6 +321,24 @@ retire_trigger() {
   as_root systemctl daemon-reload >/dev/null 2>&1 || :
 }
 
+# The core data root (/var/lib/aidenhq) is root:root 0700 on a core host, and the move can make it so. The cutover's updater copies
+# the ported local modules as the legacy owner out of <data root>/cutover/local-port (legacy-host.ts instanceGit commit), which that
+# owner can't reach through a 0700 root: the precopy failed and rolled back every time (AidenHQ #4397). While the move runs it is
+# 0711 (traverse only: nothing in it becomes listable or readable); once the move settles it is 0700 again, as a fresh core install
+# leaves it. Only a root this run opened is closed.
+open_data_root() {
+  data_root="${CORE_DATA:-/var/lib/aidenhq}" opened=0
+  if ! as_root test -d "$data_root"; then
+    as_root mkdir -m 0711 "$data_root"; opened=1
+  elif [ "$(as_root ls -ld "$data_root" | cut -c1-10)" = drwx------ ]; then
+    as_root chmod 0711 "$data_root"; opened=1
+  fi
+}
+close_data_root() {
+  [ "$opened" = 1 ] || return 0
+  as_root chmod 0700 "$data_root"
+}
+
 # Runs the cutover verb and judges the result from the updater's own record (the verb's last line is also a progress line).
 run_move() {
   [ -n "$MOVE" ] || return 0
@@ -330,8 +348,10 @@ run_move() {
   esac
   set -- cutover --legacy-root "$LROOT" --release "$CUT"
   [ "$MOVE" != rollback ] || set -- "$@" --rollback
+  open_data_root
   if as_root "$BIN" "$@"; then code=0; else code=$?; fi
   read_journal
+  case "$J_PHASE/$J_SETTLED" in good/true | rolled_back/true | failed/*) close_data_root ;; esac
   [ "$J_PHASE/$J_SETTLED" != good/true ] || { say "this server now runs the new core ($CUT)"; retire_trigger; return 0; }
   case "$J_PHASE/$J_SETTLED" in
     rolled_back/true) die "the move onto the new core stopped and was rolled back: the legacy AidenHQ runs as it did before. Running the same install line again tries the move again" ;;
