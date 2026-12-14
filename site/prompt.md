@@ -168,9 +168,9 @@ it (`sudo tailscale up`), then run the installer again with `--exposure tailscal
 - `sudo: a password is required`: connect as root, or give that user passwordless sudo.
 - `install refused: …`, `install failed at <step>: …`, `install did not finish …`: the line says why; the full output is in
   `/var/log/aidenhq-install.log` (root-only). Fix the cause and rerun.
-- `… needs core-… installed first, and this server runs a legacy AidenHQ`: an older AidenHQ is on this server. Don't
-  install over it: its own updater moves it onto the new core by itself (its board shows the move under Settings, Instance).
-  Tell the user.
+- `the move onto the new core stopped …`: an older AidenHQ was on this server and the installer was moving it onto the new
+  core. The line says where it stopped and whether the old one runs as before. Tell the user; rerunning the same install line
+  carries the move on (or tries it again after a rollback).
 - A `--exposure tailscale` run that can't join the tailnet: the user chose Tailscale, so add `TS_AUTHKEY` (step 3) or join first (`sudo tailscale up`). Otherwise rerun without it: a server needs no tailnet.
 - Later: a new one-time setup link, `sh ~/aidenhq-install.sh --link`; a lost authenticator, `sh ~/aidenhq-install.sh --reset
   <email>` (ends that owner's sessions and lifts a lockout; the owner sets up their authenticator again). Each prints a link:

@@ -2,7 +2,8 @@
 # core/install.sh: the new-core installer's bootstrap (POSIX sh). release-core.yml bakes DEFAULT_RELEASE, RELEASE_SHA256 and
 # RELEASE_COMMIT into the copy it publishes (.github/core/tag.ts bake). It decides nothing about AidenHQ itself: it checks the
 # host, fetches the release's manifest and the updater binary for this CPU, verifies both by sha256 BEFORE running anything it
-# fetched, installs the updater and hands over to `aidenhq-updater install`, which does the rest. Nothing serves this file at
+# fetched, installs the updater and hands over to `aidenhq-updater install`, which does the rest. A legacy install is first moved
+# onto the new core through its cutover release (`aidenhq-updater cutover`), and a host below a stop is taken through every stop.
 # get.aidenhq.ai serves the stable channel's newest release's baked copy (web/worker.js); each release's own asset URL serves its own.
 #   --exposure <mode>      auto (default), local, public or tailscale  AIDENHQ_EXPOSURE
 #   --no-tailscale         leave Tailscale out
@@ -119,14 +120,23 @@ check_host() {
   [ "${ram:-0}" -ge "$MIN_RAM_KB" ] || refuse "less than 6 GB of RAM ($((${ram:-0} / 1024)) MB)"
   disk=$(df -Pk /var/lib 2>/dev/null | awk 'NR == 2 { print $4 }' || echo 0)
   disk=${disk:-0}
+  DISK_SHORT=""
   if [ -e "$BIN" ]; then
     # A rerun: the minimum is for the install, and what this host already holds in Docker is part of it (installed_gb). Docker
     # missing, cold or unreadable contributes 0, so the check falls back to the raw free space and never fails on it.
     used_gb=$(installed_gb)
     used_kb=$((used_gb * 1024 * 1024))
     [ $((disk + used_kb)) -ge "$MIN_DISK_KB" ] || refuse "less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB free, $((used_kb / 1024 / 1024)) GB already installed)"
-  else
-    [ "$disk" -ge "$MIN_DISK_KB" ] || refuse "less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB)"
+  elif [ "$disk" -lt "$MIN_DISK_KB" ]; then
+    # A legacy install this run moves onto the core counts like an installed core: its Docker usage is part of the install. Whether
+    # the run moves it is known only once the release is read (plan_move): until then the shortfall is held, never waived.
+    used_gb=0; [ -z "$(legacy_root)" ] || used_gb=$(installed_gb)
+    used_kb=$((used_gb * 1024 * 1024))
+    if [ "$used_kb" -gt 0 ] && [ $((disk + used_kb)) -ge "$MIN_DISK_KB" ]; then
+      DISK_SHORT="less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB)"
+    else
+      refuse "less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB)"
+    fi
   fi
   have curl || refuse "curl is missing"
   if [ -n "$refusals" ]; then
@@ -159,45 +169,211 @@ get_release() {
   [ -n "$UPDATER_SHA" ] || die "$NAME.json names no updater binary for linux-$ARCH"
 }
 
+# The core updater's own directory: its state file, its lock and the cutover's journal.
+STATE_FILE="${CORE_STATE:-/var/lib/aidenhq/updater/state.json}"
+STATE_DIR=$(dirname "$STATE_FILE")
+CORE_NAME_RE='^core-[0-9]\{4\}\.[0-9]\{1,2\}\.[0-9]\{1,2\}\(\.[0-9]\{1,\}\)\{0,1\}$'
+is_core_name() { printf '%s\n' "$1" | grep -q "$CORE_NAME_RE"; }
+# A root-only file's text. A dry run never prompts: it reads with `sudo -n`, and returns 1 when it could not.
+root_cat() { # file
+  if [ "$DRY" = 1 ] && [ "$(id -u)" != 0 ]; then cat "$1" 2>/dev/null || sudo -n cat "$1" 2>/dev/null; else as_root cat "$1" 2>/dev/null; fi
+}
+root_test() { # test-args...
+  if [ "$DRY" = 1 ] && [ "$(id -u)" != 0 ]; then test "$@" 2>/dev/null || sudo -n test "$@" 2>/dev/null; else as_root test "$@"; fi
+}
+
 # A legacy install (its instance repo and checkout under a user's home) has reached no core release, so a release that declares a
-# checkpoint (`min_from`, the manifest's own field) is out of its reach: it moves onto the new core only through that checkpoint's
-# cutover. Once the core's state file exists this host is a core host: the updater's own min_from rule governs it.
+# checkpoint (`min_from`, the manifest's own field) is out of its reach: it moves onto the new core first, through the cutover
+# release that imports exactly what it runs, and this installer performs that move itself. Once the core's state file exists this
+# host is a core host: the updater's own min_from rule governs it.
 legacy_root() {
-  [ ! -e "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}" ] || return 0
+  ! root_test -e "$STATE_FILE" || return 0
+  # Read as root: the legacy owner's home is often closed to the user running this installer (drwxr-x---).
   for h in ${LEGACY_HOMES:-/home/* /root}; do
     # Legacy's kernel unit is the sign of the install, wherever its checkout is (ops/setup.sh records a custom one in aidenhq-checkout.env).
-    [ -f "$h/.config/systemd/user/aidenhq-kernel.service" ] || continue
-    dir=$(sed -n 's/^AIDENHQ_DIR=//p' "$h/.config/aidenhq-checkout.env" 2>/dev/null | head -n 1)
+    root_test -f "$h/.config/systemd/user/aidenhq-kernel.service" || continue
+    dir=$(root_cat "$h/.config/aidenhq-checkout.env" | sed -n 's/^AIDENHQ_DIR=//p' | head -n 1)
     dir="${dir:-$h/aidenhq}"
     # The unit can outlive the install: the checkout must still be there.
-    [ -d "$dir/ops" ] || continue
+    root_test -d "$dir/ops" || continue
     printf '%s' "$dir"; return 0
   done
 }
-# The release that carries the legacy cutover (its manifest names "legacy"): the requested release itself, else the first one found by
-# following `min_from` (a checkpoint only holds the hop back and need not carry it, but the chain ends at one).
-cutover_release() { # first-release: prints the release, or dies when no release in the chain carries the cutover
-  cur="$1"; hops=0
+
+# The cutover's journal (`cutover.json`, written by the updater as JSON.stringify(state, null, 2)), read under the updater's own lock
+# (flock on <dir>/lock, which the cutover verb and every update hold) so it is never read mid-step. Sets J_PHASE, J_SETTLED, J_ROOT
+# and J_TO; J_PHASE is empty when no move is recorded. A dry run never makes the lock file: without one it reads unlocked.
+read_journal() {
+  J_PHASE="" J_SETTLED="" J_ROOT="" J_TO=""
+  root_test -e "$STATE_DIR/cutover.json" || { [ "$DRY" != 1 ] || [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null || say "note: the updater's records need root to read; the real run checks them"; return 0; }
+  if [ "$DRY" = 1 ] && ! root_test -e "$STATE_DIR/lock"; then
+    journal=$(root_cat "$STATE_DIR/cutover.json") || journal=""
+  elif [ "$DRY" = 1 ] && [ "$(id -u)" != 0 ]; then
+    journal=$(sudo -n flock -w 120 "$STATE_DIR/lock" cat "$STATE_DIR/cutover.json" 2>/dev/null) || journal=""
+  else
+    journal=$(as_root flock -w 120 "$STATE_DIR/lock" cat "$STATE_DIR/cutover.json") \
+      || die "an update is running on this server and holds the updater's lock past two minutes: this installer changed nothing. Run the same install line again once it has finished"
+  fi
+  J_PHASE=$(printf '%s\n' "$journal" | sed -n 's/^  "phase": "\([a-z_]*\)",\{0,1\}$/\1/p' | head -n 1)
+  J_SETTLED=$(printf '%s\n' "$journal" | sed -n -e 's/^  "settled": true,\{0,1\}$/true/p' -e 's/^  "settled": false,\{0,1\}$/false/p' | head -n 1)
+  J_ROOT=$(printf '%s\n' "$journal" | sed -n 's/^  "legacyRoot": "\(.*\)",\{0,1\}$/\1/p' | head -n 1)
+  # `to` is the target release's manifest: its own top-level `release` is one level in.
+  J_TO=$(printf '%s\n' "$journal" | awk '/^  "to": \{/ { t = 1; next } t && /^  [}"]/ { exit } t && /^    "release": "/ { sub(/^    "release": "/, ""); sub(/",?$/, ""); print; exit }')
+  case "$J_PHASE" in
+    checked | installed | precopied | frozen | imported | ingress_stopped | verified | reopening | good | rolled_back | failed | failed_forward | failed_hard) ;;
+    *) die "the updater's record of a move onto the new core ($STATE_DIR/cutover.json) does not read: this installer changed nothing" ;;
+  esac
+  case "$J_ROOT" in "" | *\\*) die "the updater's record of a move onto the new core names no legacy checkout it can read: this installer changed nothing" ;; esac
+  is_core_name "$J_TO" || die "the updater's record of a move onto the new core names no core release: this installer changed nothing"
+  case "$J_SETTLED" in true | false) ;; *) die "the updater's record of a move onto the new core does not say whether it settled: this installer changed nothing" ;; esac
+}
+
+# The release that moves this legacy install onto the new core: the first in the requested release's `min_from` chain whose manifest
+# names, as its `legacy` product, exactly the product this install last applied (<legacy root>/data/applied-product, the sha the
+# importer checks). A checkpoint only holds the hop back and need not carry the cutover itself; the chain ends at one.
+# Sets CUT, and CHAIN: the releases after CUT up to the requested one, oldest first.
+cutover_release() { # first-release applied-product
+  cur="$1"; hops=0; CHAIN=""; seen=""
   while :; do
     hops=$((hops + 1))
-    [ "$hops" -le 50 ] || die "no published release carries the legacy cutover any more: this server's legacy AidenHQ can't be moved onto the new core by $NAME"
+    [ "$hops" -le 50 ] || break
     [ -f "$WORK/$cur.json" ] || fetch "https://github.com/$REPO/releases/download/$cur/$cur.json" "$WORK/$cur.json"
-    if grep -q '^[[:space:]]*"legacy": "' "$WORK/$cur.json"; then printf '%s' "$cur"; return 0; fi
+    carries=$(sed -n 's/^  "legacy": "\([0-9a-f]\{40\}\)",\{0,1\}$/\1/p' "$WORK/$cur.json" | head -n 1)
+    [ -z "$carries" ] || seen="$carries"
+    if [ "$carries" = "$2" ]; then CUT="$cur"; return 0; fi
+    CHAIN="$cur${CHAIN:+ $CHAIN}"
     nxt=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$cur.json" | head -n 1)
-    [ -n "$nxt" ] && [ "$nxt" != "$cur" ] || die "no published release carries the legacy cutover any more: this server's legacy AidenHQ can't be moved onto the new core by $NAME"
+    [ -n "$nxt" ] && [ "$nxt" != "$cur" ] || break
     cur="$nxt"
   done
+  [ -n "$seen" ] && die "this server runs a legacy AidenHQ ($LROOT) at product $(printf '%.12s' "$2"), and no release on the way to $NAME imports that product (the cutover found imports $(printf '%.12s' "$seen")): it can't be moved onto the new core by $NAME yet. Nothing was changed"
+  die "no published release carries the legacy cutover any more: this server's legacy AidenHQ ($LROOT) can't be moved onto the new core by $NAME. Nothing was changed"
 }
-check_checkpoint() {
+
+# A release's updater, verified the way the bridge's own cutover runner does (ops/vm/cutover-run.sh): the release's tag, whose commit
+# must be on the distro's main; its manifest as cut at that commit, which must name this release; the binary's sha256 against it;
+# then its selftest, BEFORE it is installed. Sets TAGGED to the manifest at the tag.
+tagged_updater() { # release
+  have git || die "git is missing, and moving this server onto the new core reads $1's tag with it: nothing was changed"
+  tag=$(git -c protocol.allow=never -c protocol.https.allow=always ls-remote "https://github.com/$REPO.git" "refs/tags/$1" "refs/tags/$1^{}" | sort -k2 | tail -n 1 | cut -f1) \
+    || die "the tag of $1 could not be read from github.com: nothing was changed"
+  printf '%s\n' "$tag" | grep -q '^[0-9a-f]\{40\}$' || die "$1 has no tag on $REPO: nothing was changed"
+  fetch "https://api.github.com/repos/$REPO/compare/$tag...main" "$WORK/compare-$1.json"
+  # The comparison's own status is its first `status` key (its commits and files come after it).
+  st=$(tr -d '\n\r\t ' <"$WORK/compare-$1.json" | grep -o '"status":"[a-z]*"' | head -n 1)
+  case "$st" in '"status":"ahead"' | '"status":"identical"') ;; *) die "$1's commit $(printf '%.12s' "$tag") is not on $REPO's main: nothing was changed" ;; esac
+  TAGGED="$WORK/tagged-$1.json"
+  fetch "https://raw.githubusercontent.com/$REPO/$tag/core/releases/$1.json" "$TAGGED"
+  grep -q "^  \"release\": \"$1\",\{0,1\}\$" "$TAGGED" || die "the release file of $1 at its tag names another release: nothing was changed"
+  want=$(sed -n "s/^[[:space:]]*\"linux-$ARCH\": \"sha256:\([0-9a-f]\{64\}\)\".*/\1/p" "$TAGGED" | head -n 1)
+  [ -n "$want" ] || die "$1's release file names no updater binary for linux-$ARCH: nothing was changed"
+  asset="aidenhq-updater-linux-$ARCH"
+  fetch "https://github.com/$REPO/releases/download/$1/$asset" "$WORK/$1-$asset"
+  got=$(sha256_of "$WORK/$1-$asset")
+  [ "$got" = "$want" ] || die "$1's updater binary's sha256 is $got, not the $want its release file names: refusing to run it. Nothing was changed"
+  chmod 0755 "$WORK/$1-$asset"
+  "$WORK/$1-$asset" selftest --dir "$WORK/state-$1" >/dev/null 2>&1 || die "$1's updater binary failed its selftest: nothing was changed"
+  as_root install -d -m 0755 "$BIN_DIR"
+  as_root install -m 0755 "$WORK/$1-$asset" "$BIN.new"
+  as_root mv -f "$BIN.new" "$BIN"
+}
+
+# A move the updater recorded comes first, before this installer checks the host or fetches its release: one stopped part-way (legacy
+# frozen or stopped) is carried on, on the release and checkout it recorded, never started afresh, and needs nothing from GitHub when
+# its updater is installed. A recorded rollback that failed runs again. A dry run only says so.
+recover_move() {
+  MOVE="" CUT="" CHAIN="" LROOT=""
+  read_journal
+  [ -n "$J_PHASE" ] || return 0
+  case "$J_PHASE/$J_SETTLED" in
+    failed/* | rolled_back/true) return 0 ;;  # stopped before anything changed, or rolled back whole: a new attempt may start
+    good/true) retire_trigger; return 0 ;;    # moved: a core host
+    failed_hard/*) MOVE=rollback ;;
+    *) MOVE=resume ;;
+  esac
+  LROOT="$J_ROOT" CUT="$J_TO"
+  if [ "$DRY" = 1 ]; then
+    case "$MOVE" in
+      resume) say "a move of $LROOT onto the new core ($CUT) is recorded at $J_PHASE: a real run carries it on, then takes the release line to the newest" ;;
+      rollback) say "a move of $LROOT onto the new core ($CUT) is recorded as a rollback that failed: a real run runs the rollback again" ;;
+    esac
+    MOVE=recorded   # never planned again as a fresh move
+    return 0
+  fi
+  run_move
+  MOVE=""
+}
+
+# A legacy install with no move recorded, asked for a release past a checkpoint: MOVE=fresh, through CUT. Decided before anything changes.
+plan_move() {
+  [ -z "$MOVE" ] || return 0
   MIN_FROM=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$NAME.json" | head -n 1)
   [ -n "$MIN_FROM" ] || return 0
   LROOT=$(legacy_root)
-  [ -z "$LROOT" ] || {
-    CUT=$(cutover_release "$NAME") || exit 1
-    cmd="aidenhq-updater cutover --legacy-root '$(printf '%s' "$LROOT" | sed "s/'/'\\\\''/g")' --release $CUT"
-    [ "$CUT" != "$NAME" ] || die "this server runs a legacy AidenHQ ($LROOT), and $NAME carries the cutover itself: it moves onto the new core through its own updater, not this installer. Run $NAME's own updater: $cmd"
-    die "$NAME needs $MIN_FROM installed first, and this server runs a legacy AidenHQ ($LROOT): it moves onto the new core through the cutover release $CUT. Run $CUT's own updater: $cmd"
-  }
+  [ -n "$LROOT" ] || return 0
+  applied=$(root_cat "$LROOT/data/applied-product" | tr -d ' \n') || applied=""
+  printf '%s\n' "$applied" | grep -q '^[0-9a-f]\{40\}$' \
+    || die "this server runs a legacy AidenHQ ($LROOT), but it records no product it applied ($LROOT/data/applied-product): it can't be moved onto the new core. Nothing was changed"
+  cutover_release "$NAME" "$applied"
+  MOVE=fresh
+  [ "$DRY" != 1 ] || say "this server runs a legacy AidenHQ ($LROOT): a real run moves it onto the new core through $CUT (its updater checked against the release file at its tag first), then takes ${CHAIN:-no further release}"
+}
+
+# The legacy bridge's root trigger (ops/units/aidenhq-cutover.*, kept by the move) removes itself only when it ran the move. After a
+# move this installer ran, it would answer a request legacy left behind at the next boot with that request's older updater: it goes,
+# as the trigger's own cleanup does it.
+retire_trigger() {
+  [ "$DRY" != 1 ] || return 0
+  units="${UNIT_DIR:-/etc/systemd/system}"
+  as_root test -e "$units/aidenhq-cutover.service" || as_root test -e "$units/aidenhq-cutover.path" || return 0
+  as_root systemctl disable --now aidenhq-cutover.path aidenhq-cutover.service >/dev/null 2>&1 || :
+  as_root rm -f "$units/aidenhq-cutover.path" "$units/aidenhq-cutover.service" "${CUTOVER_RUNNER:-/usr/local/sbin/aidenhq-cutover}"
+  as_root systemctl daemon-reload >/dev/null 2>&1 || :
+}
+
+# The core data root (/var/lib/aidenhq) is root:root 0700 on a core host, and the move can make it so. The cutover's updater copies
+# the ported local modules as the legacy owner out of <data root>/cutover/local-port (legacy-host.ts instanceGit commit), which that
+# owner can't reach through a 0700 root: the precopy failed and rolled back every time (AidenHQ #4397). While the move runs it is
+# 0711 (traverse only: nothing in it becomes listable or readable); once the move settles it is 0700 again, as a fresh core install
+# leaves it, or when the verb made no move at all. Only a root a run opened is closed.
+open_data_root() {
+  data_root="${CORE_DATA:-/var/lib/aidenhq}" opened=0
+  if ! as_root test -d "$data_root"; then
+    as_root mkdir -m 0711 "$data_root"; opened=1
+  else
+    case "$(as_root ls -ld "$data_root" | cut -c1-10)/$MOVE" in
+      drwx------/*) as_root chmod 0711 "$data_root"; opened=1 ;;
+      # A recorded move the last run opened the root for and that stopped part-way: this run closes it once the move settles.
+      drwx--x--x/resume | drwx--x--x/rollback) opened=1 ;;
+    esac
+  fi
+}
+close_data_root() {
+  [ "$opened" = 1 ] || return 0
+  as_root chmod 0700 "$data_root"
+}
+
+# Runs the cutover verb and judges the result from the updater's own record (the verb's last line is also a progress line).
+run_move() {
+  [ -n "$MOVE" ] || return 0
+  case "$MOVE" in
+    fresh) tagged_updater "$CUT"; say "moving this server's legacy AidenHQ ($LROOT) onto the new core through $CUT" ;;
+    resume | rollback) [ -x "$BIN" ] || tagged_updater "$CUT"; say "carrying on the recorded move of $LROOT onto the new core ($CUT)" ;;
+  esac
+  set -- cutover --legacy-root "$LROOT" --release "$CUT"
+  [ "$MOVE" != rollback ] || set -- "$@" --rollback
+  open_data_root
+  if as_root "$BIN" "$@"; then code=0; else code=$?; fi
+  read_journal
+  case "$J_PHASE/$J_SETTLED" in good/true | rolled_back/true | failed/* | /*) close_data_root ;; esac
+  [ "$J_PHASE/$J_SETTLED" != good/true ] || { say "this server now runs the new core ($CUT)"; retire_trigger; return 0; }
+  case "$J_PHASE/$J_SETTLED" in
+    rolled_back/true) die "the move onto the new core stopped and was rolled back: the legacy AidenHQ runs as it did before. Running the same install line again tries the move again" ;;
+    failed/*) die "the move onto the new core stopped before it changed anything (the updater's last line above says why): the legacy AidenHQ runs as before" ;;
+    failed_hard/*) die "the move onto the new core stopped, and putting the legacy AidenHQ back did not finish (the updater's last line above says why). Running the same install line again runs the rollback again" ;;
+    /*) die "the move onto the new core did not start (the updater's last line above says why): nothing was changed" ;;
+    *) die "the move onto the new core stopped at '$J_PHASE' (exit $code; the updater's last line above says why). Running the same install line again carries it on from there" ;;
+  esac
 }
 
 # The cloudflare exposure is gone. A host still on it (its stored exposure, or a switch in progress toward or from it) must switch
@@ -214,7 +390,7 @@ state_has_tunnel() { # file
 }
 check_tunnel() {
   grep -q '^[[:space:]]*"cloudflared": "' "$WORK/$NAME.json" && return 0
-  dir=$(dirname "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}")
+  dir="$STATE_DIR"
   for f in exposure.json switch.json; do
     if state_has_tunnel "$dir/$f"; then
       die "$NAME no longer ships cloudflared, and this host still serves the board through a Cloudflare tunnel: switch the exposure to tailscale or public first (the Board access setting), then run this installer again"
@@ -222,14 +398,17 @@ check_tunnel() {
   done
 }
 
-get_updater() {
+# The updater binary for this release, verified into the work directory: fetched, its sha256 checked against the manifest, then its
+# selftest (only now is a fetched file run: it must read its own state file). Installed by install_updater, after any move.
+fetch_updater() {
   ASSET="aidenhq-updater-linux-$ARCH"
   fetch "https://github.com/$REPO/releases/download/$NAME/$ASSET" "$WORK/$ASSET"
   got=$(sha256_of "$WORK/$ASSET")
   [ "$got" = "$UPDATER_SHA" ] || die "the updater binary's sha256 is $got, not the $UPDATER_SHA the manifest names: refusing to run it"
   chmod 0755 "$WORK/$ASSET"
-  # Only now is a fetched file run: it must read its own state file (selftest) before it is installed.
   "$WORK/$ASSET" selftest --dir "$WORK/state" >/dev/null 2>&1 || die "the updater binary failed its selftest"
+}
+install_updater() {
   as_root install -d -m 0755 "$BIN_DIR"
   as_root install -m 0755 "$WORK/$ASSET" "$BIN.new"
   as_root mv -f "$BIN.new" "$BIN"
@@ -468,26 +647,113 @@ main() {
       as_root env AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" "$BIN" $exec_args
       return ;;
   esac
-  check_host
   detect_arch
+  recover_move
+  check_host
   get_release
-  check_checkpoint
-  check_tunnel
+  plan_move
+  # Only a legacy install this run moves (or carries on moving) may count its own Docker usage toward the disk minimum.
+  case "$MOVE" in fresh | recorded) DISK_SHORT="" ;; esac
+  [ -z "$DISK_SHORT" ] || { printf 'error: this machine cannot run AidenHQ:\n    - %s\n' "$DISK_SHORT" >&2; exit 1; }
+  [ -n "$MOVE" ] || check_tunnel
   if [ "$DRY" = 1 ]; then
     say "dry run: $NAME (distro commit ${RELEASE_COMMIT:-unbaked}) checks out: manifest sha256 verified, updater linux-$ARCH sha256 $UPDATER_SHA; nothing was installed"
     return 0
   fi
-  get_updater
+  fetch_updater
+  # A legacy install is moved onto the new core first, and the run then goes on to the release.
+  if [ -n "$MOVE" ]; then run_move; check_tunnel; fi
+  install_updater
   write_secrets
   set -- install --exposure "$EXPOSURE"
   [ "$NO_TS" != 1 ] || set -- "$@" --no-tailscale
   [ "$ONE_CLICK" != 1 ] || set -- "$@" --one-click --setup-token-hash "$TOKEN_HASH"
-  [ -z "$RELEASE" ] || set -- "$@" --release "$RELEASE"
-  # A fresh host installs the release this installer was baked for. A host that already runs the core (its state file exists, in a directory only root reads) is left
-  # to the updater's own selection: it takes every stop on its way, so a rerun never jumps past one (a pinned name would).
-  [ "$NAME" != "$DEFAULT_RELEASE" ] || [ -n "$RELEASE" ] || as_root test -e "${CORE_STATE:-/var/lib/aidenhq/updater/state.json}" || set -- "$@" --release "$NAME"
+  # A fresh host installs the release this installer was baked for. A host that already runs the core (its state file exists, in a
+  # directory only root reads) is left to the updater's own selection, which takes one release per run and never jumps past a stop
+  # (a pinned name would): it runs again while it moves, so the host ends on the newest release in this one run.
+  if ! as_root test -e "$STATE_FILE"; then
+    if [ -n "$RELEASE" ]; then set -- "$@" --release "$RELEASE"; elif [ "$NAME" = "$DEFAULT_RELEASE" ]; then set -- "$@" --release "$NAME"; fi
+    updater_step "$@"
+    return 0
+  fi
+  if [ -n "$RELEASE" ]; then
+    # A named release on a core host: the stops up to its own checkpoint first, then the release itself.
+    MIN_FROM=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$NAME.json" | head -n 1)
+    [ -z "$MIN_FROM" ] || take_stops "$MIN_FROM" "$@"
+    updater_step "$@" --release "$RELEASE"
+    return 0
+  fi
+  take_stops "" "$@"
+  [ ! -s "$WORK/closing" ] || cat "$WORK/closing"
+}
+
+# The release the core runs now (`aidenhq-updater status`); empty when it can't tell.
+running_release() {
+  as_root "$BIN" status 2>/dev/null | sed -n 's/^  "running": "\(core-[0-9.]*\)",\{0,1\}$/\1/p' | head -n 1
+}
+# The installed updater's `install` for one step. An updater that replaced its own binary runs the same command again by the new one;
+# a published updater whose rerun fails (it spawns the replaced file's old path) leaves the new binary on disk, so the step runs again
+# by it, at most twice more. Any other failure stops the installer.
+updater_step() {
+  tries=0
+  while :; do
+    pre=$(sha256_of "$BIN" 2>/dev/null) || pre=""
+    rc=0; updater "$@" || rc=$?
+    [ "$rc" != 0 ] || return 0
+    post=$(sha256_of "$BIN" 2>/dev/null) || post=""
+    tries=$((tries + 1))
+    [ -n "$post" ] && [ "$post" != "$pre" ] && [ "$tries" -le 2 ] || return "$rc"
+    say "the updater replaced itself for this step; running the step again with the new one"
+  done
+}
+# The updater's own `install`, with what the installer passes it; a failed run stops the installer.
+updater() {
   # shellcheck disable=SC2154
   as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" AIDENHQ_TELEMETRY="${AIDENHQ_TELEMETRY:-}" DO_NOT_TRACK="${DO_NOT_TRACK:-}" AIDENHQ_HOST_KIND="${AIDENHQ_HOST_KIND:-}" "$BIN" "$@"
+}
+channel_tip() {
+  curl -fsSL --retry 2 "https://raw.githubusercontent.com/$REPO/main/core/stable.json" 2>/dev/null | sed -n 's/^[[:space:]]*"newest": "\(core-[0-9.]*\)".*/\1/p' | head -n 1 || :
+}
+# One updater install whose closing lines (the board's address and the one-time setup link, which every run issues afresh and so
+# voids the one before) are held back in $WORK/closing rather than shown: the caller shows the last run's only.
+updater_held() {
+  rm -f "$WORK/closing.new"
+  { rc=0; updater_step "$@" || rc=$?; echo "$rc" >"$WORK/rc"; } \
+    | awk -v f="$WORK/closing.new" 'held || /^[[:space:]]*(The board listens on this server only|AIDENHQ_EXPOSURE=)/ { held = 1; print >f; next } { print; fflush() }'
+  rc=$(cat "$WORK/rc")
+  if [ "$rc" = 0 ]; then
+    [ ! -e "$WORK/closing.new" ] || cat "$WORK/closing.new" >"$WORK/closing"
+    return 0
+  fi
+  # A failed run that issued no link of its own leaves the last good run's standing.
+  if [ -s "$WORK/closing.new" ]; then cat "$WORK/closing.new"; elif [ -s "$WORK/closing" ]; then cat "$WORK/closing"; fi
+  return "$rc"
+}
+# Runs the updater's install (its own pick: the next stop, else the newest) while the running release moves. With `until`, only
+# while the host runs a release older than it (and at most until then); without, until the pick stays put, so a host already on the
+# newest release is still repaired by one run.
+take_stops() { # until install-args...
+  stop_at="$1"; shift
+  # The channel's newest (core/stable.json on main), read again once reached: nothing is left to take. Only a stop condition, never
+  # a pick; unread, the loop runs until the updater's pick stays put.
+  tip=""; [ -n "$stop_at" ] || tip=$(channel_tip)
+  n=0
+  while [ "$n" -lt 30 ]; do
+    n=$((n + 1))
+    before=$(running_release)
+    if [ -n "$stop_at" ]; then
+      [ -n "$before" ] && ! ver_ge "${before#core-}" "${stop_at#core-}" || return 0
+    fi
+    updater_held "$@" || return
+    after=$(running_release)
+    [ -n "$after" ] && [ "$after" != "$before" ] || return 0
+    [ -z "$stop_at" ] || ! ver_ge "${after#core-}" "${stop_at#core-}" || return 0
+    if [ -n "$tip" ] && ver_ge "${after#core-}" "${tip#core-}"; then
+      tip=$(channel_tip)
+      if [ -n "$tip" ] && ver_ge "${after#core-}" "${tip#core-}"; then return 0; fi
+    fi
+    say "now on $after; taking the next release"
+  done
 }
 
 main "$@"
