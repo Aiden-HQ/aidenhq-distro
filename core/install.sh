@@ -120,15 +120,23 @@ check_host() {
   [ "${ram:-0}" -ge "$MIN_RAM_KB" ] || refuse "less than 6 GB of RAM ($((${ram:-0} / 1024)) MB)"
   disk=$(df -Pk /var/lib 2>/dev/null | awk 'NR == 2 { print $4 }' || echo 0)
   disk=${disk:-0}
-  if [ -e "$BIN" ] || [ -n "$(legacy_root)" ]; then
-    # A rerun, or a legacy install this run moves onto the core: the minimum is for the install, and what this host already holds in
-    # Docker is part of it (installed_gb). Docker
+  DISK_SHORT=""
+  if [ -e "$BIN" ]; then
+    # A rerun: the minimum is for the install, and what this host already holds in Docker is part of it (installed_gb). Docker
     # missing, cold or unreadable contributes 0, so the check falls back to the raw free space and never fails on it.
     used_gb=$(installed_gb)
     used_kb=$((used_gb * 1024 * 1024))
     [ $((disk + used_kb)) -ge "$MIN_DISK_KB" ] || refuse "less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB free, $((used_kb / 1024 / 1024)) GB already installed)"
-  else
-    [ "$disk" -ge "$MIN_DISK_KB" ] || refuse "less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB)"
+  elif [ "$disk" -lt "$MIN_DISK_KB" ]; then
+    # A legacy install this run moves onto the core counts like an installed core: its Docker usage is part of the install. Whether
+    # the run moves it is known only once the release is read (plan_move): until then the shortfall is held, never waived.
+    used_gb=0; [ -z "$(legacy_root)" ] || used_gb=$(installed_gb)
+    used_kb=$((used_gb * 1024 * 1024))
+    if [ "$used_kb" -gt 0 ] && [ $((disk + used_kb)) -ge "$MIN_DISK_KB" ]; then
+      DISK_SHORT="less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB)"
+    else
+      refuse "less than 60 GB free on /var/lib ($((disk / 1024 / 1024)) GB)"
+    fi
   fi
   have curl || refuse "curl is missing"
   if [ -n "$refusals" ]; then
@@ -644,6 +652,8 @@ main() {
   check_host
   get_release
   plan_move
+  # Only a legacy install this run moves may count its own Docker usage toward the disk minimum.
+  [ -z "$DISK_SHORT" ] || [ "$MOVE" = fresh ] || { printf 'error: this machine cannot run AidenHQ:\n    - %s\n' "$DISK_SHORT" >&2; exit 1; }
   [ -n "$MOVE" ] || check_tunnel
   if [ "$DRY" = 1 ]; then
     say "dry run: $NAME (distro commit ${RELEASE_COMMIT:-unbaked}) checks out: manifest sha256 verified, updater linux-$ARCH sha256 $UPDATER_SHA; nothing was installed"

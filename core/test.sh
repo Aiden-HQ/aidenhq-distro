@@ -85,6 +85,16 @@ exit 1
 EOF
 # The privileged steps never run here: install and mv do nothing, and env records the updater's call (and runs anything else).
 printf '#!/bin/sh\ncase "$*" in *aidenhq-install-*) printf "%%s\\n" "$@" >"%s/log/secrets-install" ;; esac\nexit 0\n' "$work" >"$stubs/install"
+# A BIN under late-bin/ is made by the install of its updater (the cutover's), as on a legacy host that has none yet.
+cat >>"$stubs/install" <<EOF
+case "\$*" in *late-bin/aidenhq-updater.new) cp "$work/fake-bin/aidenhq-updater" "$work/late-bin/aidenhq-updater" ;; esac
+EOF
+sed -i.bak '/^exit 0$/d' "$stubs/install" && rm -f "$stubs/install.bak" && echo 'exit 0' >>"$stubs/install"
+# id -u as a non-root user when FAKE_UID says so (the sudo path, whoever runs the suite).
+cat >"$stubs/id" <<'EOF'
+#!/bin/sh
+if [ "$1" = -u ] && [ -n "${FAKE_UID:-}" ]; then echo "$FAKE_UID"; else exec /usr/bin/id "$@"; fi
+EOF
 printf '#!/bin/sh\nexit 0\n' >"$stubs/mv"
 cat >"$stubs/env" <<EOF
 #!/bin/sh
@@ -135,7 +145,10 @@ printf 'MemTotal:       16000000 kB\n' >"$work/meminfo"
 printf 'UBUNTU_CODENAME=noble\n' >"$work/os-release"
 mkdir -p "$work/systemd"
 run() { # args...: the baked installer with the stubs, fixture host files, the release assets behind the curl stub; output to $work/out
-  PATH="$stubs:/usr/bin:/bin:/usr/sbin:/sbin" SYSTEMD_DIR="$work/systemd" MEMINFO="$work/meminfo" OS_RELEASE="$work/os-release" sh "${INSTALLER:-$work/install.sh}" "$@" >"$work/out" 2>&1
+  PATH="$stubs:/usr/bin:/bin:/usr/sbin:/sbin" SYSTEMD_DIR="$work/systemd" MEMINFO="$work/meminfo" OS_RELEASE="$work/os-release" sh "${INSTALLER:-$work/install.sh}" "$@" >"$work/out" 2>&1 && rc=0 || rc=$?
+  # A shell may keep an assignment made before a function call (INSTALLER=… run): it never reaches the next case.
+  unset INSTALLER
+  return "$rc"
 }
 has() { grep -q -- "$1" "$work/out"; }
 
@@ -297,7 +310,7 @@ fresh_legacy() {
   mkdir -p "$work/st"; printf '%s\n%s\n' "$CK" "$PAST" >"$work/st/stops"
   printf '%s\n' "$LSHA" >"$LROOT/data/applied-product"
 }
-legacy() { (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater"; export LEGACY_HOMES CORE_STATE BIN; run "$@"); }
+legacy() { (LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater"; export LEGACY_HOMES CORE_STATE BIN; run "$@") && rc=0 || rc=$?; unset INSTALLER; return "$rc"; }
 no_command_text() { ! grep -v '^cutover: ' "$work/out" | grep -q 'sudo \|aidenhq-updater '; }
 
 fresh_legacy
@@ -449,11 +462,15 @@ cp "$work/fake-bin/aidenhq-updater.orig" "$work/fake-bin/aidenhq-updater"; rm -f
 
 # A legacy install is found through root even when its owner's home is closed to the user running the installer, and its Docker
 # usage counts toward the disk minimum like an installed core's (52 GB free plus ~19 GB installed passes).
-rm -f "$work/log/sudo"; fresh_legacy
-if (FAKE_DISK_KB=54525952; export FAKE_DISK_KB; INSTALLER="$work/install-past.sh" legacy) && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" \
+rm -f "$work/log/sudo"; rm -rf "$work/late-bin"; mkdir -p "$work/late-bin"; fresh_legacy
+if (FAKE_DISK_KB=54525952 FAKE_UID=1000 LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/st/state.json" BIN="$work/late-bin/aidenhq-updater"; export FAKE_DISK_KB FAKE_UID LEGACY_HOMES CORE_STATE BIN; INSTALLER="$work/install-past.sh" run) && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" \
   && grep -q "test -f $work/legacy-home/.config/systemd/user/aidenhq-kernel.service" "$work/log/sudo" && grep -q "cat $LROOT/data/applied-product" "$work/log/sudo"; then
   ok "a legacy install is read through root, and its Docker usage counts toward the disk minimum"
 else bad "legacy via root/disk: $(cat "$work/out") / $(cat "$work/log/sudo" 2>/dev/null | tail -5)"; fi
+# ... but only when this run moves it: a release with no checkpoint installs beside legacy, on the raw free space.
+rm -rf "$work/late-bin"; mkdir -p "$work/late-bin"; fresh_legacy
+if (FAKE_DISK_KB=54525952 LEGACY_HOMES="$work/legacy-home" CORE_STATE="$work/st/state.json" BIN="$work/late-bin/aidenhq-updater"; export FAKE_DISK_KB LEGACY_HOMES CORE_STATE BIN; INSTALLER="$work/install.sh" run --dry-run); then bad "a legacy host not being moved got its Docker usage credited: $(cat "$work/out")"
+elif has "less than 60 GB free on /var/lib (52 GB)"; then ok "a legacy host not being moved is checked on raw free space"; else bad "legacy no move disk: $(cat "$work/out")"; fi
 
 # A hop that fails stops the run, failing.
 rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n' "$CK" >"$work/st/stops"
