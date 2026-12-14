@@ -77,6 +77,7 @@ while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2"; shift ;; https://*) echo "\
 case "\${url:-}" in */releases/download/core-*) f="$work/assets/\${url##*/}"; [ -f "\$f" ] && { cp "\$f" "\$out"; exit 0; } ;; esac
 # The distro's compare API (whether a tag's commit is on main) and a release file at its tag's commit (\$work/tagged first, else the asset).
 case "\${url:-}" in https://api.github.com/repos/*/compare/*) printf '{\n  "url": "x",\n  "status": "%s",\n  "files": [\n    {\n      "status": "added"\n    }\n  ]\n}\n' "\${FAKE_COMPARE:-ahead}" >"\$out"; exit 0 ;; esac
+case "\${url:-}" in https://raw.githubusercontent.com/*/main/core/stable.json) [ -f "$work/stable.json" ] && { cp "$work/stable.json" "\${out:-/dev/stdout}"; exit 0; } ;; esac
 case "\${url:-}" in https://raw.githubusercontent.com/*/core/releases/*.json) f="$work/tagged/\${url##*/}"; [ -f "\$f" ] || f="$work/assets/\${url##*/}"; [ -f "\$f" ] && { cp "\$f" "\$out"; exit 0; } ;; esac
 case "\${url:-}" in *lima-vm/lima*) [ -f "$work/fake-lima.tgz" ] && { cp "$work/fake-lima.tgz" "\$out"; exit 0; } ;; esac
 exit 1
@@ -296,9 +297,9 @@ if INSTALLER="$work/install-past.sh" legacy \
   && [ "$(grep -c '^cutover ' "$work/log/bin")" = 1 ] && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" \
   && grep -q "refs/tags/$CUT" "$work/log/git" && grep -q "compare/fedcba9876543210fedcba9876543210fedcba98...main" "$work/log/curl" \
   && grep -q "raw.githubusercontent.com/.*/fedcba9876543210fedcba9876543210fedcba98/core/releases/$CUT.json" "$work/log/curl" \
-  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto\ninstall --exposure auto')" ] \
+  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto')" ] \
   && [ "$(cat "$work/st/running")" = "$PAST" ] && no_command_text \
-  && [ "$(grep -c '^AIDENHQ_SETUP_URL=' "$work/out")" = 1 ] && [ "$(tail -n 1 "$work/out")" = "AIDENHQ_SETUP_URL=http://board.example/setup#3" ]; then
+  && [ "$(grep -c '^AIDENHQ_SETUP_URL=' "$work/out")" = 1 ] && [ "$(tail -n 1 "$work/out")" = "AIDENHQ_SETUP_URL=http://board.example/setup#2" ]; then
   ok "a legacy host is moved through the cutover release (its updater checked at its tag), then taken through the stops to the newest; one setup link"
 else bad "legacy move: $(cat "$work/out") / bin: $(cat "$work/log/bin" 2>/dev/null) / installs: $(cat "$work/log/installs" 2>/dev/null)"; fi
 if [ -s "$work/log/flock" ] && grep -qx "$work/st/lock" "$work/log/flock"; then ok "the journal is read again under the updater's lock after the move"; else bad "journal lock: $(cat "$work/log/flock" 2>/dev/null)"; fi
@@ -347,7 +348,7 @@ if (UNIT_DIR="$work/units" CUTOVER_RUNNER="$work/cutover-runner"; export UNIT_DI
 else bad "trigger: $(cat "$work/out") / $(cat "$work/log/systemctl" 2>/dev/null)"; fi
 rm -f "$stubs/systemctl"
 fresh_legacy; journal verified false "$LROOT" "$CUT"
-if INSTALLER="$work/install-past.sh" legacy --dry-run && has "is recorded at verified" && [ ! -e "$work/log/bin" ]; then ok "the dry run names a recorded move and changes nothing"; else bad "resume dry run: $(cat "$work/out")"; fi
+if INSTALLER="$work/install-past.sh" legacy --dry-run && has "is recorded at verified" && ! has "moves it onto the new core through" && [ ! -e "$work/log/bin" ]; then ok "the dry run names a recorded move and changes nothing"; else bad "resume dry run: $(cat "$work/out")"; fi
 
 # A rollback that failed (failed_hard) runs its rollback again; the run then stops, saying legacy runs as before.
 fresh_legacy; journal failed_hard true "$LROOT" "$CUT"
@@ -408,10 +409,17 @@ if legacy --dry-run && ! has "new core through"; then ok "a release with no min_
 # A core host below a stop: one installer run takes every stop to the newest (the updater's own pick each time, never a pinned name).
 rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n%s\n' "$CK" "$PAST" >"$work/st/stops"
 if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" LEGACY_HOMES="$work/none"; export CORE_STATE BIN LEGACY_HOMES; INSTALLER="$work/install-past.sh" run) \
-  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto\ninstall --exposure auto')" ] && [ "$(cat "$work/st/running")" = "$PAST" ] \
-  && [ "$(grep -c '^AIDENHQ_SETUP_URL=' "$work/out")" = 1 ] && has 'AIDENHQ_SETUP_URL=http://board.example/setup#3'; then
+  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto')" ] && [ "$(cat "$work/st/running")" = "$PAST" ] \
+  && [ "$(grep -c '^AIDENHQ_SETUP_URL=' "$work/out")" = 1 ] && has 'AIDENHQ_SETUP_URL=http://board.example/setup#2'; then
   ok "a core host below a stop takes every stop to the newest in one run, and shows only the last run's setup link"
 else bad "core stops: $(cat "$work/out") / $(cat "$work/log/installs" 2>/dev/null)"; fi
+# A channel that moved past the release this installer was made for: the run follows it to the channel's newest.
+rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n%s\n%s\n' "$CK" "$PAST" core-2026.12.29 >"$work/st/stops"
+printf '{\n  "newest": "core-2026.12.29",\n  "stops": []\n}\n' >"$work/stable.json"
+if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" LEGACY_HOMES="$work/none"; export CORE_STATE BIN LEGACY_HOMES; INSTALLER="$work/install-past.sh" run) \
+  && [ "$(wc -l <"$work/log/installs" | tr -d ' ')" = 3 ] && [ "$(cat "$work/st/running")" = core-2026.12.29 ]; then ok "a channel past the baked release is followed to its newest"
+else bad "channel ahead: $(cat "$work/out") / $(cat "$work/log/installs" 2>/dev/null)"; fi
+rm -f "$work/stable.json"
 
 # A hop that fails stops the run, failing.
 rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n' "$CK" >"$work/st/stops"

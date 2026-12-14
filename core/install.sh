@@ -287,7 +287,7 @@ recover_move() {
       resume) say "a move of $LROOT onto the new core ($CUT) is recorded at $J_PHASE: a real run carries it on, then takes the release line to the newest" ;;
       rollback) say "a move of $LROOT onto the new core ($CUT) is recorded as a rollback that failed: a real run runs the rollback again" ;;
     esac
-    MOVE=""
+    MOVE=recorded   # never planned again as a fresh move
     return 0
   fi
   run_move
@@ -662,17 +662,30 @@ updater() {
 # One updater install whose closing lines (the board's address and the one-time setup link, which every run issues afresh and so
 # voids the one before) are held back in $WORK/closing rather than shown: the caller shows the last run's only.
 updater_held() {
-  rm -f "$WORK/closing"
+  rm -f "$WORK/closing.new"
   { rc=0; updater "$@" || rc=$?; echo "$rc" >"$WORK/rc"; } \
-    | awk -v f="$WORK/closing" 'held || /^[[:space:]]*(The board listens on this server only|AIDENHQ_EXPOSURE=)/ { held = 1; print >f; next } { print; fflush() }'
+    | awk -v f="$WORK/closing.new" 'held || /^[[:space:]]*(The board listens on this server only|AIDENHQ_EXPOSURE=)/ { held = 1; print >f; next } { print; fflush() }'
   rc=$(cat "$WORK/rc")
-  [ "$rc" = 0 ] || { [ ! -s "$WORK/closing" ] || cat "$WORK/closing"; return "$rc"; }
+  if [ "$rc" = 0 ]; then
+    [ ! -e "$WORK/closing.new" ] || cat "$WORK/closing.new" >"$WORK/closing"
+    return 0
+  fi
+  # A failed run that issued no link of its own leaves the last good run's standing.
+  if [ -s "$WORK/closing.new" ]; then cat "$WORK/closing.new"; elif [ -s "$WORK/closing" ]; then cat "$WORK/closing"; fi
+  return "$rc"
 }
 # Runs the updater's install (its own pick: the next stop, else the newest) while the running release moves. With `until`, only
 # while the host runs a release older than it (and at most until then); without, until the pick stays put, so a host already on the
 # newest release is still repaired by one run.
 take_stops() { # until install-args...
   stop_at="$1"; shift
+  # The channel's newest now (core/stable.json on main): reached, nothing is left to take. Only a stop condition, never a pick; when
+  # it can't be read, the release this installer was made for stands in.
+  tip=""
+  if [ -z "$stop_at" ]; then
+    tip=$(curl -fsSL --retry 2 "https://raw.githubusercontent.com/$REPO/main/core/stable.json" 2>/dev/null | sed -n 's/^[[:space:]]*"newest": "\(core-[0-9.]*\)".*/\1/p' | head -n 1) || tip=""
+    tip="${tip:-$NAME}"
+  fi
   n=0
   while [ "$n" -lt 30 ]; do
     n=$((n + 1))
@@ -684,6 +697,7 @@ take_stops() { # until install-args...
     after=$(running_release)
     [ -n "$after" ] && [ "$after" != "$before" ] || return 0
     [ -z "$stop_at" ] || ! ver_ge "${after#core-}" "${stop_at#core-}" || return 0
+    [ -z "$tip" ] || ! ver_ge "${after#core-}" "${tip#core-}" || return 0
     say "now on $after; taking the next release"
   done
 }
