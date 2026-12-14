@@ -268,38 +268,57 @@ tagged_updater() { # release
   as_root mv -f "$BIN.new" "$BIN"
 }
 
-# What this run does about the legacy line, decided before anything changes: MOVE is `resume` (the updater recorded a move it has
-# not finished: it is carried on, on the release it recorded, never started afresh), `rollback` (a recorded rollback that failed:
-# its steps run again), `fresh` (a legacy install, moved through CUT) or empty (nothing to move).
-plan_move() {
+# A move the updater recorded comes first, before this installer checks the host or fetches its release: one stopped part-way (legacy
+# frozen or stopped) is carried on, on the release and checkout it recorded, never started afresh, and needs nothing from GitHub when
+# its updater is installed. A recorded rollback that failed runs again. A dry run only says so.
+recover_move() {
   MOVE="" CUT="" CHAIN="" LROOT=""
   read_journal
-  if [ -n "$J_PHASE" ]; then
-    case "$J_PHASE/$J_SETTLED" in
-      failed/* | rolled_back/true) ;;           # stopped before or rolled back whole: a new attempt may start
-      good/true) return 0 ;;                    # moved: a core host
-      failed_hard/*) MOVE=rollback LROOT="$J_ROOT" CUT="$J_TO" ;;
-      *) MOVE=resume LROOT="$J_ROOT" CUT="$J_TO" ;;
-    esac
-  fi
-  if [ -z "$MOVE" ]; then
-    MIN_FROM=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$NAME.json" | head -n 1)
-    [ -n "$MIN_FROM" ] || return 0
-    LROOT=$(legacy_root)
-    [ -n "$LROOT" ] || return 0
-    applied=$(root_cat "$LROOT/data/applied-product" | tr -d ' \n') || applied=""
-    printf '%s\n' "$applied" | grep -q '^[0-9a-f]\{40\}$' \
-      || die "this server runs a legacy AidenHQ ($LROOT), but it records no product it applied ($LROOT/data/applied-product): it can't be moved onto the new core. Nothing was changed"
-    cutover_release "$NAME" "$applied"
-    MOVE=fresh
-  fi
+  [ -n "$J_PHASE" ] || return 0
+  case "$J_PHASE/$J_SETTLED" in
+    failed/* | rolled_back/true) return 0 ;;  # stopped before anything changed, or rolled back whole: a new attempt may start
+    good/true) retire_trigger; return 0 ;;    # moved: a core host
+    failed_hard/*) MOVE=rollback ;;
+    *) MOVE=resume ;;
+  esac
+  LROOT="$J_ROOT" CUT="$J_TO"
   if [ "$DRY" = 1 ]; then
     case "$MOVE" in
-      fresh) say "this server runs a legacy AidenHQ ($LROOT): a real run moves it onto the new core through $CUT (its updater checked against the release file at its tag first), then takes ${CHAIN:-no further release}" ;;
-      resume) say "a move of $LROOT onto the new core ($J_TO) is recorded at $J_PHASE: a real run carries it on, then takes the release line to the newest" ;;
-      rollback) say "a move of $LROOT onto the new core ($J_TO) is recorded as a rollback that failed: a real run runs the rollback again" ;;
+      resume) say "a move of $LROOT onto the new core ($CUT) is recorded at $J_PHASE: a real run carries it on, then takes the release line to the newest" ;;
+      rollback) say "a move of $LROOT onto the new core ($CUT) is recorded as a rollback that failed: a real run runs the rollback again" ;;
     esac
+    MOVE=""
+    return 0
   fi
+  run_move
+  MOVE=""
+}
+
+# A legacy install with no move recorded, asked for a release past a checkpoint: MOVE=fresh, through CUT. Decided before anything changes.
+plan_move() {
+  [ -z "$MOVE" ] || return 0
+  MIN_FROM=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$NAME.json" | head -n 1)
+  [ -n "$MIN_FROM" ] || return 0
+  LROOT=$(legacy_root)
+  [ -n "$LROOT" ] || return 0
+  applied=$(root_cat "$LROOT/data/applied-product" | tr -d ' \n') || applied=""
+  printf '%s\n' "$applied" | grep -q '^[0-9a-f]\{40\}$' \
+    || die "this server runs a legacy AidenHQ ($LROOT), but it records no product it applied ($LROOT/data/applied-product): it can't be moved onto the new core. Nothing was changed"
+  cutover_release "$NAME" "$applied"
+  MOVE=fresh
+  [ "$DRY" != 1 ] || say "this server runs a legacy AidenHQ ($LROOT): a real run moves it onto the new core through $CUT (its updater checked against the release file at its tag first), then takes ${CHAIN:-no further release}"
+}
+
+# The legacy bridge's root trigger (ops/units/aidenhq-cutover.*, kept by the move) removes itself only when it ran the move. After a
+# move this installer ran, it would answer a request legacy left behind at the next boot with that request's older updater: it goes,
+# as the trigger's own cleanup does it.
+retire_trigger() {
+  [ "$DRY" != 1 ] || return 0
+  units="${UNIT_DIR:-/etc/systemd/system}"
+  as_root test -e "$units/aidenhq-cutover.service" || as_root test -e "$units/aidenhq-cutover.path" || return 0
+  as_root systemctl disable --now aidenhq-cutover.path aidenhq-cutover.service >/dev/null 2>&1 || :
+  as_root rm -f "$units/aidenhq-cutover.path" "$units/aidenhq-cutover.service" "${CUTOVER_RUNNER:-/usr/local/sbin/aidenhq-cutover}"
+  as_root systemctl daemon-reload >/dev/null 2>&1 || :
 }
 
 # Runs the cutover verb and judges the result from the updater's own record (the verb's last line is also a progress line).
@@ -313,7 +332,7 @@ run_move() {
   [ "$MOVE" != rollback ] || set -- "$@" --rollback
   if as_root "$BIN" "$@"; then code=0; else code=$?; fi
   read_journal
-  [ "$J_PHASE/$J_SETTLED" != good/true ] || { say "this server now runs the new core ($CUT)"; return 0; }
+  [ "$J_PHASE/$J_SETTLED" != good/true ] || { say "this server now runs the new core ($CUT)"; retire_trigger; return 0; }
   case "$J_PHASE/$J_SETTLED" in
     rolled_back/true) die "the move onto the new core stopped and was rolled back: the legacy AidenHQ runs as it did before. Running the same install line again tries the move again" ;;
     failed/*) die "the move onto the new core stopped before it changed anything (the updater's last line above says why): the legacy AidenHQ runs as before" ;;
@@ -594,8 +613,9 @@ main() {
       as_root env AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" "$BIN" $exec_args
       return ;;
   esac
-  check_host
   detect_arch
+  recover_move
+  check_host
   get_release
   plan_move
   [ -n "$MOVE" ] || check_tunnel
@@ -604,7 +624,7 @@ main() {
     return 0
   fi
   fetch_updater
-  # A legacy install is moved onto the new core first (or a recorded move carried on), and the run then goes on to the release.
+  # A legacy install is moved onto the new core first, and the run then goes on to the release.
   if [ -n "$MOVE" ]; then run_move; check_tunnel; fi
   install_updater
   write_secrets
@@ -627,6 +647,7 @@ main() {
     return 0
   fi
   take_stops "" "$@"
+  [ ! -s "$WORK/closing" ] || cat "$WORK/closing"
 }
 
 # The release the core runs now (`aidenhq-updater status`); empty when it can't tell.
@@ -638,9 +659,18 @@ updater() {
   # shellcheck disable=SC2154
   as_root env AIDENHQ_SECRETS_FILE="${SECRETS:-}" AIDENHQ_TS_AUTHKEY_FILE="${TS_KEY_FILE:-}" AIDENHQ_VERBOSE="$VERBOSE" AIDENHQ_OWNER_EMAIL="${AIDENHQ_OWNER_EMAIL:-}" AIDENHQ_OWNER_NAME="${AIDENHQ_OWNER_NAME:-}" AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" AIDENHQ_TELEMETRY="${AIDENHQ_TELEMETRY:-}" DO_NOT_TRACK="${DO_NOT_TRACK:-}" AIDENHQ_HOST_KIND="${AIDENHQ_HOST_KIND:-}" "$BIN" "$@"
 }
+# One updater install whose closing lines (the board's address and the one-time setup link, which every run issues afresh and so
+# voids the one before) are held back in $WORK/closing rather than shown: the caller shows the last run's only.
+updater_held() {
+  rm -f "$WORK/closing"
+  { rc=0; updater "$@" || rc=$?; echo "$rc" >"$WORK/rc"; } \
+    | awk -v f="$WORK/closing" 'held || /^[[:space:]]*(The board listens on this server only|AIDENHQ_EXPOSURE=)/ { held = 1; print >f; next } { print; fflush() }'
+  rc=$(cat "$WORK/rc")
+  [ "$rc" = 0 ] || { [ ! -s "$WORK/closing" ] || cat "$WORK/closing"; return "$rc"; }
+}
 # Runs the updater's install (its own pick: the next stop, else the newest) while the running release moves. With `until`, only
-# while the host runs a release older than it (and at most until then); without, until the pick stays put. Always runs once
-# without `until`, so a host already on the newest release is still repaired by a rerun.
+# while the host runs a release older than it (and at most until then); without, until the pick stays put, so a host already on the
+# newest release is still repaired by one run.
 take_stops() { # until install-args...
   stop_at="$1"; shift
   n=0
@@ -650,11 +680,9 @@ take_stops() { # until install-args...
     if [ -n "$stop_at" ]; then
       [ -n "$before" ] && ! ver_ge "${before#core-}" "${stop_at#core-}" || return 0
     fi
-    updater "$@"
+    updater_held "$@" || return
     after=$(running_release)
     [ -n "$after" ] && [ "$after" != "$before" ] || return 0
-    # Without a target: the release this installer was made for is the channel's newest it knows; reached, nothing is left to take.
-    [ -n "$stop_at" ] || [ "$after" != "$NAME" ] || return 0
     [ -z "$stop_at" ] || ! ver_ge "${after#core-}" "${stop_at#core-}" || return 0
     say "now on $after; taking the next release"
   done

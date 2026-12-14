@@ -89,6 +89,9 @@ cat >"$stubs/env" <<EOF
 case "\$1" in AIDENHQ_SECRETS_FILE=*)
   for a in "\$@"; do printf '%s\n' "\$a"; done >"$work/log/updater-env"
   shift 10; printf '%s\n' "\$*" >>"$work/log/installs"
+  # The closing lines every install prints: a new one-time setup link each run.
+  [ -z "\${FAKE_INSTALL_FAIL:-}" ] || { echo "install failed at release: x"; exit 1; }
+  printf 'AIDENHQ_EXPOSURE=local\nAIDENHQ_SETUP_URL=http://board.example/setup#%s\n' "\$(wc -l <"$work/log/installs" | tr -d ' ')"
   # The updater's own pick: the next release in the fake channel, which the fake updater's status then reports as running.
   if [ -s "$work/st/stops" ]; then head -n 1 "$work/st/stops" >"$work/st/running"; tail -n +2 "$work/st/stops" >"$work/st/stops.next"; /bin/mv "$work/st/stops.next" "$work/st/stops"; fi
   exit 0 ;;
@@ -293,9 +296,10 @@ if INSTALLER="$work/install-past.sh" legacy \
   && [ "$(grep -c '^cutover ' "$work/log/bin")" = 1 ] && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" \
   && grep -q "refs/tags/$CUT" "$work/log/git" && grep -q "compare/fedcba9876543210fedcba9876543210fedcba98...main" "$work/log/curl" \
   && grep -q "raw.githubusercontent.com/.*/fedcba9876543210fedcba9876543210fedcba98/core/releases/$CUT.json" "$work/log/curl" \
-  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto')" ] \
-  && [ "$(cat "$work/st/running")" = "$PAST" ] && no_command_text; then
-  ok "a legacy host is moved through the cutover release (its updater checked at its tag), then taken through the stops to the newest"
+  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto\ninstall --exposure auto')" ] \
+  && [ "$(cat "$work/st/running")" = "$PAST" ] && no_command_text \
+  && [ "$(grep -c '^AIDENHQ_SETUP_URL=' "$work/out")" = 1 ] && [ "$(tail -n 1 "$work/out")" = "AIDENHQ_SETUP_URL=http://board.example/setup#3" ]; then
+  ok "a legacy host is moved through the cutover release (its updater checked at its tag), then taken through the stops to the newest; one setup link"
 else bad "legacy move: $(cat "$work/out") / bin: $(cat "$work/log/bin" 2>/dev/null) / installs: $(cat "$work/log/installs" 2>/dev/null)"; fi
 if [ -s "$work/log/flock" ] && grep -qx "$work/st/lock" "$work/log/flock"; then ok "the journal is read again under the updater's lock after the move"; else bad "journal lock: $(cat "$work/log/flock" 2>/dev/null)"; fi
 
@@ -328,6 +332,20 @@ if (LEGACY_HOMES="$work/none" CORE_STATE="$work/st/state.json" BIN="$work/fake-b
   && [ "$(cat "$work/st/running")" = "$PAST" ] && no_command_text; then
   ok "an unsettled recorded move is carried on (its recorded release and checkout, read under the lock), then on to the newest"
 else bad "resume: $(cat "$work/out") / bin: $(cat "$work/log/bin" 2>/dev/null) / git: $(cat "$work/log/git" 2>/dev/null)"; fi
+# The recorded move is carried on before anything else: a release this installer can't fetch doesn't hold it up.
+sed -e "s/^DEFAULT_RELEASE=.*/DEFAULT_RELEASE=core-2026.12.30/" -e "s/^RELEASE_SHA256=\"\"/RELEASE_SHA256=\"$(printf '%064d' 0)\"/" "$here/install.sh" >"$work/install-gone.sh"
+fresh_legacy; : >"$work/st/state.json"; journal frozen false "$LROOT" "$CUT"
+if (LEGACY_HOMES="$work/none" CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater"; export LEGACY_HOMES CORE_STATE BIN; INSTALLER="$work/install-gone.sh" run); then bad "a release that can't be fetched passed"
+elif grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin" && has "could not download"; then ok "a recorded move is carried on before the release is fetched"
+else bad "resume first: $(cat "$work/out") / bin: $(cat "$work/log/bin" 2>/dev/null)"; fi
+# Once moved, the legacy bridge's root trigger goes, as its own cleanup does it.
+fresh_legacy; mkdir -p "$work/units"; : >"$work/units/aidenhq-cutover.service"; : >"$work/units/aidenhq-cutover.path"; : >"$work/cutover-runner"
+printf '#!/bin/sh\necho "$*" >>"%s/log/systemctl"\n' "$work" >"$stubs/systemctl"; chmod +x "$stubs/systemctl"; rm -f "$work/log/systemctl"
+if (UNIT_DIR="$work/units" CUTOVER_RUNNER="$work/cutover-runner"; export UNIT_DIR CUTOVER_RUNNER; INSTALLER="$work/install-past.sh" legacy) \
+  && [ ! -e "$work/units/aidenhq-cutover.service" ] && [ ! -e "$work/units/aidenhq-cutover.path" ] && [ ! -e "$work/cutover-runner" ] \
+  && grep -qx "disable --now aidenhq-cutover.path aidenhq-cutover.service" "$work/log/systemctl"; then ok "after the move the legacy bridge's trigger is disabled and removed"
+else bad "trigger: $(cat "$work/out") / $(cat "$work/log/systemctl" 2>/dev/null)"; fi
+rm -f "$stubs/systemctl"
 fresh_legacy; journal verified false "$LROOT" "$CUT"
 if INSTALLER="$work/install-past.sh" legacy --dry-run && has "is recorded at verified" && [ ! -e "$work/log/bin" ]; then ok "the dry run names a recorded move and changes nothing"; else bad "resume dry run: $(cat "$work/out")"; fi
 
@@ -390,9 +408,15 @@ if legacy --dry-run && ! has "new core through"; then ok "a release with no min_
 # A core host below a stop: one installer run takes every stop to the newest (the updater's own pick each time, never a pinned name).
 rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n%s\n' "$CK" "$PAST" >"$work/st/stops"
 if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" LEGACY_HOMES="$work/none"; export CORE_STATE BIN LEGACY_HOMES; INSTALLER="$work/install-past.sh" run) \
-  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto')" ] && [ "$(cat "$work/st/running")" = "$PAST" ]; then
-  ok "a core host below a stop takes every stop to the newest in one run"
+  && [ "$(cat "$work/log/installs")" = "$(printf 'install --exposure auto\ninstall --exposure auto\ninstall --exposure auto')" ] && [ "$(cat "$work/st/running")" = "$PAST" ] \
+  && [ "$(grep -c '^AIDENHQ_SETUP_URL=' "$work/out")" = 1 ] && has 'AIDENHQ_SETUP_URL=http://board.example/setup#3'; then
+  ok "a core host below a stop takes every stop to the newest in one run, and shows only the last run's setup link"
 else bad "core stops: $(cat "$work/out") / $(cat "$work/log/installs" 2>/dev/null)"; fi
+
+# A hop that fails stops the run, failing.
+rm -rf "$work/st" "$work/log/installs"; mkdir -p "$work/st"; : >"$work/st/state.json"; echo "$CUT" >"$work/st/running"; printf '%s\n' "$CK" >"$work/st/stops"
+if (CORE_STATE="$work/st/state.json" BIN="$work/fake-bin/aidenhq-updater" LEGACY_HOMES="$work/none" FAKE_INSTALL_FAIL=1; export CORE_STATE BIN LEGACY_HOMES FAKE_INSTALL_FAIL; run --release "$PAST" --release-file "$work/assets/$PAST.json"); then bad "a failed hop passed"
+elif has "install failed at release" && [ "$(wc -l <"$work/log/installs" | tr -d ' ')" = 1 ]; then ok "a failed hop stops the run"; else bad "failed hop: $(cat "$work/out")"; fi
 
 # No line of the installer's own tells the user to run a root or updater command.
 msgs=$(grep -oE '(say|die|refuse) "[^"]*"' "$here/install.sh")
