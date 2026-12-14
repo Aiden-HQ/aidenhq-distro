@@ -459,6 +459,10 @@ fresh_legacy
 if (CORE_DATA="$work/data-root"; export CORE_DATA; FAKE_CUTOVER=frozen; export FAKE_CUTOVER; INSTALLER="$work/install-past.sh" legacy); then bad "a stopped move passed"
 elif [ "$(mode "$work/data-root")" = drwx--x--x ] && has "stopped at 'frozen'"; then ok "a move stopped part-way keeps the data root traversable for its resume"
 else bad "stopped root: $(cat "$work/out") / $(mode "$work/data-root")"; fi
+# ... and the resume that settles it closes the root again.
+rm -f "$work/log/bin"; mkdir -p "$work/st"; : >"$work/st/state.json"
+if (CORE_DATA="$work/data-root"; export CORE_DATA; INSTALLER="$work/install-past.sh" legacy) && grep -q "^cutover .*--release $CUT" "$work/log/bin" && [ "$(mode "$work/data-root")" = drwx------ ]; then ok "the resume that settles the move closes the data root again"
+else bad "resume closes root: $(cat "$work/out") / $(mode "$work/data-root")"; fi
 rm -rf "$work/data-root"
 # A previous attempt that rolled back (settled) starts a fresh move, whatever staging it left behind.
 fresh_legacy; journal rolled_back true "$LROOT" "$CUT"; mkdir -p "$work/st/cutover/local-port/modules"

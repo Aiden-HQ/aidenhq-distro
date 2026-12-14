@@ -325,13 +325,17 @@ retire_trigger() {
 # the ported local modules as the legacy owner out of <data root>/cutover/local-port (legacy-host.ts instanceGit commit), which that
 # owner can't reach through a 0700 root: the precopy failed and rolled back every time (AidenHQ #4397). While the move runs it is
 # 0711 (traverse only: nothing in it becomes listable or readable); once the move settles it is 0700 again, as a fresh core install
-# leaves it. Only a root this run opened is closed.
+# leaves it, or when the verb made no move at all. Only a root a run opened is closed.
 open_data_root() {
   data_root="${CORE_DATA:-/var/lib/aidenhq}" opened=0
   if ! as_root test -d "$data_root"; then
     as_root mkdir -m 0711 "$data_root"; opened=1
-  elif [ "$(as_root ls -ld "$data_root" | cut -c1-10)" = drwx------ ]; then
-    as_root chmod 0711 "$data_root"; opened=1
+  else
+    case "$(as_root ls -ld "$data_root" | cut -c1-10)/$MOVE" in
+      drwx------/*) as_root chmod 0711 "$data_root"; opened=1 ;;
+      # A recorded move the last run opened the root for and that stopped part-way: this run closes it once the move settles.
+      drwx--x--x/resume | drwx--x--x/rollback) opened=1 ;;
+    esac
   fi
 }
 close_data_root() {
@@ -351,7 +355,7 @@ run_move() {
   open_data_root
   if as_root "$BIN" "$@"; then code=0; else code=$?; fi
   read_journal
-  case "$J_PHASE/$J_SETTLED" in good/true | rolled_back/true | failed/*) close_data_root ;; esac
+  case "$J_PHASE/$J_SETTLED" in good/true | rolled_back/true | failed/* | /*) close_data_root ;; esac
   [ "$J_PHASE/$J_SETTLED" != good/true ] || { say "this server now runs the new core ($CUT)"; retire_trigger; return 0; }
   case "$J_PHASE/$J_SETTLED" in
     rolled_back/true) die "the move onto the new core stopped and was rolled back: the legacy AidenHQ runs as it did before. Running the same install line again tries the move again" ;;
