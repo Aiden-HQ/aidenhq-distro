@@ -16,7 +16,7 @@ the user (where to install, and their email), how to handle secrets, the exact c
 read the result and how to verify it. The installer runs on the server, never on the user's laptop (unless the user
 chose their Mac), and ends with a one-time setup link the user opens in a browser: they create a password and
 authenticator (two steps), and land on Home. Its Get started card has three items, and only the model is required: connect a model (OpenRouter
-recommended; a ChatGPT or Claude plan signs in), set up their first teammate (Tess, the follow-up chaser, by default), and
+recommended; a ChatGPT or Claude plan signs in), connect their email (Aiden guides them in chat), and
 choose where the team reaches them (Telegram, Slack or only the board) with a test message. https://aidenhq.ai/start/ shows this flow for people.
 
 Without an AI assistant, run the installer on the server itself:
