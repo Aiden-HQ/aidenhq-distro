@@ -8,5 +8,8 @@
   },
   "overrides": {
     "@types/node": "26.6.11"
+  },
+  "dependencies": {
+    "sigstore": "5.0.2"
   }
 }

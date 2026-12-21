@@ -427,10 +427,73 @@ jobs:
           path: notes.json
           retention-days: 1
 
-  cut:
+  # The manifest, written here and signed by sign-core.yml (a reusable workflow: its identity is what installed updaters trust) before
+  # the cut commits both. Same gates as the cut.
+  manifest:
     needs: [decide, merge, image-scan, updater, tiers, notes, telemetry]
-    # A failed notes job never holds the cut (it falls back to the dispatched notes); every build and the telemetry gate must have passed.
     if: ${{ !cancelled() && needs.decide.result == 'success' && needs.merge.result == 'success' && needs.image-scan.result == 'success' && needs.updater.result == 'success' && needs.tiers.result == 'success' && needs.telemetry.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      REL: ${{ needs.decide.outputs.name }}
+      KERNEL: ${{ inputs.kernel }}
+      UPGRADE: ${{ inputs.upgrade }}
+      CHECKPOINT: ${{ inputs.checkpoint }}
+      NOTES: ${{ inputs.notes }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-inputs
+          path: ${{ runner.temp }}/in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: updater
+          path: ${{ runner.temp }}/in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: notes
+          path: ${{ runner.temp }}/notes
+      - name: Release notes
+        run: bun .github/core/changelog.ts final "$RUNNER_TEMP/notes/notes.json" "$RUNNER_TEMP/notes.json"
+      - name: The manifest (cut.ts re-checks the kernel, the updater digests and the schema)
+        run: |
+          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg checkpoint "$CHECKPOINT" \
+            --slurpfile i "$RUNNER_TEMP/in/image-inputs.json" --slurpfile u "$RUNNER_TEMP/in/updater.json" --slurpfile n "$RUNNER_TEMP/notes.json" \
+            '{release: $release, kernel: $kernel, upgrade: $upgrade, checkpoint: ($checkpoint == "true"),
+              notes: $n[0].notes, images: $i[0].images, foreign: $i[0].foreign, schema: $i[0].schema, updater: $u[0]}' > "$RUNNER_TEMP/inputs.json"
+          bun .github/core/cut.ts manifest "$RUNNER_TEMP/inputs.json" "$PWD"
+          [ -z "$(git status --porcelain -uall | grep -vxF "?? core/releases/$REL.json" || true)" ] || { echo "::error::cut wrote something besides core/releases/$REL.json"; exit 1; }
+          cat "core/releases/$REL.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifest
+          path: core/releases/${{ needs.decide.outputs.name }}.json
+          retention-days: 1
+
+  sign:
+    needs: [decide, manifest]
+    # Signing needs the manifest only; release notes that fell back to the dispatched ones are fine.
+    if: ${{ !cancelled() && needs.manifest.result == 'success' }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/sign-core.yml
+    with:
+      artifact: manifest
+
+  cut:
+    needs: [decide, merge, image-scan, updater, tiers, notes, telemetry, manifest, sign]
+    # A failed notes job never holds the cut (it falls back to the dispatched notes); every build and the telemetry gate must have passed.
+    if: ${{ !cancelled() && needs.decide.result == 'success' && needs.merge.result == 'success' && needs.image-scan.result == 'success' && needs.updater.result == 'success' && needs.tiers.result == 'success' && needs.telemetry.result == 'success' && needs.manifest.result == 'success' && needs.sign.result == 'success' }}
     outputs:
       handed_off: ${{ steps.handoff.outputs.handed_off }}
     # The App's secrets live in this environment, which only main can use.
@@ -469,15 +532,15 @@ jobs:
       # The notes job's file is checked again here (it came from a job that read untrusted PR text); without it, the dispatched notes.
       - name: Release notes
         run: bun .github/core/changelog.ts final "$RUNNER_TEMP/notes/notes.json" "$RUNNER_TEMP/notes.json"
-      - name: The manifest (cut.ts re-checks the kernel, the updater digests and the schema)
-        run: |
-          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg upgrade "$UPGRADE" --arg checkpoint "$CHECKPOINT" \
-            --slurpfile i "$RUNNER_TEMP/in/image-inputs.json" --slurpfile u "$RUNNER_TEMP/in/updater.json" --slurpfile n "$RUNNER_TEMP/notes.json" \
-            '{release: $release, kernel: $kernel, upgrade: $upgrade, checkpoint: ($checkpoint == "true"),
-              notes: $n[0].notes, images: $i[0].images, foreign: $i[0].foreign, schema: $i[0].schema, updater: $u[0]}' > "$RUNNER_TEMP/inputs.json"
-          bun .github/core/cut.ts manifest "$RUNNER_TEMP/inputs.json" "$PWD"
-          [ -z "$(git status --porcelain -uall | grep -vxF "?? core/releases/$REL.json" || true)" ] || { echo "::error::cut wrote something besides core/releases/$REL.json"; exit 1; }
-          cat "core/releases/$REL.json"
+      # The manifest the manifest job wrote and the bundle sign-core.yml signed for it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
+          path: core/releases
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-manifest
+          path: core/releases
       - id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -498,8 +561,12 @@ jobs:
             api -X POST -H "Content-Type: application/octet-stream" --data-binary "@$RUNNER_TEMP/in/aidenhq-updater-linux-$a" \
               "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=aidenhq-updater-linux-$a" >/dev/null
           done
-          sha=$(printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$APP_TOKEN" | curl -fsS -H @- -X PUT "$R/contents/core/releases/$REL.json" \
-            -d "$(jq -n --arg m "chore(release): $REL" --arg c "$(base64 -w0 "core/releases/$REL.json")" '{message: $m, content: $c, branch: "main"}')" | jq -er .commit.sha)
+          # The manifest, then its signature bundle, then the tag on the bundle's commit (which holds both). A cut that stops between the
+          # two leaves a manifest no channel lists, with a used name; the backfill (sign-core.yml) signs it.
+          put() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$APP_TOKEN" | curl -fsS -H @- -X PUT "$R/contents/core/releases/$1" \
+            -d "$(jq -n --arg m "chore(release): $2" --arg c "$(base64 -w0 "core/releases/$1")" '{message: $m, content: $c, branch: "main"}')" | jq -er .commit.sha; }
+          put "$REL.json" "$REL" >/dev/null
+          sha=$(put "$REL.json.sigstore.json" "sign $REL")
           api -X POST "$R/git/refs" -d "$(jq -n --arg r "refs/tags/$REL" --arg s "$sha" '{ref: $r, sha: $s}')" >/dev/null
           api -X POST "$R/actions/workflows/release-core.yml/dispatches" -d "$(jq -n --arg r "$REL" '{ref: $r}')" \
             || { api -X DELETE "$R/git/refs/tags/$REL"; echo "::error::couldn't start stage 2 on $REL: its tag is deleted"; exit 1; }
@@ -673,7 +740,7 @@ jobs:
   # A run that failed before publishing leaves no draft and no tag behind (the name is used up: its file is on main). One that failed
   # after publishing leaves the pre-release and says that.
   alert:
-    needs: [decide, image, merge, image-scan, updater, tiers, telemetry, cut, verify, publish, latest, graduate, product]
+    needs: [decide, image, merge, image-scan, updater, tiers, telemetry, manifest, sign, cut, verify, publish, latest, graduate, product]
     if: failure() || cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5

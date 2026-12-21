@@ -1,0 +1,101 @@
+# Signs release metadata with Sigstore keyless signing (README "Signed release metadata"). Installed updaters trust exactly this
+# workflow's GitHub OIDC identity (product core/src/updater/signed.ts: `…/.github/workflows/sign-core.yml@refs/heads/main` or a
+# `core-*` tag), so every release file that reaches a host passes through this file:
+#   workflow_call   release-core (the cut manifest) and graduate-core (the stable channel) hand it an artifact holding the files to
+#                   sign; it returns the artifact `signed-<name>` holding `<file>.sigstore.json` for each. A reusable workflow's
+#                   certificate names the CALLED workflow, so the caller's own identity never matters.
+#   workflow_dispatch (main)  backfill: signs every core/stable.json and core/releases/*.json that has no bundle yet and commits the
+#                   bundles to main through the releases App. Re-runnable.
+# The bundle is a DSSE envelope: subject = the file's name and sha256, predicate = the file's exact text (sign.ts).
+name: sign-core
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: "The artifact holding the files to sign"
+        type: string
+        required: true
+  workflow_dispatch:
+permissions: {}
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40 # a backfill signs one file after another, each a Sigstore round trip
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    permissions:
+      contents: read
+      id-token: write # the OIDC token Fulcio turns into the signing certificate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - name: The signer's dependencies, from the lockfile
+        working-directory: .github/core
+        run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.artifact != '' }}
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ runner.temp }}/files
+      # Backfill (a dispatch): every channel or release file on main that has no bundle yet.
+      - name: Files without a bundle
+        if: ${{ inputs.artifact == '' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/files"
+          for f in core/stable.json core/releases/core-*.json; do
+            case "$f" in *.sigstore.json) continue ;; esac
+            [ -f "$f.sigstore.json" ] || cp "$f" "$RUNNER_TEMP/files/"
+          done
+          ls "$RUNNER_TEMP/files"
+      - name: Sign and verify each file
+        id: sign
+        run: |
+          set -- "$RUNNER_TEMP"/files/*.json
+          [ -e "$1" ] || { echo "nothing to sign"; echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          bun .github/core/sign.ts "$@"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ inputs.artifact || 'backfill' }}
+          path: ${{ runner.temp }}/files/*.sigstore.json
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # Backfill only: the bundles land on main (a release's file keeps its place; a bundle is a new file beside it).
+  commit:
+    # Only the backfill (a direct dispatch): a caller's own event is a dispatch too, but it passes an artifact.
+    if: ${{ inputs.artifact == '' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.sign.outputs.signed == 'true' }}
+    needs: sign
+    environment: releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-backfill
+          path: ${{ runner.temp }}/signed
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.PRODUCT_RELEASE_APP_ID }}
+          private-key: ${{ secrets.PRODUCT_RELEASE_APP_KEY }}
+          permission-contents: write
+      - env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -eu
+          api() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$APP_TOKEN" | curl -fsS -H @- "$@"; }
+          R="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
+          for b in "$RUNNER_TEMP"/signed/*.sigstore.json; do
+            name=$(basename "$b")
+            case "$name" in stable.json.*) path="core/$name" ;; *) path="core/releases/$name" ;; esac
+            # A bundle already on main is never replaced here.
+            if api -o /dev/null "$R/contents/$path?ref=main" 2>/dev/null; then echo "$path already on main"; continue; fi
+            api -X PUT "$R/contents/$path" -d "$(jq -n --arg m "chore(release): sign $name" --arg c "$(base64 -w0 "$b")" '{message: $m, content: $c, branch: "main"}')" >/dev/null
+            echo "committed $path" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
