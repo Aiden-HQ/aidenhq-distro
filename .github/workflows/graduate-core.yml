@@ -171,8 +171,48 @@ jobs:
           path: result.json
           retention-days: 90
 
-  promote:
+  # The channel promotion would write, with every promotion check made and nothing written; sign-core.yml signs it (its identity is what
+  # installed updaters trust), and `promote` commits the bundle and the channel together.
+  plan:
     needs: [select, test, result]
+    if: needs.test.result == 'success' && needs.result.outputs.passed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+      - shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PRODUCT_READ_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.select.outputs.tag }}
+        run: bun .github/core/promote.ts plan "$TAG" "$RUNNER_TEMP/result/result.json" "$RUNNER_TEMP/channel" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: channel
+          path: ${{ runner.temp }}/channel/stable.json
+          retention-days: 1
+
+  sign:
+    needs: plan
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/sign-core.yml
+    with:
+      artifact: channel
+
+  promote:
+    needs: [select, test, result, plan, sign]
     if: needs.test.result == 'success' && needs.result.outputs.passed == 'true'
     # The releases App writes main; its secrets live in this environment, which only main can use.
     environment: releases
@@ -190,6 +230,10 @@ jobs:
         with:
           name: result
           path: ${{ runner.temp }}/result
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-channel
+          path: ${{ runner.temp }}/signed
       - id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -201,7 +245,7 @@ jobs:
           GITHUB_TOKEN: ${{ steps.app.outputs.token }}
           PRODUCT_READ_TOKEN: ${{ github.token }}
           TAG: ${{ needs.select.outputs.tag }}
-        run: bun .github/core/promote.ts "$TAG" "$RUNNER_TEMP/result/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bun .github/core/promote.ts "$TAG" "$RUNNER_TEMP/result/result.json" "$RUNNER_TEMP/signed/stable.json.sigstore.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
   reject:
     needs: [select, result]

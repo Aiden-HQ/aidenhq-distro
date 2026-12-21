@@ -7,7 +7,8 @@ import { checkpointProblem, validateManifest } from "./manifest.ts";
 import { decide, noteLines, type Deps as NightlyDeps } from "./nightly.ts";
 import { type CutDeps, type CutInputs, cut, kernelOk, moduleApi, writeManifest } from "./cut.ts";
 import { CHANNEL, CORE_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
-import { type Api, type Channel, assertLatest, parseChannel, promote, promoted, select, unreachable } from "./promote.ts";
+import { type Api, type Channel, assertLatest, channelText, parseChannel, promote, promoted, proposed, select, unreachable } from "./promote.ts";
+import { signedText, statement } from "./signed.ts";
 import { bake, checkAsset, checkPlatforms, stamp, verifyAtTag } from "./tag.ts";
 import { EXPECTED, baselineOf, judgedFailed, verdict } from "./graduate.ts";
 
@@ -292,6 +293,13 @@ function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", desce
   };
   return { api, writes, latestMarked, channel: (): Channel => JSON.parse(m.get(CHANNEL)!.text) };
 }
+/** What sign-core.yml hands back for a text: a bundle whose statement is for that text (the signature is sign.ts's, checked online). */
+const bundleFor = (text: string, name = "stable.json") => JSON.stringify({ dsseEnvelope: { payload: statement(name, Buffer.from(text)).toString("base64") } });
+/** Plan, "sign" what the plan says, and promote with it: graduate-core's three steps. */
+async function promoteSigned(tag: string, result: Parameters<typeof promote>[1], api: Parameters<typeof promote>[2]) {
+  const p = await proposed(tag, result, api);
+  return promote(tag, result, api, bundleFor(channelText(p.channel)));
+}
 const cutOf = (release: string, min_from: string | null = null) => ({ [manifestPath(release)]: { release, min_from, kernel: KERNEL } });
 /** Every listed release (and the one `m` needs) with no prerequisite of its own: enough for a test that is not about them. */
 const flat = (c: Channel, m: { release?: string; min_from: string | null; checkpoint?: true }): Record<string, string | null> => Object.fromEntries([...(c.newest ? [c.newest] : []), ...c.stops, ...(m.min_from ? [m.min_from] : [])].map((r) => [r, null]));
@@ -299,18 +307,19 @@ const PASS = (release: string, baseline?: string) => ({ release, passed: true as
 
 test("promote writes the channel (the release becomes newest, the release it needs first a stop), then makes it GitHub's latest", async () => {
   const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.8.12"), ...cutOf("core-2026.12.9.14", "core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.9.14"), ...cutOf("core-2026.12.21", "core-2026.12.9.14") });
-  await promote("core-2026.12.9.14", PASS("core-2026.12.9.14", "core-2026.12.9.12"), r.api);
+  await promoteSigned("core-2026.12.9.14", PASS("core-2026.12.9.14", "core-2026.12.9.12"), r.api);
   expect(r.channel()).toEqual({ newest: "core-2026.12.9.14", stops: ["core-2026.12.8.12"] });
-  await promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.9.14"), r.api);
+  await promoteSigned("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.9.14"), r.api);
   expect(r.channel()).toEqual({ newest: "core-2026.12.20", stops: ["core-2026.12.8.12", "core-2026.12.9.14"] });
-  await promote("core-2026.12.21", PASS("core-2026.12.21", "core-2026.12.20"), r.api);
+  await promoteSigned("core-2026.12.21", PASS("core-2026.12.21", "core-2026.12.20"), r.api);
   expect(r.channel()).toEqual({ newest: "core-2026.12.21", stops: ["core-2026.12.8.12", "core-2026.12.9.14"] });
-  expect(r.writes).toEqual([CHANNEL, CHANNEL, CHANNEL]);
+  const BUNDLE = `${CHANNEL}.sigstore.json`;
+  expect(r.writes).toEqual([BUNDLE, CHANNEL, BUNDLE, CHANNEL, BUNDLE, CHANNEL]);
   expect(r.latestMarked).toEqual(["core-2026.12.9.14", "core-2026.12.20", "core-2026.12.21"]);
   await expect(assertLatest(r.api)).resolves.toBe("core-2026.12.21");
   // A re-run once the channel names it (the latest flip failed) only flips latest again.
-  await promote("core-2026.12.21", PASS("core-2026.12.21", "core-2026.12.20"), r.api);
-  expect(r.writes).toEqual([CHANNEL, CHANNEL, CHANNEL]);
+  await promoteSigned("core-2026.12.21", PASS("core-2026.12.21", "core-2026.12.20"), r.api);
+  expect(r.writes).toHaveLength(6);
   expect(r.latestMarked.at(-1)).toBe("core-2026.12.21");
 });
 
@@ -350,17 +359,30 @@ test("the live channel: every host that can take a listed release reaches newest
   expect(floor === null || live.stops.includes(floor) || man(floor).checkpoint === true).toBe(true);
 });
 
+test("promote commits the signed bundle before the channel, and refuses a bundle that is not for the channel it would write", async () => {
+  const r = mainRepo({ [CHANNEL]: { newest: "core-2026.12.20", stops: [] }, ...cutOf("core-2026.12.20"), ...cutOf("core-2026.12.21") });
+  const result = PASS("core-2026.12.21", "core-2026.12.20");
+  const next = channelText((await proposed("core-2026.12.21", result, r.api)).channel);
+  await expect(promote("core-2026.12.21", result, r.api, bundleFor(next.replace("12.21", "12.99")))).rejects.toThrow(/not for the channel/);
+  await expect(promote("core-2026.12.21", result, r.api, bundleFor(next, "core-2026.12.21.json"))).rejects.toThrow(/not for the channel/);
+  await expect(promote("core-2026.12.21", result, r.api, "not json")).rejects.toThrow(/not for the channel/);
+  expect(r.writes).toEqual([]);
+  await promote("core-2026.12.21", result, r.api, bundleFor(next));
+  expect(r.writes).toEqual([`${CHANNEL}.sigstore.json`, CHANNEL]);
+  expect(r.latestMarked).toEqual(["core-2026.12.21"]);
+});
+
 test("promote refuses a verdict tested from a baseline that is no longer the channel's newest", async () => {
   const r = mainRepo({ [CHANNEL]: { newest: "core-2026.12.10", stops: [] }, ...cutOf("core-2026.12.10"), ...cutOf("core-2026.12.20") });
-  await expect(promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api)).rejects.toThrow(/tested from core-2026.12.8.12/);
-  await expect(promote("core-2026.12.20", PASS("core-2026.12.20"), r.api)).rejects.toThrow(/tested from nothing/);
-  await promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.10"), r.api);
+  await expect(promoteSigned("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api)).rejects.toThrow(/tested from core-2026.12.8.12/);
+  await expect(promoteSigned("core-2026.12.20", PASS("core-2026.12.20"), r.api)).rejects.toThrow(/tested from nothing/);
+  await promoteSigned("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.10"), r.api);
   expect(r.channel().newest).toBe("core-2026.12.20");
 });
 
 test("promote refuses a release whose kernel does not descend from the channel's newest", async () => {
   const r = mainRepo({ [CHANNEL]: { newest: "core-2026.12.8.12", stops: [] }, ...cutOf("core-2026.12.8.12"), ...cutOf("core-2026.12.20", "core-2026.12.8.12") }, "v2026.12.5.7", false);
-  await expect(promote("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api)).rejects.toThrow(/does not descend from core-2026.12.8.12/);
+  await expect(promoteSigned("core-2026.12.20", PASS("core-2026.12.20", "core-2026.12.8.12"), r.api)).rejects.toThrow(/does not descend from core-2026.12.8.12/);
   expect(r.writes).toEqual([]);
 });
 
@@ -379,12 +401,12 @@ test("the channel never moves back, never skips a stop, and keeps every stop", (
 
 test("promote refuses another tag's result, a failing verdict, a non-core tag and a release never cut, and writes nothing", async () => {
   const r = mainRepo({ [CHANNEL]: { newest: null, stops: [] }, ...cutOf("core-2026.12.20") });
-  await expect(promote("core-2026.12.20", PASS("core-2026.12.21"), r.api)).rejects.toThrow(/refused/);
-  await expect(promote("core-2026.12.20", {} as never, r.api)).rejects.toThrow(/refused/);
+  await expect(promoteSigned("core-2026.12.20", PASS("core-2026.12.21"), r.api)).rejects.toThrow(/refused/);
+  await expect(promoteSigned("core-2026.12.20", {} as never, r.api)).rejects.toThrow(/refused/);
   for (const result of [{ release: "core-2026.12.20", passed: false }, { release: "core-2026.12.20" }, { release: "core-2026.12.20", passed: "true" }])
-    await expect(promote("core-2026.12.20", result as never, r.api)).rejects.toThrow(/not a passing graduation verdict/);
-  await expect(promote("v2026.12.5.7", PASS("v2026.12.5.7"), r.api)).rejects.toThrow(/not a core release/);
-  await expect(promote("core-2026.12.21", PASS("core-2026.12.21"), r.api)).rejects.toThrow(/never cut/);
+    await expect(promoteSigned("core-2026.12.20", result as never, r.api)).rejects.toThrow(/not a passing graduation verdict/);
+  await expect(promoteSigned("v2026.12.5.7", PASS("v2026.12.5.7"), r.api)).rejects.toThrow(/not a core release/);
+  await expect(promoteSigned("core-2026.12.21", PASS("core-2026.12.21"), r.api)).rejects.toThrow(/never cut/);
   expect(r.writes).toEqual([]);
 });
 
@@ -544,4 +566,17 @@ test("mirror-product: creates, then updates, the product counterpart; latest onl
   await expect(mirror(rel, KERNEL, async () => null, mk(h("2", 40), null))).rejects.toThrow("already has a tag");
   await expect(mirror({ ...rel, tag_name: "v2026.12.10.1" }, KERNEL, async () => null, mk(null, null))).rejects.toThrow("not a core release");
   expect(writes.length).toBe(2);
+});
+
+test("signedText returns a statement's text only for the file it names and only while its digest matches", () => {
+  const text = '{"newest":null,"stops":[]}\n';
+  const bundle = (name: string, mutate?: (st: Record<string, any>) => void) => {
+    const st = JSON.parse(statement(name, Buffer.from(text)).toString("utf8"));
+    mutate?.(st);
+    return JSON.stringify({ dsseEnvelope: { payload: Buffer.from(JSON.stringify(st)).toString("base64") } });
+  };
+  expect(signedText(bundle("stable.json"), "stable.json")).toBe(text);
+  expect(signedText(bundle("other.json"), "stable.json")).toBeNull();
+  expect(signedText(bundle("stable.json", (st) => { st.predicate.text = "{}"; }), "stable.json")).toBeNull();
+  expect(signedText("nope", "stable.json")).toBeNull();
 });

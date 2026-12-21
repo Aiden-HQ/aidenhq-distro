@@ -1,11 +1,16 @@
 // Promote a graduated core release (README "Releases"): it becomes the stable channel's newest (core/stable.json on main, the file
 // installed core updaters read), then a full release and GitHub's "latest". No updater reads "latest": core updaters from before the
 // channel take only a release whose `min_from` they have reached, which no release after the core-2026.12.10.22 stop gives them.
-//   bun .github/core/promote.ts <tag> <result.json>     (GITHUB_TOKEN: the releases App's; PRODUCT_READ_TOKEN; GITHUB_REPOSITORY)
+//   bun .github/core/promote.ts plan <tag> <result.json> <dir>   every check, then <dir>/stable.json: the channel promotion would write
+//   (graduate-core signs it with sign-core.yml between the two steps; nothing is written to main)
+//   bun .github/core/promote.ts <tag> <result.json> <stable.json.sigstore.json>   the bundle signed for exactly that channel is committed
+//   first, then the channel, then latest flips   (GITHUB_TOKEN: the releases App's; PRODUCT_READ_TOKEN; GITHUB_REPOSITORY)
 //   bun .github/core/promote.ts assert-latest [<tag>]    latest is graduated and not <tag> (release-core.yml's latest job)
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { CHANNEL, CORE_NAME, compareCore, manifestPath } from "./names.ts";
 import { PRODUCT } from "./cut.ts";
+import { bundlePath, signedText } from "./signed.ts";
 
 export type Channel = { newest: string | null; stops: string[] };
 /** What a graduation run reports: the release it tested, the release it updated to it from, and an explicit verdict.
@@ -116,7 +121,9 @@ export async function minFromOf(api: Pick<Api, "read">, c: Channel, m: Pick<Cut,
   return out;
 }
 
-export async function promote(tag: string, result: Result, api: Pick<Api, "read" | "write" | "descends" | "markLatest">): Promise<Channel> {
+/** Every check promotion makes, with nothing written: the channel to write (its text is what gets signed), the blob sha it replaces,
+ * and `done` when a re-run finds the channel already naming `tag` (only the latest flip is left). */
+export async function proposed(tag: string, result: Result, api: Pick<Api, "read" | "descends">): Promise<{ channel: Channel; sha: string | null; done: boolean }> {
   if (!CORE_NAME.test(tag)) throw new Error(`${tag} is not a core release`);
   if (result?.release !== tag) throw new Error(`the result names ${String(result?.release)}, not ${tag}: refused`);
   if (result.passed !== true) throw new Error(`the result for ${tag} is not a passing graduation verdict: refused`);
@@ -124,7 +131,7 @@ export async function promote(tag: string, result: Result, api: Pick<Api, "read"
   const now = await api.read(CHANNEL);
   const c = now ? parseChannel(now.text) : { newest: null, stops: [] };
   // A re-run after the channel was written (the latest flip failed): only the flip is left.
-  if (c.newest === tag) { await api.markLatest(tag); return c; }
+  if (c.newest === tag) return { channel: c, sha: now?.sha ?? null, done: true };
   const after = promoted(c, m, await minFromOf(api, c, m));
   // The update was tested from what installs run now: a promotion since then makes this verdict stale.
   if (c.newest && result.baseline !== c.newest) throw new Error(`${tag} was tested from ${result.baseline ?? "nothing"}, and the channel's newest is now ${c.newest}: graduate it again`);
@@ -133,9 +140,21 @@ export async function promote(tag: string, result: Result, api: Pick<Api, "read"
     const was = await cutOn(api, c.newest);
     if (!(await api.descends(was.kernel, m.kernel))) throw new Error(`${tag}'s kernel ${m.kernel.slice(0, 12)} does not descend from ${c.newest}'s ${was.kernel.slice(0, 12)}`);
   }
-  await api.write(CHANNEL, channelText(after), now?.sha ?? null, `chore(release): promote ${tag} to stable`);
+  return { channel: after, sha: now?.sha ?? null, done: false };
+}
+
+/** Promote: the channel is written only with the Sigstore bundle signed for exactly its text. The bundle goes first, so a host that
+ * reads the new bundle never finds a channel the bundle does not describe, and a failure between the two writes leaves the old
+ * channel in force (a re-run signs and writes again). Old updaters and humans read the plain file, which lands second. */
+export async function promote(tag: string, result: Result, api: Pick<Api, "read" | "write" | "descends" | "markLatest">, bundle: string): Promise<Channel> {
+  const { channel, sha, done } = await proposed(tag, result, api);
+  if (done) { await api.markLatest(tag); return channel; }
+  const text = channelText(channel);
+  if (signedText(bundle, "stable.json") !== text) throw new Error(`the signed bundle is not for the channel promoting ${tag} would write (the channel moved since it was signed, or it is another file's): graduate it again`);
+  await api.write(bundlePath(CHANNEL), bundle, (await api.read(bundlePath(CHANNEL)))?.sha ?? null, `chore(release): sign the channel for ${tag}`);
+  await api.write(CHANNEL, text, sha, `chore(release): promote ${tag} to stable`);
   await api.markLatest(tag);
-  return after;
+  return channel;
 }
 
 /** release-core's check after publishing `tag` as a pre-release: GitHub's latest is never it, and is a core release no newer than the
@@ -188,7 +207,17 @@ if (import.meta.main) {
     console.log(`latest is ${await assertLatest(api, file)}`);
     process.exit(0);
   }
-  if (!tag || !file) { console.error("usage: promote.ts <tag> <result.json>"); process.exit(2); }
-  const c = await promote(tag, JSON.parse(readFileSync(file, "utf8")), api);
+  if (tag === "plan") {
+    const [name, resultFile, dir] = [file, process.argv[4], process.argv[5]];
+    if (!name || !resultFile || !dir) { console.error("usage: promote.ts plan <tag> <result.json> <dir>"); process.exit(2); }
+    const p = await proposed(name, JSON.parse(readFileSync(resultFile, "utf8")), api);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "stable.json"), channelText(p.channel));
+    console.log(`${name}: the channel to sign is ${JSON.stringify(p.channel)}`);
+    process.exit(0);
+  }
+  const bundle = process.argv[4];
+  if (!tag || !file || !bundle) { console.error("usage: promote.ts <tag> <result.json> <stable.json.sigstore.json>"); process.exit(2); }
+  const c = await promote(tag, JSON.parse(readFileSync(file, "utf8")), api, readFileSync(bundle, "utf8"));
   console.log(`${tag} promoted: the stable channel is ${JSON.stringify(c)}`);
 }

@@ -13,11 +13,13 @@ gitignored `CLAUDE.local.md`, never in this file. The legacy release line is on 
 
 - `core/install.sh`: the installer, one POSIX sh file; `core/test.sh` tests it offline. A published release bakes in its name, its
   manifest's sha256 and the distro commit; get.aidenhq.ai serves the stable channel's newest release's copy.
-- `core/releases/<name>.json`: one manifest per release (tags `core-*`). `core/stable.json`: the stable channel installed updaters
+- `core/releases/<name>.json`: one manifest per release (tags `core-*`), with `<name>.json.sigstore.json` beside it (and `core/stable.json.sigstore.json`):
+  the Sigstore bundle installed updaters fetch and verify instead of the plain file. Only `sign-core.yml` makes them; never hand-edit one. `core/stable.json`: the stable channel installed updaters
   read; only `promote.ts` writes it.
 - `.github/workflows/`: `ci` (installer, release scripts, site), `release-core` (stage 1: build, notes, the telemetry gate, cut; stage 2 on the tag:
   verify, publish as pre-release), `core-nightly` (the daily cut), `core-weekly` (the security rebuild), `graduate-core` (fresh
-  and upgrade installs on hosted runners, then promotion: the channel's newest and GitHub's latest), `mirror-ar` (Artifact
+  and upgrade installs on hosted runners, then promotion: the channel's newest and GitHub's latest), `sign-core` (Sigstore keyless signing of
+  `core/stable.json` and each release manifest, the identity installed updaters trust; also the backfill), `mirror-ar` (Artifact
   Registry mirror), `mirror-product` (the counterpart release on the product repo), `library`. Their scripts are in `.github/core/` (`changelog.ts` + `notes.mjs` write the release notes;
   `install-bun.sh` pins Bun).
 - `installer/cloud/aidenhq-cloud.sh`: the cloud one-click script the site's cloud guide fills in.

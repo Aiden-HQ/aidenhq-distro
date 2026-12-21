@@ -57,6 +57,7 @@ branch for history; its published releases and tags stay as they are.
 | `core/install.sh` | The installer `curl -fsSL https://get.aidenhq.ai \| sh` runs: checks the host, verifies the manifest and the updater by sha256, hands over to `aidenhq-updater install`. `core/test.sh` tests it offline. See [INSTALL.md](INSTALL.md). |
 | `core/releases/` | One manifest per release, `core/releases/core-<name>.json`. |
 | `core/stable.json` | The stable channel installed updaters read. |
+| `core/*.sigstore.json` | The Sigstore bundle beside `core/stable.json` and each `core/releases/<name>.json`: what installed updaters fetch and verify (see "Signed release metadata"). |
 | `installer/cloud/` | The cloud one-click script the [cloud install guide](https://aidenhq.ai/install/cloud/) fills in. |
 | `library/` | The library index: third-party modules and recipes listed by pull request ([library/CONTRIBUTING.md](library/CONTRIBUTING.md)). |
 | `site/` | The aidenhq.ai website (static files, `llms.txt`, `prompt.md`). |
@@ -123,6 +124,16 @@ line. The rendered changelog, with a link to every product change since the stab
 ([`notes.mjs`](.github/core/notes.mjs) strips links and control characters and escapes every field), and the `cut` job, which holds
 the App token, checks the notes job's file again. The job runs beside the builds, off the critical path. Any failure keeps the
 dispatched notes and warns in the step summary; a cut with no new PRs (a weekly rebuild) keeps them without a warning.
+
+### Signed release metadata
+
+Installed updaters trust one identity: the [`sign-core.yml`](.github/workflows/sign-core.yml) workflow of this repository (GitHub OIDC,
+Sigstore keyless; the product's ADR 0043). They fetch only `<file>.sigstore.json`, verify it offline against an embedded Sigstore root, and
+take the file from the verified bundle; a missing or wrongly signed bundle is refused and nothing installs. The plain `.json` files stay for
+humans, older updaters and these scripts. `release-core` signs the cut manifest (the `manifest` and `sign` jobs, committed with it) and
+`graduate-core` signs the channel it promotes (`promote.ts plan`, `sign`, then `promote.ts` commits bundle then channel). To sign every
+release that has no bundle yet, run `sign-core` by hand on main (**Run workflow**): it signs and commits the missing bundles. The scripts are
+[`sign.ts`](.github/core/sign.ts) and [`signed.ts`](.github/core/signed.ts).
 
 ### The stable channel
 
