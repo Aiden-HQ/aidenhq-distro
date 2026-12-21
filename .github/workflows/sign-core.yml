@@ -20,7 +20,9 @@ permissions: {}
 jobs:
   sign:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40 # a backfill signs one file after another, each a Sigstore round trip
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
     permissions:
       contents: read
       id-token: write # the OIDC token Fulcio turns into the signing certificate
@@ -43,15 +45,18 @@ jobs:
         if: ${{ inputs.artifact == '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/files"
-          for f in core/stable.json core/releases/*.json; do
+          for f in core/stable.json core/releases/core-*.json; do
+            case "$f" in *.sigstore.json) continue ;; esac
             [ -f "$f.sigstore.json" ] || cp "$f" "$RUNNER_TEMP/files/"
           done
           ls "$RUNNER_TEMP/files"
       - name: Sign and verify each file
+        id: sign
         run: |
           set -- "$RUNNER_TEMP"/files/*.json
-          [ -e "$1" ] || { echo "nothing to sign"; exit 0; }
+          [ -e "$1" ] || { echo "nothing to sign"; echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0; }
           bun .github/core/sign.ts "$@"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-${{ inputs.artifact || 'backfill' }}
@@ -61,7 +66,8 @@ jobs:
 
   # Backfill only: the bundles land on main (a release's file keeps its place; a bundle is a new file beside it).
   commit:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    # Only the backfill (a direct dispatch): a caller's own event is a dispatch too, but it passes an artifact.
+    if: ${{ inputs.artifact == '' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.sign.outputs.signed == 'true' }}
     needs: sign
     environment: releases
     runs-on: ubuntu-latest

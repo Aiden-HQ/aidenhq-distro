@@ -96,8 +96,8 @@ export const channelText = (c: Channel): string => `${JSON.stringify(c, null, 2)
 export interface Api {
   /** A file on main and its blob sha, or null. */
   read(path: string): Promise<{ text: string; sha: string } | null>;
-  /** Write a file on main, only if it is still at `sha` (null: a new file). */
-  write(path: string, text: string, sha: string | null, message: string): Promise<void>;
+  /** Write files on main in ONE commit, only if `guard.path` is still at blob `guard.sha` (null: a new file). */
+  writeAll(files: { path: string; text: string }[], guard: { path: string; sha: string | null }, message: string): Promise<void>;
   latest(): Promise<{ tag_name: string } | null>;
   /** The release of `tag` becomes a full release and GitHub's latest. */
   markLatest(tag: string): Promise<void>;
@@ -143,16 +143,14 @@ export async function proposed(tag: string, result: Result, api: Pick<Api, "read
   return { channel: after, sha: now?.sha ?? null, done: false };
 }
 
-/** Promote: the channel is written only with the Sigstore bundle signed for exactly its text. The bundle goes first, so a host that
- * reads the new bundle never finds a channel the bundle does not describe, and a failure between the two writes leaves the old
- * channel in force (a re-run signs and writes again). Old updaters and humans read the plain file, which lands second. */
-export async function promote(tag: string, result: Result, api: Pick<Api, "read" | "write" | "descends" | "markLatest">, bundle: string): Promise<Channel> {
+/** Promote: the channel is written only with the Sigstore bundle signed for exactly its text, both in one commit: signed updaters
+ * (the bundle) and older ones, graduation and humans (the plain file) always see the same channel. */
+export async function promote(tag: string, result: Result, api: Pick<Api, "read" | "writeAll" | "descends" | "markLatest">, bundle: string): Promise<Channel> {
   const { channel, sha, done } = await proposed(tag, result, api);
   if (done) { await api.markLatest(tag); return channel; }
   const text = channelText(channel);
   if (signedText(bundle, "stable.json") !== text) throw new Error(`the signed bundle is not for the channel promoting ${tag} would write (the channel moved since it was signed, or it is another file's): graduate it again`);
-  await api.write(bundlePath(CHANNEL), bundle, (await api.read(bundlePath(CHANNEL)))?.sha ?? null, `chore(release): sign the channel for ${tag}`);
-  await api.write(CHANNEL, text, sha, `chore(release): promote ${tag} to stable`);
+  await api.writeAll([{ path: bundlePath(CHANNEL), text: bundle }, { path: CHANNEL, text }], { path: CHANNEL, sha }, `chore(release): promote ${tag} to stable`);
   await api.markLatest(tag);
   return channel;
 }
@@ -181,8 +179,20 @@ function ghApi(repo: string, token: string): Api {
       const f = await call(`contents/${path}?ref=main`, {}, true);
       return f ? { text: Buffer.from(f.content, "base64").toString("utf8"), sha: f.sha } : null;
     },
-    async write(path, text, sha, message) {
-      await call(`contents/${path}`, { method: "PUT", body: JSON.stringify({ message, content: Buffer.from(text).toString("base64"), branch: "main", ...(sha ? { sha } : {}) }) });
+    // One commit on main's head, moved with force off: a head that moved since is refused, never overwritten.
+    async writeAll(files, guard, message) {
+      const head = await call("git/ref/heads/main");
+      const at = await call(`contents/${guard.path}?ref=${head.object.sha}`, {}, true);
+      if ((at?.sha ?? null) !== guard.sha) throw new Error(`${guard.path} moved since it was read: graduate it again`);
+      const base = await call(`git/commits/${head.object.sha}`);
+      const entries = [];
+      for (const f of files) {
+        const blob = await call("git/blobs", { method: "POST", body: JSON.stringify({ content: Buffer.from(f.text).toString("base64"), encoding: "base64" }) });
+        entries.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
+      }
+      const tree = await call("git/trees", { method: "POST", body: JSON.stringify({ base_tree: base.tree.sha, tree: entries }) });
+      const commit = await call("git/commits", { method: "POST", body: JSON.stringify({ message, tree: tree.sha, parents: [head.object.sha] }) });
+      await call("git/refs/heads/main", { method: "PATCH", body: JSON.stringify({ sha: commit.sha, force: false }) });
     },
     latest: () => call("releases/latest", {}, true),
     async markLatest(tag) {

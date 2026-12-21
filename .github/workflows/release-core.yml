@@ -481,6 +481,8 @@ jobs:
 
   sign:
     needs: [decide, manifest]
+    # Signing needs the manifest only; release notes that fell back to the dispatched ones are fine.
+    if: ${{ !cancelled() && needs.manifest.result == 'success' }}
     permissions:
       contents: read
       id-token: write
@@ -559,11 +561,12 @@ jobs:
             api -X POST -H "Content-Type: application/octet-stream" --data-binary "@$RUNNER_TEMP/in/aidenhq-updater-linux-$a" \
               "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=aidenhq-updater-linux-$a" >/dev/null
           done
-          # The signature bundle first, then the manifest: the tag lands on the manifest's commit, which holds both.
-          printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$APP_TOKEN" | curl -fsS -H @- -X PUT "$R/contents/core/releases/$REL.json.sigstore.json" \
-            -d "$(jq -n --arg m "chore(release): sign $REL" --arg c "$(base64 -w0 "core/releases/$REL.json.sigstore.json")" '{message: $m, content: $c, branch: "main"}')" >/dev/null
-          sha=$(printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$APP_TOKEN" | curl -fsS -H @- -X PUT "$R/contents/core/releases/$REL.json" \
-            -d "$(jq -n --arg m "chore(release): $REL" --arg c "$(base64 -w0 "core/releases/$REL.json")" '{message: $m, content: $c, branch: "main"}')" | jq -er .commit.sha)
+          # The manifest, then its signature bundle, then the tag on the bundle's commit (which holds both). A cut that stops between the
+          # two leaves a manifest no channel lists, with a used name; the backfill (sign-core.yml) signs it.
+          put() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$APP_TOKEN" | curl -fsS -H @- -X PUT "$R/contents/core/releases/$1" \
+            -d "$(jq -n --arg m "chore(release): $2" --arg c "$(base64 -w0 "core/releases/$1")" '{message: $m, content: $c, branch: "main"}')" | jq -er .commit.sha; }
+          put "$REL.json" "$REL" >/dev/null
+          sha=$(put "$REL.json.sigstore.json" "sign $REL")
           api -X POST "$R/git/refs" -d "$(jq -n --arg r "refs/tags/$REL" --arg s "$sha" '{ref: $r, sha: $s}')" >/dev/null
           api -X POST "$R/actions/workflows/release-core.yml/dispatches" -d "$(jq -n --arg r "$REL" '{ref: $r}')" \
             || { api -X DELETE "$R/git/refs/tags/$REL"; echo "::error::couldn't start stage 2 on $REL: its tag is deleted"; exit 1; }

@@ -282,10 +282,12 @@ function mainRepo(files: Record<string, unknown>, latest = "v2026.12.5.7", desce
   const latestMarked: string[] = [];
   const api: Api = {
     read: async (path) => m.get(path) ?? null,
-    write: async (path, text, sha) => {
-      if ((m.get(path)?.sha ?? null) !== sha) throw new Error("409 sha mismatch");
-      writes.push(path);
-      m.set(path, { text, sha: `s${writes.length}` });
+    writeAll: async (files, guard) => {
+      if ((m.get(guard.path)?.sha ?? null) !== guard.sha) throw new Error("409 sha mismatch");
+      for (const f of files) {
+        writes.push(f.path);
+        m.set(f.path, { text: f.text, sha: `s${writes.length}` });
+      }
     },
     latest: async () => ({ tag_name: latestMarked.at(-1) ?? latest }),
     markLatest: async (tag) => void latestMarked.push(tag),
@@ -359,7 +361,7 @@ test("the live channel: every host that can take a listed release reaches newest
   expect(floor === null || live.stops.includes(floor) || man(floor).checkpoint === true).toBe(true);
 });
 
-test("promote commits the signed bundle before the channel, and refuses a bundle that is not for the channel it would write", async () => {
+test("promote commits the signed bundle and the channel together, and refuses a bundle that is not for the channel it would write", async () => {
   const r = mainRepo({ [CHANNEL]: { newest: "core-2026.12.20", stops: [] }, ...cutOf("core-2026.12.20"), ...cutOf("core-2026.12.21") });
   const result = PASS("core-2026.12.21", "core-2026.12.20");
   const next = channelText((await proposed("core-2026.12.21", result, r.api)).channel);
