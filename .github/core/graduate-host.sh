@@ -118,9 +118,11 @@ telemetry_off() {
 # The upgrade leg stands in for an install made when its baseline was current: that host's unattended-upgrades have kept the
 # distro's base tools (core's host-pins.json `base`) current since, so they are brought current before the baseline's installer
 # runs. A baseline whose exact base pin the archive has since dropped then installs as on its users' hosts instead of failing.
+# A refresh failing on some other source is only a warning, as in the installer.
 base_current() {
-  sudo env DEBIAN_FRONTEND=noninteractive apt-get -q update >/dev/null &&
-    sudo env DEBIAN_FRONTEND=noninteractive apt-get -y -q install ca-certificates curl gnupg jq ufw apparmor apparmor-utils nftables iproute2 unattended-upgrades >/dev/null
+  local apt=(sudo env DEBIAN_FRONTEND=noninteractive apt-get -q -o DPkg::Lock::Timeout=600)
+  "${apt[@]}" update >/dev/null || log "apt-get update failed; bringing the base tools current from the lists it has"
+  "${apt[@]}" -y install ca-certificates curl gnupg jq ufw apparmor apparmor-utils nftables iproute2 unattended-upgrades >/dev/null
 }
 
 install_release() {

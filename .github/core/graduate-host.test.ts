@@ -136,7 +136,7 @@ test("graduation forces telemetry off and marks its host kind test: a service dr
 test("the upgrade leg brings the distro's base tools current before the baseline installs, and a baseline that still fails is unjudged", () => {
   const up = world({ installs: ["install failed at host packages: apt-get install failed (exit 100): E: Version 'x' for 'jq' was not found"] });
   expect(up.run(["install", REL]).code).not.toBe(0);
-  expect(up.read("apt-calls").split("\n")).toEqual(["-q update", "-y -q install ca-certificates curl gnupg jq ufw apparmor apparmor-utils nftables iproute2 unattended-upgrades"]);
+  expect(up.read("apt-calls").split("\n")).toEqual(["-q -o DPkg::Lock::Timeout=600 update", "-q -o DPkg::Lock::Timeout=600 -y install ca-certificates curl gnupg jq ufw apparmor apparmor-utils nftables iproute2 unattended-upgrades"]);
   expect(up.check("upgrade_installed").ok).toBeNull();
   expect(up.check("upgrade_installed").note).toContain("the baseline core-2026.12.20.3's installer failed");
 
