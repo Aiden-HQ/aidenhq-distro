@@ -2,161 +2,88 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Install guide: AidenHQ</title>
-<meta name="description" content="Install AidenHQ with one command on an Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server or a Mac, or let your coding agent do it. Requirements, what you need first, what happens next, and what it costs to run.">
+<title>Install AidenHQ: rented server or one command</title>
+<meta name="description" content="Two ways to install AidenHQ: paste a script into a rented server with no terminal, or run one command on Linux or a Mac. What you need before you start.">
 <link rel="canonical" href="https://aidenhq.ai/install/">
 <link rel="alternate" type="text/markdown" href="/install/index.md">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AidenHQ">
-<meta property="og:title" content="Install guide: AidenHQ">
-<meta property="og:description" content="Install AidenHQ with one command on an Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server or a Mac, or let your coding agent do it. Requirements, what you need first, what happens next, and what it costs to run.">
+<meta property="og:title" content="Install AidenHQ: rented server or one command">
+<meta property="og:description" content="Two ways to install AidenHQ: paste a script into a rented server with no terminal, or run one command on Linux or a Mac. What you need before you start.">
 <meta property="og:url" content="https://aidenhq.ai/install/">
 <meta property="og:image" content="https://aidenhq.ai/og/aidenhq.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="AidenHQ: the workspace that runs itself. AI agents plan, build, ship and follow up around the clock, on a server you own.">
+<meta property="og:image:alt" content="AidenHQ: see who is waiting for your reply. Your AI chief of staff and team, on your own server.">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Install guide: AidenHQ">
-<meta name="twitter:description" content="Install AidenHQ with one command on an Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server or a Mac, or let your coding agent do it. Requirements, what you need first, what happens next, and what it costs to run.">
+<meta name="twitter:title" content="Install AidenHQ: rented server or one command">
+<meta name="twitter:description" content="Two ways to install AidenHQ: paste a script into a rented server with no terminal, or run one command on Linux or a Mac. What you need before you start.">
 <meta name="twitter:image" content="https://aidenhq.ai/og/aidenhq.png">
-<meta name="twitter:image:alt" content="AidenHQ: the workspace that runs itself. AI agents plan, build, ship and follow up around the clock, on a server you own.">
+<meta name="twitter:image:alt" content="AidenHQ: see who is waiting for your reply. Your AI chief of staff and team, on your own server.">
 <!--#include head-->
-<script type="application/ld+json">
-{
- "@context": "https://schema.org",
- "@graph": [
-  {
-   "@type": "WebPage",
-   "@id": "https://aidenhq.ai/install/#webpage",
-   "url": "https://aidenhq.ai/install/",
-   "name": "Install guide: AidenHQ",
-   "description": "Install AidenHQ with one command on an Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server or a Mac, or let your coding agent do it. Requirements, what you need first, what happens next, and what it costs to run.",
-   "inLanguage": "en",
-   "isPartOf": {
-    "@id": "https://aidenhq.ai/#website"
-   },
-   "about": {
-    "@id": "https://aidenhq.ai/#software"
-   },
-   "primaryImageOfPage": "https://aidenhq.ai/og/aidenhq.png",
-   "breadcrumb": {
-    "@type": "BreadcrumbList",
-    "itemListElement": [
-     {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "AidenHQ",
-      "item": "https://aidenhq.ai/"
-     },
-     {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Install guide",
-      "item": "https://aidenhq.ai/install/"
-     }
-    ]
-   }
-  }
- ]
-}
-</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://aidenhq.ai/install/#webpage", "url": "https://aidenhq.ai/install/", "name": "Install AidenHQ: rented server or one command", "description": "Two ways to install AidenHQ: paste a script into a rented server with no terminal, or run one command on Linux or a Mac. What you need before you start.", "inLanguage": "en", "isPartOf": {"@id": "https://aidenhq.ai/#website"}, "about": {"@id": "https://aidenhq.ai/#software"}}]}</script>
 </head>
 <body>
 <!--#include header-->
 <main id="main">
-
-<section class="ph" style="--c: var(--teal)">
-  <div class="wrap ph-in">
-    <div>
-      <p class="eyebrow">Get started</p>
-      <h1>Install AidenHQ your way.</h1>
-      <p class="lede">Ask your AI coding agent to do it, or run one command yourself, on a fresh Linux server you own or on your Mac. Either way you get a one-time link to finish setup in your browser.</p>
-<!--#include install-choice-->
-      <p class="install-note">No sign-up and no demo call. Free and open source.</p>
-    </div>
-    <div class="reveal">
-<!--#include scene-install-->
-    </div>
-  </div>
-</section>
-
-<section class="section-sm band" id="ways">
-  <div class="wrap">
-    <div class="sec-head reveal">
-      <p class="eyebrow c-teal">Four ways to install</p>
-      <h2>Pick the one that suits you.</h2>
-      <p>All four end in the same place: your own workspace, with its agents ready for their first job.</p>
-    </div>
-    <ol class="caps ways four">
-      <li class="cap reveal" style="--c: var(--violet)"><h3>Ask your coding agent</h3><p>Using Claude Code, Codex or another coding agent? Paste one line and it does the whole install for you, checking each step.</p>
-        <p style="margin-top:12px"><button class="agent-btn" type="button" data-prompt="Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z"/></svg><span class="agent-label">Copy prompt for your agent</span></button></p></li>
-      <li class="cap reveal" style="--c: var(--teal)"><h3>One command</h3><p>On the server, as root or a user with sudo. It installs Docker and Node itself, at pinned versions.</p>
-        <div class="cmd" role="group" aria-label="Install command"><pre><code>curl -fsSL https://get.aidenhq.ai | sh</code></pre><button class="copy" type="button" data-copy="curl -fsSL https://get.aidenhq.ai | sh" aria-label="Copy install command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span class="copy-label">Copy</span></button></div></li>
-      <li class="cap reveal" style="--c: var(--sky)"><h3>Rent a server</h3><p>No terminal. Create a server at Hetzner, DigitalOcean or Hostinger with one pasted script, then open your private link.</p><a class="more" href="/install/cloud/">Read the cloud server guide</a></li>
-      <li class="cap reveal" style="--c: var(--blue)"><h3>Step by step</h3><p>Prefer to read first? The setup guide covers the install, the one-time sign-in link and the first steps on the board.</p><a class="more" href="https://github.com/Aiden-HQ/AidenHQ/blob/main/SETUP.md">Read the setup guide</a></li>
+<section class="ph tight"><div class="wrap">
+  <h1>Install AidenHQ</h1>
+  <p class="lede">You need a server or a Mac, an authenticator app and an AI model (an OpenRouter key, or a ChatGPT or Claude plan). For Gmail, you also make your own Google sign-in app.</p>
+</div></section>
+<section id="ways"><div class="wrap choice">
+  <div class="way first">
+    <h2>Set up a rented server</h2>
+    <p>No terminal at any step.</p>
+    <p><a class="btn btn-primary" href="/install/cloud/">Start with a rented server</a></p>
+    <ol>
+      <li><span>Make an account with Hetzner or DigitalOcean.</span></li>
+      <li><span>Our guide writes a script. Paste it when you create the server.</span></li>
+      <li><span>Wait for it to install, then open your private link.</span></li>
     </ol>
+    <p class="note">The server is billed by your provider; checkout shows the price.</p>
   </div>
-</section>
-
-<section class="section" id="requirements">
-  <div class="wrap">
-    <div class="sec-head reveal">
-      <p class="eyebrow c-sky">Requirements</p>
-      <h2>What you need.</h2>
-      <p>A modest server runs the whole workspace. Reach it over HTTPS on its own address, or on your private network.</p>
-    </div>
-    <ul class="req reveal">
-      <li><b>Server</b><span>Ubuntu 24.04, Ubuntu 26.04 or Debian 13, with systemd</span></li>
-      <li><b>Size</b><span>2 cores, 6 GB memory, 60 GB disk. Recommended: 4 cores, 8 GB, 100 GB</span></li>
-      <li><b>Access</b><span>SSH with a key, as root or a user with sudo</span></li>
-      <li><b>Or a Mac</b><span>macOS 13 or later, 12 GB memory and 60 GB free. It runs in a lightweight Linux VM</span></li>
-    </ul>
-    <ul class="caps" style="margin-top: 16px">
-      <li class="cap reveal" style="--c: var(--sky)"><h3>An AI model key</h3><p>An OpenRouter key (recommended), or a ChatGPT plan (Plus, Pro or Business) or Claude plan (Pro, Max, or a Team or Enterprise seat with Claude Code) you sign in with. Home's Get started card connects it in the browser, and you can change the model choices later in Settings &rsaquo; Model provider.</p></li>
-      <li class="cap reveal" style="--c: var(--pink)"><h3>Your tools, when you want them</h3><p>Telegram, Slack and Google are optional. Connect each one when a teammate needs it, from the board, with your own accounts.</p></li>
-      <li class="cap reveal" style="--c: var(--violet)"><h3>Private access</h3><p>The board is behind your password and a one-time code, on your server's own HTTPS address. Prefer another way in? Choose Tailscale so only your devices reach it, or keep it on the server and use an SSH tunnel.</p></li>
-    </ul>
+  <div class="way" id="command">
+    <h2>Use my own Linux server or Mac</h2>
+    <p>Run this on a fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or on your Mac.</p>
+    <div class="cmd one" role="group" aria-label="Install command"><span class="prompt" aria-hidden="true">$</span><pre tabindex="0"><code>curl -fsSL https://get.aidenhq.ai | sh</code></pre><button class="copy" type="button" data-copy="curl -fsSL https://get.aidenhq.ai | sh" aria-label="Copy install command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span class="copy-label" aria-live="polite">Copy</span></button></div>
+    <p class="note">It asks for your email, installs what it needs and prints your setup link. The link works once, for 24 hours, and the installer says which device can open it.</p>
+    <p class="note">Renting from Hostinger? Choose Ubuntu 24.04, connect over SSH and use this command.</p>
+    <p id="agents">Or hand the job to Claude Code, Codex or another coding agent:</p>
+    <div class="cmd" role="group" aria-label="Prompt for your coding agent"><pre><code>Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md</code></pre><button class="copy" type="button" data-copy="Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md" aria-label="Copy prompt for your coding agent"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span class="copy-label" aria-live="polite">Copy</span></button></div>
+    <p class="note end"><a href="https://github.com/Aiden-HQ/aidenhq-distro/blob/main/INSTALL.md">All installer options</a></p>
   </div>
-</section>
-
-<section class="section band" id="next">
-  <div class="wrap split">
-    <div class="reveal">
-      <p class="eyebrow c-blue">What happens next</p>
-      <h2>Your workspace opens.</h2>
-      <p class="lede-sm">The installer ends with a one-time setup link. Open it in your browser, create your account with a password, then your authenticator, and land on Home. Its Get started card has three items, and only the model is required: connect a model, set up your first teammate (Tess) on your own data, and choose where your team reaches you.</p>
-      <ul class="ticks" style="--c: var(--blue)">
-        <li><b>Day one:</b> your first teammate shows what it found, and Home shows what needs you. Ask Aiden for anything real: a doc to research, a follow-up, an app.</li>
-        <li><b>Week one:</b> add the next teammate from Team &rsaquo; Hire, or describe the one you need: Archie, the Agent Architect, looks in your team and the marketplaces first and builds only what is missing.</li>
-        <li><b>Ongoing:</b> tested releases install overnight by default. Turn that off in Settings, or choose Update now.</li>
-        <li><b>From your Claude:</b> add the board's <code>/mcp</code> address to Claude Code or Codex (Settings shows how) and manage AidenHQ from there.</li>
-      </ul>
-    </div>
-    <div class="reveal">
-      <div class="note" style="border-color: color-mix(in srgb, var(--amber) 35%, var(--line)); background: color-mix(in srgb, var(--amber) 6%, var(--surface))">
-        <span class="pi" style="--c: var(--amber)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></svg></span>
-        <div><b>What it costs</b><p>AidenHQ is free and open source. You bring a server and a model key, set the day, month and per-task spend limits you want, and the Costs page shows where the spend goes. <a href="/safety/#costs">Spend limits</a></p></div>
-      </div>
-      <div class="note" style="margin-top:12px; border-color: color-mix(in srgb, var(--violet) 35%, var(--line)); background: color-mix(in srgb, var(--violet) 6%, var(--surface))">
-        <span class="pi" style="--c: var(--violet)"><svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg></span>
-        <div><b>Licence</b><p>The kernel is AGPL-3.0-only. The official modules, the app starter and the design system are MIT, so the apps your agents build carry no AGPL obligations. Commercial licences are available on request.</p></div>
-      </div>
-    </div>
+</div></section>
+<section class="section" id="before"><div class="wrap">
+  <div class="head"><h2>Before you rent a server</h2><p>Check you can do the mail step for your kind of account. It is the fiddliest part. You can also skip mail and connect it later.</p></div>
+  <div class="checks">
+    <div><h3>Personal Gmail</h3><ul class="ticks"><li>You can open <a href="https://console.cloud.google.com/projectcreate">Google Cloud</a> and create a free project.</li><li>You will make an External app, add yourself as a test user and publish it, so sign-in does not expire every 7 days.</li><li>Google warns that the app is not verified. That is expected: it is your own app.</li></ul></div>
+    <div><h3>Google Workspace</h3><ul class="ticks"><li>You can create a project in <a href="https://console.cloud.google.com/projectcreate">Google Cloud</a>, or a colleague can give you the app’s client ID and secret.</li><li>You will make an Internal app.</li><li>Your Workspace admin may need to allow it. Ask first.</li></ul></div>
+    <div><h3>Outlook</h3><ul class="ticks"><li>You can register an app in <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade">Microsoft Entra</a>.</li><li>Your Microsoft 365 admin may need to let you do that.</li><li>An admin may also need to approve mail and calendar access once. Ask first.</li></ul></div>
   </div>
-</section>
-
-<section class="section-sm" id="agents">
-  <div class="wrap">
-    <div class="note reveal" style="border-color: color-mix(in srgb, var(--teal) 35%, var(--line)); background: color-mix(in srgb, var(--teal) 5%, var(--surface))">
-      <span class="pi" style="--c: var(--teal)"><svg viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg></span>
-      <div><b>For AI agents</b><p>Installing AidenHQ for someone? Follow <a href="/prompt.md">prompt.md</a>: what to ask, how to handle secrets, the exact commands and how to verify. Every page on this site has a markdown twin (add <code>index.md</code> to its path), and <a href="/llms.txt">llms.txt</a> lists them all. The full installer options are in the <a href="https://github.com/Aiden-HQ/aidenhq-distro/blob/main/INSTALL.md">install reference</a>.</p></div>
-    </div>
+</div></section>
+<section class="section band" id="requirements"><div class="wrap">
+  <div class="head"><h2>The details</h2></div>
+  <dl class="table">
+    <div><dt>A server</dt><dd>2 cores, 6 GB memory and 60 GB free disk at least (4 cores, 8 GB and 100 GB are better), on Ubuntu 24.04, Ubuntu 26.04 or Debian 13.</dd></div>
+    <div><dt>Or a Mac</dt><dd>macOS 13 or later, 12 GB memory, 60 GB free. A sleeping Mac pauses your agents.</dd></div>
+    <div><dt>An AI model</dt><dd>You connect it in the chat after setup: an OpenRouter key, or a ChatGPT plan (Plus, Pro or Business) or Claude plan (Pro, Max, or a Team or Enterprise seat with Claude Code). You pay your provider.</dd></div>
+    <div><dt>An authenticator app</dt><dd>Any app that makes six-digit sign-in codes on your phone.</dd></div>
+    <div><dt>Time</dt><dd>The install runs by itself and takes several minutes (an estimate). The first mail connection takes longer than the rest.</dd></div>
+    <div><dt>Money</dt><dd>AidenHQ is free and open source. You pay for the server and the model. New AI calls stop when recorded use reaches $50 a day, until you change the limit.</dd></div>
+  </dl>
+</div></section>
+<section class="section" id="next"><div class="wrap">
+  <div class="head"><h2>After you open the link</h2></div>
+  <div class="rows">
+    <div id="step-1"><h3>Make your account</h3><p>A password, then your authenticator.</p></div>
+    <div id="step-2"><h3>Say hello to Aiden</h3><p>You land in a chat with him. One tap asks “Show me which messages need my reply”.</p></div>
+    <div id="step-3"><h3>Connect a model and your mail</h3><p>Connect a model from the chat, then ask which messages need your reply. Aiden offers Gmail or Outlook right there; the first time is a guided setup, and you come back to the same chat.</p></div>
+    <div id="step-4"><h3>Updates</h3><p>Tested releases install overnight. You can turn that off in Settings.</p></div>
   </div>
-</section>
-
-<!--#include cta-->
+  <p style="margin-top:28px" class="note">Installing for someone else, or are you an AI agent? Follow <a href="/prompt.md">prompt.md</a>.</p>
+</div></section>
 
 </main>
 <!--#include footer-->

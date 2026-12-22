@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Cloud server guide: AidenHQ</title>
-<meta name="description" content="Rent a server from Hetzner, DigitalOcean or Hostinger and have AidenHQ installed on first boot, without opening a terminal. Make your private setup link in the browser, paste one script, open the link.">
+<meta name="description" content="Rent a server from Hetzner or DigitalOcean and have AidenHQ installed on first boot, without opening a terminal. Make your private setup link in the browser, paste one script, open the link.">
 <link rel="canonical" href="https://aidenhq.ai/install/cloud/">
 <link rel="alternate" type="text/markdown" href="/install/cloud/index.md">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AidenHQ">
 <meta property="og:title" content="Cloud server guide: AidenHQ">
-<meta property="og:description" content="Rent a server from Hetzner, DigitalOcean or Hostinger and have AidenHQ installed on first boot, without opening a terminal. Make your private setup link in the browser, paste one script, open the link.">
+<meta property="og:description" content="Rent a server from Hetzner or DigitalOcean and have AidenHQ installed on first boot, without opening a terminal. Make your private setup link in the browser, paste one script, open the link.">
 <meta property="og:url" content="https://aidenhq.ai/install/cloud/">
 <meta property="og:image" content="https://aidenhq.ai/og/aidenhq.png">
 <meta property="og:image:type" content="image/png">
@@ -19,7 +19,7 @@
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Cloud server guide: AidenHQ">
-<meta name="twitter:description" content="Rent a server from Hetzner, DigitalOcean or Hostinger and have AidenHQ installed on first boot, without opening a terminal. Make your private setup link in the browser, paste one script, open the link.">
+<meta name="twitter:description" content="Rent a server from Hetzner or DigitalOcean and have AidenHQ installed on first boot, without opening a terminal. Make your private setup link in the browser, paste one script, open the link.">
 <meta name="twitter:image" content="https://aidenhq.ai/og/aidenhq.png">
 <meta name="twitter:image:alt" content="AidenHQ: the workspace that runs itself. AI agents plan, build, ship and follow up around the clock, on a server you own.">
 <!--#include head-->
@@ -106,7 +106,7 @@
     <p class="eyebrow">Get started</p>
     <h1>Rent a server. AidenHQ installs itself.</h1>
     <noscript><p class="fine">This page needs JavaScript to make your private link in your browser.</p></noscript>
-    <p class="lede">Make your private setup link here, paste one script when you create the server, then open the link. No terminal needed. Works on Hetzner, DigitalOcean and Hostinger.</p>
+    <p class="lede">Make your private setup link here, paste one script when you create the server, then open the link. No terminal needed. Works on Hetzner and DigitalOcean.</p>
   </div>
 </section>
 
@@ -118,7 +118,7 @@
         <li>A cloud account with a payment method</li>
         <li>An email address, which becomes your sign-in</li>
         <li>An authenticator app on your phone</li>
-        <li>About 15 minutes, most of it the server installing</li>
+        <li>Some time while the server installs itself</li>
       </ul>
       <p class="fine">Keep this page open in one tab until you finish. Your link is made in this browser and nothing you enter here is sent to us.</p>
     </div>
@@ -156,7 +156,6 @@
       <div class="tabs" role="group" aria-label="Choose your provider">
         <button type="button" data-p="hetzner" aria-pressed="true">Hetzner</button>
         <button type="button" data-p="digitalocean" aria-pressed="false">DigitalOcean</button>
-        <button type="button" data-p="hostinger" aria-pressed="false">Hostinger</button>
       </div>
 
       <div class="prov" id="hetzner">
@@ -164,8 +163,8 @@
         <ol class="do">
           <li>Location: Falkenstein, Nuremberg or Helsinki.</li>
           <li>Image: Ubuntu 24.04.</li>
-          <li>Type: Cost-Optimized, <b>CX33</b> (4 vCPU, 8 GB, 80 GB), &euro;8.49 a month excluding VAT; checkout shows your exact charge. In another location, or for more room, pick Regular Performance <b>CPX32</b> (160 GB) instead.</li>
-          <li>Networking: keep a public IPv4 address.</li>
+          <li>Type: Cost-Optimized, <b>CX33</b> (4 vCPU, 8 GB, 80 GB). Checkout shows the price. In another location, or for more room, pick Regular Performance <b>CPX32</b> (160 GB) instead.</li>
+          <li>Networking: keep a public IPv4 address (it may be billed on top).</li>
           <li>Cloud config: paste your script from step 3.</li>
           <li>Create and buy now. Note the server's IPv4 address.</li>
         </ol>
@@ -177,7 +176,7 @@
         <ol class="do">
           <li>Region: the one nearest you.</li>
           <li>Image: Ubuntu 24.04 (LTS) x64.</li>
-          <li>Size: Basic, <b>8 GB / 4 vCPUs / 160 GB</b>, $48 a month.</li>
+          <li>Size: Basic, <b>8 GB / 4 vCPUs / 160 GB</b>. Checkout shows the price.</li>
           <li>Authentication: choose a password or SSH key; you will not need it for setup.</li>
           <li>Under Additional Options, turn on Startup scripts (user data) and paste your script from step 3.</li>
           <li>Create Droplet. Note its IPv4 address.</li>
@@ -185,29 +184,7 @@
         <p class="fine">Using a cloud firewall? Allow TCP 22, 443 and 8447.</p>
       </div>
 
-      <div class="prov" id="hostinger" hidden>
-        <p><b>API setup.</b> Hostinger runs a script after installing the operating system, and documents attaching it through its API. We found no place to paste a script in hPanel.</p>
-        <ol class="do">
-          <li>Buy <b>KVM 4</b> (4 vCPU, 16 GB, 200 GB) in hPanel, nearest data centre. It shows $12.99 a month on the 24-month term; checkout shows your exact charge. KVM 2 is too small.</li>
-          <li>Create an API token at <code class="i">hpanel.hostinger.com/profile/api</code> and export it in a terminal on your computer: <code class="i">export HOSTINGER_TOKEN=...</code></li>
-          <li>Register your script. The reply holds the script <code class="i">id</code>.
-            <div class="cmd" role="group" aria-label="Register script call" id="h-box" hidden>
-              <pre><code id="h-text"></code></pre>
-              <button class="copy" type="button" id="h-copy" data-copy="" aria-label="Copy call">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
-                <span class="copy-label">Copy</span>
-              </button>
-            </div>
-            <span id="h-wait">Enter your email above to get this call.</span>
-          </li>
-          <li>Find the ids: <code class="i">GET /api/vps/v1/templates</code> (the Ubuntu 24.04 entry) and <code class="i">GET /api/vps/v1/virtual-machines</code> (your server), with the header <code class="i">Authorization: Bearer $HOSTINGER_TOKEN</code> on <code class="i">https://developers.hostinger.com</code>.</li>
-          <li>Your public SSH key, so you can log in later (<code class="i">cat ~/.ssh/id_ed25519.pub</code> prints it):
-            <div class="field"><label for="ssh">Public SSH key</label><input id="ssh" type="text" autocomplete="off" placeholder="ssh-ed25519 AAAA..." spellcheck="false"><p class="hint" id="ssh-hint" role="status"></p></div></li>
-          <li>Install: <code class="i">POST /api/vps/v1/virtual-machines/&lt;vm id&gt;/recreate</code> with the JSON body <code class="i" id="h-body"></code>. This wipes the server, which is fine on a new one. A VPS still waiting for its first setup takes <code class="i">/setup</code> instead, with the same body plus <code class="i">data_center_id</code>.</li>
-          <li>Note the server's IPv4 address from hPanel.</li>
-        </ol>
-        <p class="fine">Firewall active in hPanel? Allow TCP 22, 443 and 8447.</p>
-      </div>
+      <p class="fine">Using Hostinger? It needs a terminal, so <a href="/install/#command">use the command instead</a>.</p>
     </div>
 
     <div class="step">
@@ -224,7 +201,7 @@
       </div>
       <input id="link-field" type="text" readonly hidden aria-label="Private setup link" style="margin-top:10px">
       <ul class="ticks" style="--c: var(--teal); margin-top: 16px">
-        <li>The install takes about 10 minutes after the server is created. If the page does not load, wait a minute and retry.</li>
+        <li>The install takes several minutes after the server is created (an estimate). If the page does not load, wait and retry.</li>
         <li>A certificate warning means stop. A working install never shows one.</li>
         <li>The link works once and for 24 hours. Treat it like a password.</li>
         <li>Use this same browser tab: reloading keeps your link, a new tab or window makes a different one. A second server needs New server above.</li>
@@ -235,9 +212,7 @@
       <h2>If it never loads</h2>
       <ul class="ticks" style="--c: var(--amber)">
         <li>Check the provider's firewall allows TCP 22, 443 and 8447.</li>
-        <li>Open the provider's console and read the server's log for errors.</li>
-        <li>Read the install log over SSH: <code class="i">ssh root@&lt;ip&gt; tail -50 /var/log/aidenhq-install.log</code>.</li>
-        <li>Lost the link before creating your account? Run <code class="i">ssh root@&lt;ip&gt; sh /root/aidenhq-install.sh --link</code> for a fresh one.</li>
+        <li>Still nothing? Delete the server, press New server above and make it again with the new script.</li>
       </ul>
     </div>
   </div></div>
@@ -273,12 +248,12 @@
   var renderSeq = 0;
   function render() {
     var seq = ++renderSeq;
-    clearCopy($('script-text'), $('script-copy')); clearCopy($('h-text'), $('h-copy'));
+    clearCopy($('script-text'), $('script-copy'));
     var email = emailEl.value.trim();
     var ok = EMAIL.test(email);
     emailHint.textContent = email && !ok ? 'Use letters, digits and . _ + - only, like you@example.com.' : '';
-    $('script-box').hidden = !ok; $('h-box').hidden = !ok;
-    $('script-wait').hidden = ok; $('h-wait').hidden = ok;
+    $('script-box').hidden = !ok;
+    $('script-wait').hidden = ok;
     if (!ok) return;
     var name = nameEl.value.replace(/\s+/g, ' ').trim();
     store.set('ahq-owner-email', email); store.set('ahq-owner-name', name);
@@ -286,9 +261,6 @@
       if (seq !== renderSeq) return;
       var script = r[1].replace('{{EMAIL}}', function () { return email; }).replace('{{NAME}}', function () { return name.replace(/'/g, "'\\''"); }).replace('{{HASH}}', function () { return r[0]; });
       show($('script-box'), script, $('script-text'), $('script-copy'));
-      var body = JSON.stringify({ name: 'aidenhq-setup', content: script });
-      var call = "curl -sS -X POST https://developers.hostinger.com/api/vps/v1/post-install-scripts \\\n  -H \"Authorization: Bearer $HOSTINGER_TOKEN\" -H 'Content-Type: application/json' \\\n  -d '" + body.replace(/'/g, "'\\''") + "'";
-      show($('h-box'), call, $('h-text'), $('h-copy'));
     }).catch(function () { emailHint.textContent = 'The script could not load. Reload this page.'; });
   }
   $('new-server').addEventListener('click', function () {
@@ -296,13 +268,6 @@
     fieldEl.hidden = true; fieldEl.value = '';
     ipEl.value = ''; renderIp(); render();
   });
-  var sshEl = $('ssh');
-  function renderKey() {
-    var k = sshEl.value.trim(), ok = /^(ssh|ecdsa|sk)-[A-Za-z0-9@.-]+ [A-Za-z0-9+\/=]+( .*)?$/.test(k);
-    $('ssh-hint').textContent = k && !ok ? 'Paste the whole public key, one line starting with ssh-.' : '';
-    $('h-body').textContent = '{"template_id": <ubuntu id>, "post_install_script_id": <script id>, "ssh_keys": [' + (ok ? JSON.stringify(k) : '"<your public key>"') + ']}';
-  }
-  sshEl.addEventListener('input', renderKey); renderKey();
   emailEl.addEventListener('input', render);
   nameEl.addEventListener('input', render);
 

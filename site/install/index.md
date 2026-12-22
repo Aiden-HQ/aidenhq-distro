@@ -1,95 +1,97 @@
-# Install AidenHQ your way.
+# Install AidenHQ
 
-> Install AidenHQ by asking your AI coding agent, or with one command on an Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server or a Mac. Requirements, what you need first, what happens next, and what it costs to run.
+You need a server or a Mac, an authenticator app and an AI model (an OpenRouter key, or a ChatGPT or Claude plan). For Gmail, you also make your own Google sign-in app.
 
-Ask your AI coding agent to do it, or run one command yourself, on a fresh Linux server you own or on your Mac. Either
-way you get a one-time link to finish setup in your browser.
+## Set up a rented server
 
-**Ask your AI agent.** Paste this into Claude Code, Codex or any coding agent. It sets up the server, installs
-AidenHQ, checks every step and hands you your link:
+No terminal at any step.
 
-```text
-Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md
+[Start with a rented server](https://aidenhq.ai/install/cloud/)
+
+- Make an account with Hetzner or DigitalOcean.
+
+- Our guide writes a script. Paste it when you create the server.
+
+- Wait for it to install, then open your private link.
+
+The server is billed by your provider; checkout shows the price.
+
+## Use my own Linux server or Mac
+
+Run this on a fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or on your Mac.
+
 ```
-
-**Or run one command** on a fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or on your Mac:
-
-```sh
 curl -fsSL https://get.aidenhq.ai | sh
 ```
 
-_Animation: the install command runs on a fresh server, checks it, installs what it needs, verifies the release, starts everything and prints a one-time setup link_
+It asks for your email, installs what it needs and prints your setup link. The link works once, for 24 hours, and the installer says which device can open it.
 
-## Pick the one that suits you.
+Renting from Hostinger? Choose Ubuntu 24.04, connect over SSH and use this command.
 
-All four end in the same place: your own workspace, with its agents ready for their first job.
+Or hand the job to Claude Code, Codex or another coding agent:
 
-### Ask your coding agent
-
-Using Claude Code, Codex or another coding agent? Paste one line and it does the whole install for you, checking each step.
-
-```text
+```
 Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md
 ```
 
-### One command
+[All installer options](https://github.com/Aiden-HQ/aidenhq-distro/blob/main/INSTALL.md)
 
-On the server, as root or a user with sudo. It installs Docker and Node itself, at pinned versions.
+## Before you rent a server
 
-```sh
-curl -fsSL https://get.aidenhq.ai | sh
-```
+Check you can do the mail step for your kind of account. It is the fiddliest part. You can also skip mail and connect it later.
 
-### Rent a server
+### Personal Gmail
 
-No terminal. Create a server at Hetzner, DigitalOcean or Hostinger with one pasted script, then open your private link.
+- You can open [Google Cloud](https://console.cloud.google.com/projectcreate) and create a free project.
+- You will make an External app, add yourself as a test user and publish it, so sign-in does not expire every 7 days.
+- Google warns that the app is not verified. That is expected: it is your own app.
 
-[Read the cloud server guide](https://aidenhq.ai/install/cloud/index.md)
+### Google Workspace
 
-### Step by step
+- You can create a project in [Google Cloud](https://console.cloud.google.com/projectcreate), or a colleague can give you the app’s client ID and secret.
+- You will make an Internal app.
+- Your Workspace admin may need to allow it. Ask first.
 
-Prefer to read first? The setup guide covers the install, the one-time sign-in link and the first steps on the board.
+### Outlook
 
-[Read the setup guide](https://github.com/Aiden-HQ/AidenHQ/blob/main/SETUP.md)
+- You can register an app in [Microsoft Entra](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade).
+- Your Microsoft 365 admin may need to let you do that.
+- An admin may also need to approve mail and calendar access once. Ask first.
 
-## What you need.
+## The details
 
-A modest server runs the whole workspace. Reach it over HTTPS on its own address, or on your private network.
+A server: 2 cores, 6 GB memory and 60 GB free disk at least (4 cores, 8 GB and 100 GB are better), on Ubuntu 24.04, Ubuntu 26.04 or Debian 13.
 
-- **Server:** Ubuntu 24.04, Ubuntu 26.04 or Debian 13, with systemd
-- **Size:** 2 cores, 6 GB memory, 60 GB disk. Recommended: 4 cores, 8 GB, 100 GB
-- **Access:** SSH with a key, as root or a user with sudo
-- **Or a Mac:** macOS 13 or later, 12 GB memory and 60 GB free. It runs in a lightweight Linux VM
+Or a Mac: macOS 13 or later, 12 GB memory, 60 GB free. A sleeping Mac pauses your agents.
 
-### An AI model key
+An AI model: You connect it in the chat after setup: an OpenRouter key, or a ChatGPT plan (Plus, Pro or Business) or Claude plan (Pro, Max, or a Team or Enterprise seat with Claude Code). You pay your provider.
 
-An OpenRouter key (recommended), or a ChatGPT plan (Plus, Pro or Business) or Claude plan (Pro, Max, or a Team or Enterprise seat with Claude Code) you sign in with. Home's Get started card connects it in the browser, and you can change the model choices later in Settings › Model provider.
+An authenticator app: Any app that makes six-digit sign-in codes on your phone.
 
-### Your tools, when you want them
+Time: The install runs by itself and takes several minutes (an estimate). The first mail connection takes longer than the rest.
 
-Telegram, Slack and Google are optional. Connect each one when a teammate needs it, from the board, with your own accounts.
+Money: AidenHQ is free and open source. You pay for the server and the model. New AI calls stop when recorded use reaches $50 a day, until you change the limit.
 
-### Private access
+## After you open the link
 
-The board is behind your password and a one-time code, on your server's own HTTPS address. Prefer another way in? Choose Tailscale so only your devices reach it, or keep it on the server and use an SSH tunnel.
+### Make your account
 
-## Your workspace opens.
+A password, then your authenticator.
 
-The installer ends with a one-time setup link. Open it in your browser, create your account with a password, then your authenticator, and land on Home. Its Get started card has three items, and only the model is required: connect a model, set up your first teammate (Tess) on your own data, and choose where your team reaches you.
+### Say hello to Aiden
 
-- **Day one:** your first teammate shows what it found, and Home shows what needs you. Ask Aiden for anything real: a doc to research, a follow-up, an app.
-- **Week one:** add the next teammate from Team › Hire, or describe the one you need: Archie, the Agent Architect, looks in your team and the marketplaces first and builds only what is missing.
-- **Ongoing:** tested releases install overnight by default. Turn that off in Settings, or choose Update now.
-- **From your Claude:** add the board's `/mcp` address to Claude Code or Codex (Settings shows how) and manage AidenHQ from there.
-**What it costs**
-AidenHQ is free and open source. You bring a server and a model key, set the day, month and per-task spend limits you want, and the Costs page shows where the spend goes. [Spend limits](https://aidenhq.ai/safety/index.md#costs)
+You land in a chat with him. One tap asks “Show me which messages need my reply”.
 
-**Licence**
-The kernel is AGPL-3.0-only. The official modules, the app starter and the design system are MIT, so the apps your agents build carry no AGPL obligations. Commercial licences are available on request.
+### Connect a model and your mail
 
-**For AI agents**
-Installing AidenHQ for someone? Follow [prompt.md](https://aidenhq.ai/prompt.md): what to ask, how to handle secrets, the exact commands and how to verify. Every page on this site has a markdown twin (add `index.md` to its path), and [llms.txt](https://aidenhq.ai/llms.txt) lists them all. The full installer options are in the [install reference](https://github.com/Aiden-HQ/aidenhq-distro/blob/main/INSTALL.md).
+Connect a model from the chat, then ask which messages need your reply. Aiden offers Gmail or Outlook right there; the first time is a guided setup, and you come back to the same chat.
+
+### Updates
+
+Tested releases install overnight. You can turn that off in Settings.
+
+Installing for someone else, or are you an AI agent? Follow [prompt.md](https://aidenhq.ai/prompt.md).
 
 ---
 
-Install: `curl -fsSL https://get.aidenhq.ai | sh` on an Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or ask your coding agent to follow [prompt.md](https://aidenhq.ai/prompt.md). Home: [aidenhq.ai](https://aidenhq.ai/index.md). All pages: [llms.txt](https://aidenhq.ai/llms.txt).
+Install: https://aidenhq.ai/install/index.md. All pages: https://aidenhq.ai/llms.txt

@@ -143,7 +143,7 @@ function card(e) {
   <p class="lib-sum">${esc(e.summary)}</p>
   ${e.sample ? `<p class="lib-sample">${bold(e.sample)}</p>` : ""}
   <dl class="lib-meta">${rows}</dl>
-  <a class="btn btn-ghost btn-sm lib-install" href="/start/" data-path="${esc(boardPath(e))}">${e.tier === "official" ? "Open on your board" : "Install from your board"}</a>
+  <a class="btn btn-ghost btn-sm lib-install" href="/install/" data-path="${esc(boardPath(e))}">${e.tier === "official" ? "Open on your board" : "Install from your board"}</a>
 </li>`;
 }
 const section = (id, title, intro, list) => `<section class="section-sm" id="${id}">
@@ -174,7 +174,7 @@ function page(all) {
         { "@type": "ListItem", position: 2, name: "Library", item: url }] },
     }],
   };
-  const alt = "AidenHQ: the workspace that runs itself. AI agents plan, build, ship and follow up around the clock, on a server you own.";
+  const alt = "AidenHQ: see who is waiting for your reply. Your AI chief of staff and team, on your own server.";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -222,7 +222,7 @@ ${JSON.stringify(ld, null, 1)}
       <form class="lib-form" id="lib-form" action="#" onsubmit="return false">
         <label for="lib-url">Your board</label>
         <div class="lib-row"><input id="lib-url" type="text" inputmode="url" placeholder="https://aidenhq.example.com" autocomplete="url" spellcheck="false"><button class="btn btn-primary btn-sm" type="submit">Save</button></div>
-        <p class="lib-note" id="lib-note" role="status">No board yet? <a class="lnk" href="/start/">Get AidenHQ running</a> and come back.</p>
+        <p class="lib-note" id="lib-note" role="status">No board yet? <a class="lnk" href="/install/">Get AidenHQ running</a> and come back.</p>
       </form>
       <ul class="lib-tiers">
         <li><span class="tag on">Official</span> Made and tested by the AidenHQ team.</li>
@@ -279,7 +279,7 @@ ${section("modules", "Modules", `Modules add agents, tools and connections. ${mo
   }
   function apply(board) {
     document.querySelectorAll('.lib-install').forEach(function (a) {
-      a.href = board ? board + '/#/' + a.dataset.path : '/start/';
+      a.href = board ? board + '/#/' + a.dataset.path : '/install/';
     });
     if (board) { note.textContent = 'Buttons open '; var b = document.createElement('b'); b.textContent = board; note.appendChild(b); }
     else note.innerHTML = empty;
@@ -314,7 +314,7 @@ function markdown(all) {
 
 The library lists ready-made recipes and modules. A recipe is one small job on a schedule you choose. Each entry has a tier: **Official** (made and tested by the AidenHQ team), **Verified** (passed the AI audit, then read by an AidenHQ maintainer) or **Community** (passed the AI audit, not read by a person).
 
-Official modules ship with AidenHQ: turn one on from its page under Agents, Modules on your board. To install a listed one, open Agents, Library, or use an entry's link below with your board's address in front. No board yet? See https://aidenhq.ai/start/.
+Official modules ship with AidenHQ: turn one on from its page on your board. To install a listed one, use an entry's link below with your board's address in front. No board yet? See https://aidenhq.ai/install/.
 
 ${groupsOf(recipes).map(([, label, list]) => `## ${label}\n\n${list.map(line).join("\n")}`).join("\n\n")}
 
