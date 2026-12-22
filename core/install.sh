@@ -228,9 +228,27 @@ read_journal() {
   case "$J_SETTLED" in true | false) ;; *) die "the updater's record of a move onto the new core does not say whether it settled: this installer changed nothing" ;; esac
 }
 
+# Cutover releases re-cut with a fix (recut-core.yml; a published release is never edited), as `<cut>=<re-cut>` pairs: a move found
+# to go through <cut> goes through <re-cut> once that is published and names the same legacy product. core-2026.12.10.24 leaves
+# legacy's Drive index, which the new core keys by account, behind instead of rolling the move back (AidenHQ #4882).
+RECUTS="${RECUTS-core-2026.12.10.22=core-2026.12.10.24}"
+
+# The re-cut of cutover release $1 for legacy product $2, when one is published and imports that product; else $1.
+recut_of() { # cut applied-product
+  for pair in $RECUTS; do
+    [ "${pair%%=*}" = "$1" ] || continue
+    re="${pair#*=}"
+    curl -fsSL --retry 3 --retry-delay 2 -o "$WORK/$re.json" "https://github.com/$REPO/releases/download/$re/$re.json" 2>/dev/null || { rm -f "$WORK/$re.json"; break; }
+    [ "$(sed -n 's/^  "legacy": "\([0-9a-f]\{40\}\)",\{0,1\}$/\1/p' "$WORK/$re.json" | head -n 1)" = "$2" ] || break
+    printf '%s\n' "$re"; return 0
+  done
+  printf '%s\n' "$1"
+}
+
 # The release that moves this legacy install onto the new core: the first in the requested release's `min_from` chain whose manifest
 # names, as its `legacy` product, exactly the product this install last applied (<legacy root>/data/applied-product, the sha the
-# importer checks). A checkpoint only holds the hop back and need not carry the cutover itself; the chain ends at one.
+# importer checks), or its re-cut (recut_of). A checkpoint only holds the hop back and need not carry the cutover itself; the chain
+# ends at one.
 # Sets CUT, and CHAIN: the releases after CUT up to the requested one, oldest first.
 cutover_release() { # first-release applied-product
   cur="$1"; hops=0; CHAIN=""; seen=""
@@ -240,7 +258,7 @@ cutover_release() { # first-release applied-product
     [ -f "$WORK/$cur.json" ] || fetch "https://github.com/$REPO/releases/download/$cur/$cur.json" "$WORK/$cur.json"
     carries=$(sed -n 's/^  "legacy": "\([0-9a-f]\{40\}\)",\{0,1\}$/\1/p' "$WORK/$cur.json" | head -n 1)
     [ -z "$carries" ] || seen="$carries"
-    if [ "$carries" = "$2" ]; then CUT="$cur"; return 0; fi
+    if [ "$carries" = "$2" ]; then CUT=$(recut_of "$cur" "$2"); return 0; fi
     CHAIN="$cur${CHAIN:+ $CHAIN}"
     nxt=$(sed -n 's/^[[:space:]]*"min_from": "\(core-[0-9.]*\)".*/\1/p' "$WORK/$cur.json" | head -n 1)
     [ -n "$nxt" ] && [ "$nxt" != "$cur" ] || break
