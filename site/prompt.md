@@ -199,7 +199,9 @@ Add: "When the browser setup is done, come back here and authenticate the AidenH
 then `/mcp`, choose `aidenhq`, Authenticate (Codex: `codex mcp login aidenhq`); in the browser sign in with your password
 and authenticator, then Allow. Then I'll finish setup with you."
 
-On a Mac, add one line: "Keep your Mac awake (on power) so your agents keep working." Only if the install output
+Say which device opens the link, in one line beside it: `public`, any computer or phone; `tailscale`, one signed in to
+their tailnet; with `AIDENHQ_SSH_TUNNEL=`, the computer running the tunnel, which stays open while they use the board; a
+Mac install, that Mac. On a Mac, add one line: "Keep your Mac awake (on power) so your agents keep working." Only if the install output
 printed `AIDENHQ_SSH_TUNNEL=`, add above the link: "Keep this tunnel open on your laptop:
 `<the AIDENHQ_SSH_TUNNEL command>`". Tell the user once that the install's master key (it encrypts every stored secret;
 a backup is useless without it) is in the root-only file the install output names: they copy it into their password
@@ -218,6 +220,9 @@ The browser came first: the user created their account (password, then authentic
 card has three items, and only the model is required: connect a model (OpenRouter is recommended; a ChatGPT plan (Plus, Pro or Business) signs in with a device code they enter at auth.openai.com/codex/device, nothing to paste; a Claude plan (Pro, Max, or a Team or Enterprise seat with Claude Code) signs in and pastes one code), set up Tess (the recommended first teammate; it needs Slack and Google connected), and choose where the team reaches them (Telegram, Slack or only the board, with a test
 message sent automatically). Read what is done before suggesting anything, then pick up from there one thing at a time. Model
 choices (agents, reviews, advisor) are changed later in Settings › Model provider.
+
+Teammates and `finish_onboarding` need a model: `set_up_teammate` answers `model_not_ready` until one is connected. The
+MCP does not connect one, so ask the user to do it on the board first (`<AIDENHQ_BOARD_URL>/#/settings/model`).
 
 1. **`status`**: what needs them now (tasks waiting on them, pending cards, failing apps, connections to set up). On the
    board, the tasks waiting on them and the cards are Home's Needs-you rows, answered in place.
