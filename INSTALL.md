@@ -14,7 +14,7 @@ the owner MCP), `AIDENHQ_SSH_TUNNEL=` in local mode, and `AIDENHQ_PROGRESS=` lin
 your browser: the link works once, for 24 hours. You make your account (password, then authenticator), land in a chat with
 Aiden and connect a model there. Which device opens the link depends on the exposure, and
 the installer says so beside it: any computer or phone (`public`), one on your tailnet (`tailscale`), the computer running the
-SSH tunnel, which stays open while you use the board (`local`), or the Mac itself for a Mac install.
+SSH tunnel, which stays open while you use the board (`local`), or, for a `local` Mac install, the Mac itself.
 
 `get.aidenhq.ai` is a Cloudflare Worker (`web/worker.js`) that serves, as `text/plain`, the `install.sh` of the stable channel's
 newest release (`core/stable.json`; README "get.aidenhq.ai"): the asset GitHub published for that release, with its manifest's

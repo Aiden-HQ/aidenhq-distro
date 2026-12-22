@@ -669,7 +669,7 @@ main() {
         reset) exec_args="reset $RESET_EMAIL" ;;
       esac
       # shellcheck disable=SC2086
-      as_root env AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" AIDENHQ_HOST_KIND="${AIDENHQ_HOST_KIND:-}" "$BIN" $exec_args
+      as_root env AIDENHQ_SSH_CONNECTION="${SSH_CONNECTION:-}" "$BIN" $exec_args
       return ;;
   esac
   detect_arch

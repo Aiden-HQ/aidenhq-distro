@@ -199,9 +199,8 @@ Add: "When the browser setup is done, come back here and authenticate the AidenH
 then `/mcp`, choose `aidenhq`, Authenticate (Codex: `codex mcp login aidenhq`); in the browser sign in with your password
 and authenticator, then Allow. Then I'll finish setup with you."
 
-Say which device opens the link, in one line beside it: `public`, any computer or phone; `tailscale`, one signed in to
-their tailnet; with `AIDENHQ_SSH_TUNNEL=`, the computer running the tunnel, which stays open while they use the board; a
-Mac install, that Mac. On a Mac, add one line: "Keep your Mac awake (on power) so your agents keep working." Only if the install output
+Beside the link, relay in one line the installer's own sentence that says which device opens it (it follows the machine
+lines: any computer or phone, one on their tailnet, the computer running the SSH tunnel, or the Mac). On a Mac, add one line: "Keep your Mac awake (on power) so your agents keep working." Only if the install output
 printed `AIDENHQ_SSH_TUNNEL=`, add above the link: "Keep this tunnel open on your laptop:
 `<the AIDENHQ_SSH_TUNNEL command>`". Tell the user once that the install's master key (it encrypts every stored secret;
 a backup is useless without it) is in the root-only file the install output names: they copy it into their password
