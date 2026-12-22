@@ -25,8 +25,8 @@ another coding agent? Paste: `Set up AidenHQ on my server by following https://a
 - **Teammates you can trust with real work.** Each agent has its own computer and only the tools you allow; a grader and
   a second AI check its work; anything that matters waits for your tap; spend is capped per agent, task and day.
 
-More on [aidenhq.ai](https://aidenhq.ai): [agents](https://aidenhq.ai/agents/), [apps](https://aidenhq.ai/apps/),
-[approvals and safety](https://aidenhq.ai/safety/), [integrations](https://aidenhq.ai/integrations/) and the
+More on [aidenhq.ai](https://aidenhq.ai): [how it works](https://aidenhq.ai/product/),
+[approvals and safety](https://aidenhq.ai/product/#safety), the [library](https://aidenhq.ai/library/) and the
 [install guide](https://aidenhq.ai/install/). The product itself lives in
 [Aiden-HQ/AidenHQ](https://github.com/Aiden-HQ/AidenHQ); this repo is how it reaches a server: the installer, the
 website (source in [`site/`](site/)) and the release manifests.

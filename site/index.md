@@ -1,133 +1,194 @@
-# AidenHQ: powerful agents, made easy
+# See who’s waiting for your reply.
 
-> Powerful agents, made easy. Build a team of AI agents that works for you 24/7. Start with Aiden, your AI chief of staff, who keeps track of everything, cuts the noise and handles routine work. Grow your team from a pre-built catalog, or describe a new agent in one sentence.
+Aiden, your AI chief of staff, shows which messages need your reply. His team drafts follow-ups and helps with your calendar. Open source, on your own server or Mac.
 
-**Build a team of AI agents that works for you 24/7.**
+[Install AidenHQ](https://aidenhq.ai/install/)
+[Meet the team](https://aidenhq.ai/#team)
 
-Start with **Aiden, your AI chief of staff**, who keeps track of everything, cuts the noise, and handles routine work so you can focus on what matters. Grow your team with agents from the pre-built catalog, or create one by describing what you need in a single sentence.
+Free software. You bring a server or a Mac, and an AI model: an OpenRouter key, or your ChatGPT or Claude plan.
 
-AidenHQ is an open-source Agent OS. Run it on your own server with any model. The two quickest ways to install:
+Example with sample email
 
-**Ask your AI agent.** Paste this into Claude Code, Codex or any coding agent. It sets up the server, installs
-AidenHQ, checks every step and hands you your link:
+Aiden: Chief of staff
 
-```text
-Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md
-```
+Show me which messages need my reply
 
-**Or run one command** on a fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or on your Mac:
+Three messages are waiting for your reply.
 
-```sh
-curl -fsSL https://get.aidenhq.ai | sh
-```
+- Morgan Lee: Asked you to confirm the yearly price by Friday.
+- Dana: Needs a yes or no on moving the offsite to 14 March.
+- Kit Alvarez: Sent the laptop quote and asked which model you want.
 
-_Animation: Aiden runs a morning. Slack, email, GitHub and meeting messages stream in; Aiden reads each one, sets aside the noise (210 of 214 handled, nothing lost) and lists the four things that need you (sign off the Q3 budget, send Jordan the pricing doc, reply on the contract, Lee's hiring numbers). It also does four things for you with no tap needed, and at 07:30 a brief arrives on Telegram: 4 things need you, the rest is handled._
+## You talk to one. A team does the work.
 
-## Aiden runs your day, so you can focus
+Aiden hands each job to the teammate who owns it and reports back. Add teammates when you want them; each starts once you connect what it needs.
 
-Aiden reads your Slack, email and meetings, keeps track of what needs you and hands follow-ups to the right teammate. You get a short
-brief and one-tap decisions. Everything else is handled.
+### Aiden Chief of staff
 
-- **Morning brief:** what needs you today, on Telegram or Slack, before your day starts.
-- **Follow-ups that happen:** someone goes quiet? Tess drafts the nudge and you send it from Slack.
-- **"Where does this stand?":** answers from your messages, docs and tasks, with links to the sources.
-- **Meetings into action:** your action items from meetings, turned into tasks.
-- **It just works:** fixes its own problems, learns from your corrections and builds what's missing, through changes
-  reviewed before they apply. [Agents and teams](https://aidenhq.ai/agents/index.md)
+Keeps the list of what’s open and decides who does what.
 
-## Add any agent in one sentence
+  > Four things need you today.
 
-Install agents from the catalog like apps, or describe a new one. The Agent Architect designs it, gives it only the tools it needs, adds it to your team once you approve and tries it on real work. Aiden hands it work from day one.
+- ### Tess Chases follow-ups
 
-_Animation: you type one sentence asking for an agent that drafts replies to billing questions in #support; the Agent Architect writes a blueprint (job, tools, triggers, definition of done), tries it on 12 examples (11 pass), and Support Triage joins the team around Aiden, which hands it the three billing questions waiting._
+  > Ari Novak still owes you the signed contract (5 days). Chaser drafted for you to send.
 
-Agents in the catalog: Ship (takes pull requests to merged), Maintainer (turns issues into merged fixes), Executive
-assistant (calendar, reminders, quick answers), Security team (scans for vulnerabilities, tests your own apps and files fix tasks), Code review (reviews the PRs on your repos with several models), Follow-up chaser (tracks what people owe you), Designer and reviewer (mockups and
-screenshot reviews) and Engineer (builds apps and fixes code). [Browse the library](https://aidenhq.ai/library/index.md)
+- ### Aria Runs your calendar
 
-Ready-made routines in the library:
+  > Booked Dana for Monday 3:00 PM and sent the invite.
 
-- **Standup draft:** Your standup update, drafted each weekday morning from yesterday's pull requests, tickets and threads.
-- **End-of-day wrap:** What got done, what slipped and tomorrow's top three, every weekday evening.
-- **Weekly review:** Every Friday: your wins, open loops and how heavy next week looks.
-- **Meeting prep:** A one-pager for upcoming meetings through the workday: who is in them, what changed, what to decide.
-- **1:1 prep:** Each Monday, what you owe each person, what they owe you and what you last discussed.
-- **Inbox zero:** Unread mail sorted into reply, delegate and archive suggestions. Nothing is sent or deleted.
-- **Slack catch-up:** The threads and DMs you have not answered yet, most important first.
-- **Topic watch:** The last day's news on the topics you name, with links.
-- **PR digest:** The pull requests that need you: reviews waiting, failing checks, stale reviews.
-- **Release notes draft:** Release notes drafted every Friday from the pull requests merged since your last release.
-- **Jira sprint pulse:** The Jira issues that are blocked or slipping toward the end of the sprint.
-- **Overdue tasks nudge:** Board tasks past their date, so nothing quietly slips.
+- ### Nora Writes up Google Meet calls
 
-- **Describe your own:** open Team › Hire and say who you need: "when an alert fires, find the cause and open a fix", or
-  "every Friday, tell me what our competitors changed". The Agent Architect looks in your team and the marketplaces
-  first, and builds only what is missing.
-- **Publish yours:** every agent is a module you can share from your own repository, under the licence you choose. Swap
-  agents anytime: every change is in your history and rolls back in a step.
-- **Why they're powerful:** AidenHQ is an Agent OS. Each agent gets its own computer, memory of people and decisions, only
-  the tools you grant it, and a team to hand work to and get reviews from. [Agents and teams](https://aidenhq.ai/agents/index.md)
+  > Leadership sync: 4 actions, 2 are yours, due Friday.
 
-## Everything in the box
+- ### Rhea Researches
 
-Beyond the agents, the platform ships the pieces they lean on. Most are on from the first install; a few you add when you need them.
+  > Your Monday digest is ready: the week’s numbers and what moved.
 
-- **Apps from one sentence:** Agents build, deploy and maintain internal apps for your team. [Apps](https://aidenhq.ai/apps/index.md)
-- **Sessions:** Long-lived work that waits at no cost and wakes when a pull request merges or a timer is due.
-- **Memory:** Each agent keeps its own facts and lessons, with their source, and reads them at the start of every job. [Agents](https://aidenhq.ai/agents/index.md)
-- **One shared warehouse:** Most sources feed one database, so agents and apps can answer across Slack, GitHub, Jira and more.
-- **Task search:** Find a task by what it was about, a file it touched or an identifier, done ones included.
-- **Voice notes:** Talk to Aiden by voice note in Telegram. Transcribed on your server; the audio never leaves it. (Add when you need it.)
-- **Server manager:** Keeps your Ubuntu and Debian servers patched over SSH in a quiet window, one approval per maintenance run. [Approvals](https://aidenhq.ai/safety/index.md) (Add when you need it.)
-- **Monitoring:** Host and fleet metrics; every alert becomes a task for Fleet Steward, and critical ones tell you in one line. (Add when you need it.)
+### If you build software
 
-## Teammates you can trust with real work
+Max reviews pull requests, Mia fixes issues, Sam merges what passes, Vik watches for security holes and Rolf looks after servers.
 
-Most agents demo well and then can't be left alone. Here, every agent works inside guardrails you set, and its work is
-checked before it counts.
+### Need someone else?
 
-- **Checked before it counts:** a grader checks delegated tasks, and a second AI reviews risky messages, merges and deploys.
-- **Its own computer:** each agent works in its own isolated computer, kept apart from the others.
-- **Only the tools you allow:** granted agent by agent and enforced in code, not in a prompt.
-- **You decide what matters:** anything that gives an agent more power or spends more waits for one tap from your phone.
-  [Approvals](https://aidenhq.ai/safety/index.md)
-- **No surprise bills:** one spend limit for the whole install: a day, a month and each task.
-  [Spend limits](https://aidenhq.ai/safety/index.md#costs)
+Describe the job in a sentence. Archie designs the teammate and you approve it before it starts. [How that works](https://aidenhq.ai/product/#build)
 
-Works with Slack, Gmail, Calendar, Drive, Telegram, WhatsApp, GitHub, Jira, Glean, Primer, HubSpot, Lightdash and more.
-[Integrations](https://aidenhq.ai/integrations/index.md)
+## Less to keep in your head.
+
+### A brief before your day starts.
+
+Once Google is connected, Aiden sends a short brief on weekdays at 08:30: what needs you and what’s on your calendar. Read it on the web, in Telegram or in Slack.
+
+Aiden: Weekdays, 08:30
+
+Morning. Two things need you.
+
+- Confirm the yearly price for Morgan Lee: Due Friday
+- Sign off the January budget: Carried over two days
+
+Today: weekly planning 10:00, pricing call 13:30.
+
+### Follow-ups that don’t slip.
+
+When someone owes you an answer and goes quiet, Tess leaves a draft in your mail or chat. You read it and send it.
+
+Tess: Follow-up chaser
+
+Ari Novak still owes you the signed contract, five days now.
+
+Hi Ari, could you send the signed contract this week? Thanks.
+
+Saved in your Gmail drafts.
+
+### Ask where anything stands.
+
+Aiden looks through what you’ve connected and answers in a few lines.
+
+Aiden: Chief of staff
+
+Where does the Fernway renewal stand?
+
+They accepted the 40 seats. Price is the open point: Morgan asked you to confirm the yearly figure by Friday.
+
+## Your apps, your choice of model.
+
+Sign in to each app once, then decide which teammate may read it and which may write.
+
+- Gmail
+- Google Calendar
+- Google Drive
+- Outlook
+- Slack
+- Telegram
+- WhatsApp
+- GitHub
+- Jira
+- Linear
+- Notion
+- HubSpot
+
+- ### OpenRouter
+
+Models that offer zero-data-retention routing, picked per agent.
+
+- ### Your ChatGPT plan
+
+Sign in and use the plan you already pay for.
+
+- ### Your Claude plan
+
+Sign in with your Claude plan and use that instead.
+
+## You stay in charge.
+
+- ### It lives on your server
+
+Your history and passwords stay on a machine you control, with secrets encrypted.
+
+- ### A second AI checks risky sends
+
+Tool permissions and approval rules are checked in code before an action runs. Turn approval on and you decide each email yourself, with who it goes to and what it says on the card.
+
+- ### Always signed
+
+A message an agent sends says which agent sent it.
+
+- ### A spending limit from day one
+
+New AI calls stop when recorded use reaches $50 a day or $1,000 a month. Change the limits any time.
+
+[How approvals work](https://aidenhq.ai/product/#safety)
+
+Aiden: asked
+
+### Send this email to Morgan Lee?
+
+To: morgan@fernway.example
+From: alex@acme.example
+Subject: Re: Yearly plan for 40 seats
+Using: Google · gmail send
+
+Hi Morgan, we can do the yearly plan at the price you quoted if weekend cover is included.
+Sent by Aiden from AidenHQ
+
+Example. You see this when “Email sends need your approval” is on. It is off by default: a second AI checks risky sends instead.
 
 ## Questions
 
-### What is AidenHQ?
+### Do I need to be technical?
 
-AidenHQ is an open-source Agent OS. Start with Aiden, your chief of staff: it keeps track of everything, cuts the noise and follows up, so you focus on what matters. Then add agents from the catalog, or build your own from one sentence. It runs on your own server, on OpenRouter models or your ChatGPT or Claude plan.
-
-### What does Aiden do?
-
-Aiden reads your Slack, email and meetings, keeps track of what needs you and hands follow-ups to the right teammate. You get a short morning brief and one-tap decisions; the rest is handled. It also fixes its own problems, learns from your corrections and builds missing features itself, through changes that are reviewed before they apply. [Agents and teams](https://aidenhq.ai/agents/)
-
-### What is an Agent OS?
-
-Everything an agent needs to do real work, built in: its own computer, memory, only the tools you allow, schedules and events that wake it, a team to hand work to, a grader and a second AI that check its work, your approvals, one spend limit, and a history you can roll back. You describe the agent; the OS takes care of the rest. No code needed.
-
-### Will it send messages without asking?
-
-Not unchecked. Safe, reversible steps run by themselves. Risky steps such as messages, merges and deploys are checked in code and reviewed by a second AI model first, and anything that spends more or gives an agent more power waits for your one-tap approval. A new install starts working right away: each routine runs once the tools it needs are connected, and you can pause any of them. [How approvals work](https://aidenhq.ai/safety/)
-
-### Where does my data live?
-
-On the server you run it on. The board sits behind your password and a one-time code, on your server's own HTTPS address, only on your private network with Tailscale, or through an SSH tunnel. Your settings, custom agents and apps are tracked in your own git repository, so changes can be reviewed and rolled back. [Private by design](https://aidenhq.ai/safety/#private)
+Not for the rented-server route: you paste one script and open a link, with no terminal. The fiddly part is connecting your mail for the first time, because you create your own Google or Microsoft sign-in app. A guided setup, opened from the chat, walks you through it.
 
 ### What does it cost?
 
-AidenHQ is free and open source. You pay for your own server and for the AI models: billed to your own OpenRouter key, or covered by the ChatGPT or Claude plan you already pay for. Spend stops at one limit for the whole install (a day limit, a month limit and a limit per task, all yours to set; on a plan they count API-rate estimates, not charges), and the Costs page shows where the spend goes. [Spend limits](https://aidenhq.ai/safety/#costs)
+AidenHQ is free. You pay for where it runs (a rented server, or a Mac you already own) and for the AI model. AidenHQ has a $50 daily limit on recorded AI use until you change it; your server is billed separately.
 
-### How do I set it up?
+### Will it send messages without asking me?
 
-Paste one line into Claude Code, Codex or another coding agent: “Set up AidenHQ on my server by following https://aidenhq.ai/prompt.md”. Or run `curl -fsSL https://get.aidenhq.ai | sh` yourself on a fresh Ubuntu 24.04, Ubuntu 26.04 or Debian 13 server, or a Mac. It ends with a setup link where you create your account (password, then authenticator) and land on Home. [Install guide](https://aidenhq.ai/install/)
+It can. By default a second AI checks risky sends, and agent messages are signed with the agent’s name. To decide each email yourself, turn on “Email sends need your approval” for Gmail, and “Outlook sends need your approval” for Outlook. You can also make every change wait for you.
 
-## Get started
+### Where does my data go?
 
-Requirements, ways to install and what happens next: [Install guide](https://aidenhq.ai/install/index.md).
-Index for agents: [llms.txt](https://aidenhq.ai/llms.txt).
+Tasks, chats and saved copies are kept on your server. What a model needs for a task goes to your model provider: OpenRouter with zero-data-retention routing, or OpenAI or Anthropic under your plan’s terms. Connected apps receive what AidenHQ sends through them. Diagnostics go to the AidenHQ team unless you turn them off. [What leaves your server](https://aidenhq.ai/product/#private)
+
+### What access does Gmail get?
+
+Connecting Google asks for full access to your Gmail, including deleting mail for good, plus access to your calendar events, Drive files and documents. Each teammate gets only the tools you grant, but the connection itself is broad.
+
+### Which AI models can I use?
+
+OpenRouter models that offer zero-data-retention routing, chosen per agent, or the ChatGPT or Claude plan you already pay for. Models running on your own hardware are not supported today.
+
+### Can my whole company use it?
+
+One install is built for one person. It works across your own accounts and answers to you.
+
+## Say hello to Aiden.
+
+Install, make your account and you land in a chat with him. Connect a model there and ask which messages need your reply. You connect your mail right there in the chat.
+
+[Install AidenHQ](https://aidenhq.ai/install/)
+
+---
+
+Install: https://aidenhq.ai/install/index.md. All pages: https://aidenhq.ai/llms.txt
