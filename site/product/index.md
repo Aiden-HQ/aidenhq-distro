@@ -45,7 +45,7 @@ What needs you and what your team did.
 
 ### Chat
 
-Talk to Aiden or any teammate. Follow a task from ask to result.
+Talk to Aiden or any teammate. Follow a task from ask to result. Aiden answers which messages need your reply from Slack, Telegram and WhatsApp, and from your mail, once you connect them.
 
 ### Voice
 

@@ -160,8 +160,8 @@ function page(all) {
   const mods = all.filter((e) => e.kind !== "recipe");
   const groups = groupsOf(recipes);
   const listed = mods.filter((e) => e.tier !== "official").length;
-  const title = "Library: ready-made recipes and modules for AidenHQ";
-  const desc = `${recipes.length} ready-made recipes and ${mods.length} modules for AidenHQ, each with what it needs, what it sends you and when it runs. Install one from your board in a click; list your own by pull request.`;
+  const title = "Library: ready-made recipes and add-ons for AidenHQ";
+  const desc = `${recipes.length} ready-made recipes and ${mods.length} add-ons for AidenHQ, each with what it needs, what it sends you and when it runs. Install one from your board in a click; list your own by pull request.`;
   const url = "https://aidenhq.ai/library/";
   const ld = {
     "@context": "https://schema.org",
@@ -213,12 +213,12 @@ ${JSON.stringify(ld, null, 1)}
     <div>
       <p class="eyebrow">Library</p>
       <h1>See what AidenHQ can do for you, then install it in a click.</h1>
-      <p class="lede">The library lists ready-made recipes and modules. A recipe is one small job on a schedule you choose: a morning pull request digest, a prep sheet before each meeting, a Friday review. Each card shows what it needs, a sample of what it sends you and when it runs.</p>
-      <div class="btn-row">${[...groups.map(([slug, label]) => [slug, label]), ["modules", "Modules"]].map(([slug, label]) => `<a class="btn btn-ghost btn-sm" href="#${slug}">${esc(label)}</a>`).join("")}</div>
+      <p class="lede">The library lists ready-made recipes and add-ons. A recipe is one small job on a schedule you choose: a morning pull request digest, a prep sheet before each meeting, a Friday review. Each card shows what it needs, a sample of what it sends you and when it runs.</p>
+      <div class="btn-row">${[...groups.map(([slug, label]) => [slug, label]), ["modules", "Add-ons"]].map(([slug, label]) => `<a class="btn btn-ghost btn-sm" href="#${slug}">${esc(label)}</a>`).join("")}</div>
     </div>
     <div class="lib-board" id="lib-board">
       <h2>Install from your board</h2>
-      <p>Enter your board's address once. Every button then opens that entry on your board: an official module's own page, or a listed entry's install, with every permission shown before you confirm.</p>
+      <p>Enter your board's address once. Every button then opens that entry on your board: an official add-on's own page, or a listed entry's install, with every permission shown before you confirm.</p>
       <form class="lib-form" id="lib-form" action="#" onsubmit="return false">
         <label for="lib-url">Your board</label>
         <div class="lib-row"><input id="lib-url" type="text" inputmode="url" placeholder="https://aidenhq.example.com" autocomplete="url" spellcheck="false"><button class="btn btn-primary btn-sm" type="submit">Save</button></div>
@@ -235,11 +235,11 @@ ${JSON.stringify(ld, null, 1)}
 
 ${groups.map(([slug, label, list]) => section(slug, label, "", list)).join("\n\n")}
 
-${section("modules", "Modules", `Modules add agents, tools and connections. ${mods.length} are listed here${listed ? `, ${listed} of them from the community` : ""}.`, mods)}
+${section("modules", "Add-ons", `Add-ons add agents, tools and connections. ${mods.length} are listed here${listed ? `, ${listed} of them from the community` : ""}.`, mods)}
 
 <section class="section-sm band" id="publish">
   <div class="wrap">
-    <div class="lib-h"><h2>Publish your own</h2><p>Anyone can list a recipe or a module. Listing is a pull request, so every entry is checked before it appears here and on every board.</p></div>
+    <div class="lib-h"><h2>Publish your own</h2><p>Anyone can list a recipe or an add-on. Listing is a pull request, so every entry is checked before it appears here and on every board.</p></div>
     <ol class="lib-steps">
       <li><b>Publish it in a public repository.</b> A recipe is a <code>manifest.yaml</code> with one routine: its instructions, a schedule and what it needs.</li>
       <li><b>Open a pull request.</b> Add one entry to <code>library/marketplace.json</code> in the AidenHQ distro repository: your repository and one exact commit.</li>
@@ -310,21 +310,21 @@ function markdown(all) {
   ].filter(Boolean).join("\n");
   return `# See what AidenHQ can do for you, then install it in a click.
 
-> ${recipes.length} ready-made recipes and ${mods.length} modules for AidenHQ, each with what it needs, what it sends you and when it runs. Install one from your board in a click; list your own by pull request.
+> ${recipes.length} ready-made recipes and ${mods.length} add-ons for AidenHQ, each with what it needs, what it sends you and when it runs. Install one from your board in a click; list your own by pull request.
 
-The library lists ready-made recipes and modules. A recipe is one small job on a schedule you choose. Each entry has a tier: **Official** (made and tested by the AidenHQ team), **Verified** (passed the AI audit, then read by an AidenHQ maintainer) or **Community** (passed the AI audit, not read by a person).
+The library lists ready-made recipes and add-ons. A recipe is one small job on a schedule you choose. Each entry has a tier: **Official** (made and tested by the AidenHQ team), **Verified** (passed the AI audit, then read by an AidenHQ maintainer) or **Community** (passed the AI audit, not read by a person).
 
-Official modules ship with AidenHQ: turn one on from its page on your board. To install a listed one, use an entry's link below with your board's address in front. No board yet? See https://aidenhq.ai/install/.
+Official add-ons ship with AidenHQ: turn one on from its page on your board. To install a listed one, use an entry's link below with your board's address in front. No board yet? See https://aidenhq.ai/install/.
 
 ${groupsOf(recipes).map(([, label, list]) => `## ${label}\n\n${list.map(line).join("\n")}`).join("\n\n")}
 
-## Modules
+## Add-ons
 
 ${mods.map(line).join("\n")}
 
 ## Publish your own
 
-Anyone can list a recipe or a module by pull request. Publish it in a public repository, then add one entry (your repository and one exact commit) to \`library/marketplace.json\` in the AidenHQ distro repository. An AI audit reads that exact commit for data sent out, credential access, prompt injection and anything the description does not say; a failing audit blocks the listing. It is listed as Community, or Verified once a maintainer has read the version and stamped the pull request. The guide: ${GUIDE}
+Anyone can list a recipe or an add-on by pull request. Publish it in a public repository, then add one entry (your repository and one exact commit) to \`library/marketplace.json\` in the AidenHQ distro repository. An AI audit reads that exact commit for data sent out, credential access, prompt injection and anything the description does not say; a failing audit blocks the listing. It is listed as Community, or Verified once a maintainer has read the version and stamped the pull request. The guide: ${GUIDE}
 
 ## How we keep it safe
 
