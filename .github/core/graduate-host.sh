@@ -115,10 +115,21 @@ telemetry_off() {
   sudo systemctl daemon-reload 2>/dev/null || true
 }
 
+# The upgrade leg stands in for an install made when its baseline was current: that host's unattended-upgrades have kept the
+# distro's base tools (core's host-pins.json `base`) current since, so they are brought current before the baseline's installer
+# runs. A baseline whose exact base pin the archive has since dropped then installs as on its users' hosts instead of failing.
+# A refresh failing on some other source is only a warning, as in the installer.
+base_current() {
+  local apt=(sudo env DEBIAN_FRONTEND=noninteractive apt-get -q -o DPkg::Lock::Timeout=600)
+  "${apt[@]}" update >/dev/null || log "apt-get update failed; bringing the base tools current from the lists it has"
+  "${apt[@]}" -y install ca-certificates curl gnupg jq ufw apparmor apparmor-utils nftables iproute2 unattended-upgrades >/dev/null
+}
+
 install_release() {
   local rel=$1 t=$SECONDS out="$GRAD_DIR/install-$1.log" url
   core_name "$rel"
   telemetry_off
+  if [ "$PHASE" = upgrade ] && ! base_current; then unjudged "${PHASE}_installed" "bringing the distro's base tools current before $rel's install failed"; return 1; fi
   curl -fsSL --retry 3 -o "$GRAD_DIR/install-$rel.sh" "https://github.com/$GITHUB_REPOSITORY/releases/download/$rel/install.sh"
   grep -q "^DEFAULT_RELEASE=$rel\$" "$GRAD_DIR/install-$rel.sh" || die "$rel's install.sh is not baked for $rel"
   log "installing $rel with its own installer (sha256 $(sha256sum "$GRAD_DIR/install-$rel.sh" | cut -c1-16)…)"
@@ -148,6 +159,9 @@ install_release() {
       printf '%s\n' "$url" >"$GRAD_DIR/setup-url"; chmod 0600 "$GRAD_DIR/setup-url"
       rec "${PHASE}_installed" true "$rel installed; board $(sed -n 's/^AIDENHQ_BOARD_URL=//p' "$out" | tail -n 1)"
     else rec "${PHASE}_installed" false "$rel's installer exited 0 but printed no AIDENHQ_SETUP_URL"; fi
+  elif [ "$PHASE" = upgrade ]; then
+    # The baseline already graduated and the candidate has not run yet: its installer failing says nothing about the candidate.
+    unjudged "${PHASE}_installed" "the baseline $rel's installer failed: $(grep -v '^AIDENHQ_PROGRESS' "$out" | tail -n 3 | tr '\n' ' ')"
   else
     rec "${PHASE}_installed" false "$rel's installer failed: $(grep -v '^AIDENHQ_PROGRESS' "$out" | tail -n 3 | tr '\n' ' ')"
   fi

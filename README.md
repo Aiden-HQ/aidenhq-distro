@@ -171,7 +171,8 @@ the spend-capped `GRADUATE_OPENROUTER_KEY`):
 
 - **fresh**: the candidate's own published `install.sh`, `--exposure local`, as a new user runs it; then first run over HTTP
   through the printed setup link, health and one chat with Aiden that must get a reply.
-- **upgrade**: the baseline the same way (the channel's newest), then the installed updater's own move to the candidate
+- **upgrade**: the distro's base tools brought current (as an existing host's unattended-upgrades keep them), the baseline the
+  same way (the channel's newest), then the installed updater's own move to the candidate
   (`aidenhq-updater update <tag>`), health on the candidate and a chat reply.
 
 Every expected check must run and pass (`.github/core/graduate.ts` `EXPECTED`). Only a candidate check that ran and said no rejects
