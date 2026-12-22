@@ -1,8 +1,8 @@
 # From one line to your AI team.
 
-> Install AidenHQ by asking your AI coding agent or running one command, open the link it gives you, land on Home and set up your first teammate.
+> Install AidenHQ by asking your AI coding agent or running one command, open the link it gives you, say hello to Aiden and set up your first teammate.
 
-Your AI coding agent installs AidenHQ for you, or you run one command. Then you open one link, create your account and land on Home, where Get started helps you set up your first teammate.
+Your AI coding agent installs AidenHQ for you, or you run one command. Then you open one link, create your account and land in a chat with Aiden. Home's Get started card then helps you set up your first teammate.
 
 ### 1. Install
 
@@ -21,15 +21,15 @@ curl -fsSL https://get.aidenhq.ai | sh
 
 ### 2. Open your link
 
-When the install reaches 100% your assistant gives you one setup link. Open it, then create your account (a password) and your authenticator (the QR code is shown at once). You land on Home.
+When the install reaches 100% your assistant gives you one setup link. Open it, then create your account (a password) and your authenticator (the QR code is shown at once). You land in a chat with Aiden: connect a model (OpenRouter is recommended; a ChatGPT plan signs in with a device code, a Claude plan with one pasted code) and ask your first question. The link works once, for 24 hours.
 
 ### 3. Your first teammate
 
-Home's Get started card has three items, and only the model is required. Connect a model (OpenRouter is recommended; a ChatGPT plan signs in with a device code, a Claude plan with one pasted code), then set up Tess, the recommended first teammate (who chases what people owe you); the board walks you through connecting Slack and Google.
+Home's Get started card has three items, and only the model, connected by now, is required. Set up Tess, the recommended first teammate (who chases what people owe you); the board walks you through connecting Slack and Google.
 
 ### 4. Home
 
-Choose where your team reaches you (Telegram, Slack or only the board); a test message is sent for you. Aiden, your chief of staff, sends its first brief once you connect a model and finish the Get started card: what runs, and what each tool you connect would add. Home shows what needs you and what your team did, with tips such as ⌘J to talk to Aiden and ⌘K to search.
+Choose where your team reaches you (Telegram, Slack or only the board); a test message is sent for you. Aiden, your chief of staff, sends its first brief once you finish the Get started card: what runs, and what each tool you connect would add. Home shows what needs you and what your team did, with tips such as ⌘J to talk to Aiden and ⌘K to search.
 
 On a Mac, keep it awake and on power so your agents keep working. Prefer a plain command? [See every way to install](https://aidenhq.ai/install/index.md).
 

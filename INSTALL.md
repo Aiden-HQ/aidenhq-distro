@@ -11,7 +11,8 @@ this CPU, verifies both by sha256 before running anything it fetched, installs t
 and hands the install to it. The updater installs AidenHQ and prints one setup link, plus machine-readable lines for scripts and
 agents: `AIDENHQ_SETUP_URL=`, `AIDENHQ_EXPOSURE=` (the mode the install ended in), `AIDENHQ_BOARD_URL=` (the board; `/mcp` on it is
 the owner MCP), `AIDENHQ_SSH_TUNNEL=` in local mode, and `AIDENHQ_PROGRESS=` lines along the way. Everything after that happens in
-your browser.
+your browser: the link works once, for 24 hours. You make your account (password, then authenticator), land in a chat with
+Aiden and connect a model there.
 
 `get.aidenhq.ai` is a Cloudflare Worker (`web/worker.js`) that serves, as `text/plain`, the `install.sh` of the stable channel's
 newest release (`core/stable.json`; README "get.aidenhq.ai"): the asset GitHub published for that release, with its manifest's

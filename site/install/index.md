@@ -63,7 +63,7 @@ A modest server runs the whole workspace. Reach it over HTTPS on its own address
 
 ### An AI model key
 
-An OpenRouter key (recommended), or a ChatGPT plan (Plus, Pro or Business) or Claude plan (Pro, Max, or a Team or Enterprise seat with Claude Code) you sign in with. Home's Get started card connects it in the browser, and you can change the model choices later in Settings › Model provider.
+An OpenRouter key (recommended), or a ChatGPT plan (Plus, Pro or Business) or Claude plan (Pro, Max, or a Team or Enterprise seat with Claude Code) you sign in with. You connect it in the browser after setup, from Aiden's chat or Home, and you can change the model choices later in Settings › Model provider.
 
 ### Your tools, when you want them
 
@@ -75,7 +75,7 @@ The board is behind your password and a one-time code, on your server's own HTTP
 
 ## Your workspace opens.
 
-The installer ends with a one-time setup link. Open it in your browser, create your account with a password, then your authenticator, and land on Home. Its Get started card has three items, and only the model is required: connect a model, set up your first teammate (Tess) on your own data, and choose where your team reaches you.
+The installer ends with a setup link that works once, for 24 hours. Open it in your browser, create your account with a password, then your authenticator, and you are in a chat with Aiden. Connect a model there (an OpenRouter key, or your ChatGPT or Claude plan) and ask him your first question. Home's Get started card then helps you set up your first teammate (Tess) on your own data and choose where your team reaches you.
 
 - **Day one:** your first teammate shows what it found, and Home shows what needs you. Ask Aiden for anything real: a doc to research, a follow-up, an app.
 - **Week one:** add the next teammate from Team › Hire, or describe the one you need: Archie, the Agent Architect, looks in your team and the marketplaces first and builds only what is missing.

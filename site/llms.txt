@@ -15,7 +15,7 @@ AI agents installing AidenHQ for a user: read and follow `https://aidenhq.ai/pro
 the user (where to install, and their email), how to handle secrets, the exact commands, how to relay progress, how to
 read the result and how to verify it. The installer runs on the server, never on the user's laptop (unless the user
 chose their Mac), and ends with a one-time setup link the user opens in a browser: they create a password and
-authenticator (two steps), and land on Home. Its Get started card has three items, and only the model is required: connect a model (OpenRouter
+authenticator (two steps), and land in a chat with Aiden. Home's Get started card has three items, and only the model is required: connect a model (OpenRouter
 recommended; a ChatGPT or Claude plan signs in), set up their first teammate (Tess, the follow-up chaser, by default), and
 choose where the team reaches them (Telegram, Slack or only the board) with a test message. https://aidenhq.ai/start/ shows this flow for people.
 
@@ -41,7 +41,7 @@ user pays for their own server and their model usage.
 - [Safety](https://aidenhq.ai/safety/index.md): approval levels, deterministic guardrails, sovereign by design, model choice with zero data retention, spend limits
 - [Integrations](https://aidenhq.ai/integrations/index.md): Slack, Telegram, WhatsApp, Google, GitHub, Jira, Glean, Primer, HubSpot, Grafana, ClickHouse, Lightdash, OpenRouter and the coding engines; ChatGPT and Claude plans as model providers; connect once, grant per agent and per tool
 - [Library](https://aidenhq.ai/library/index.md): ready-made recipes and modules (official, verified, community), what each needs, how to install from your board and how to list your own
-- [Get started](https://aidenhq.ai/start/index.md): install with your AI assistant in one line, open the link, land on Home, then set up your first teammate
+- [Get started](https://aidenhq.ai/start/index.md): install with your AI assistant in one line, open the link, say hello to Aiden, then set up your first teammate
 - [Install guide](https://aidenhq.ai/install/index.md): ways to install, requirements, what happens next, cost and licence
 - [Cloud server guide](https://aidenhq.ai/install/cloud/index.md): rent a server at Hetzner, DigitalOcean or Hostinger and have AidenHQ install itself on first boot
 - [Installer script](https://get.aidenhq.ai): the POSIX shell installer itself, served as plain text (`--help` lists its options)
