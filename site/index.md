@@ -31,7 +31,7 @@ Keeps the list of what’s open and decides who does what.
 
 - ### Tess Chases follow-ups
 
-  > Kit Alvarez still owes you the signed contract (5 days). Chaser drafted for you to send.
+  > Ari Novak still owes you the signed contract (5 days). Chaser drafted for you to send.
 
 - ### Aria Runs your calendar
 
@@ -74,9 +74,9 @@ When someone owes you an answer and goes quiet, Tess leaves a draft in your mail
 
 Tess: Follow-up chaser
 
-Kit Alvarez still owes you the signed quote, four days now.
+Ari Novak still owes you the signed contract, five days now.
 
-Hi Kit, could you send the signed quote this week? Thanks.
+Hi Ari, could you send the signed contract this week? Thanks.
 
 Saved in your Gmail drafts.
 

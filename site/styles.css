@@ -320,8 +320,6 @@ html:not(.js) .copy { display: none; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-.cloud .start .btn-light { background: #fff; color: #1d1a6b; }
-.cloud .start .btn-clear { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.65); }
 @media (min-width: 1700px) { :root { --wrap: 1480px; } body { font-size: 18px; } .pile { font-size: .875rem; } h1 { font-size: 5.25rem; } }
 /* Install: the choice sits on the first screen. */
 .ph.tight { padding-block: clamp(24px, 3vw, 40px) clamp(20px, 2.5vw, 28px); }

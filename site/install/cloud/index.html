@@ -15,13 +15,13 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="AidenHQ: the workspace that runs itself. AI agents plan, build, ship and follow up around the clock, on a server you own.">
+<meta property="og:image:alt" content="AidenHQ: see who is waiting for your reply. Your AI chief of staff and team, on your own server.">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Cloud server guide: AidenHQ">
 <meta name="twitter:description" content="Rent a server from Hetzner or DigitalOcean and have AidenHQ installed on first boot, without opening a terminal. Make your private setup link in the browser, paste one script, open the link.">
 <meta name="twitter:image" content="https://aidenhq.ai/og/aidenhq.png">
-<meta name="twitter:image:alt" content="AidenHQ: the workspace that runs itself. AI agents plan, build, ship and follow up around the clock, on a server you own.">
+<meta name="twitter:image:alt" content="AidenHQ: see who is waiting for your reply. Your AI chief of staff and team, on your own server.">
 <!--#include head-->
 <script type="application/ld+json">
 {
@@ -73,7 +73,7 @@
 <!--#include header-->
 <main id="main" class="cloud">
 <style>
-.cloud .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); align-items: start; gap: 14px; counter-reset: s; }
+.cloud .steps { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 760px; gap: 14px; counter-reset: s; }
 .cloud .step { counter-increment: s; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: 18px clamp(14px, 2vw, 22px); }
 .cloud .step > h2 { font-size: 18px; margin-bottom: 8px; }
 .cloud .step > h2::before { content: counter(s) ". "; color: var(--text-3); }
@@ -87,6 +87,9 @@
 .cloud .cmd pre { max-height: 260px; overflow-y: auto; }
 .cloud .cmd code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cloud ol.do li { min-width: 0; }
+.cloud ul.plain { display: grid; gap: 8px; padding-left: 22px; list-style: disc; }
+.cloud .step .warn { color: var(--text); font-weight: 600; margin-top: 16px; }
+.cloud .step .warn + p { margin-top: 10px; }
 .cloud .cmd[hidden], .cloud [hidden] { display: none; }
 .cloud .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .cloud .tabs button { min-height: 44px; padding: 0 16px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
@@ -118,7 +121,7 @@
         <li>A cloud account with a payment method</li>
         <li>An email address, which becomes your sign-in</li>
         <li>An authenticator app on your phone</li>
-        <li>Some time while the server installs itself</li>
+        <li>About 10 minutes while the server installs itself</li>
       </ul>
       <p class="fine">Keep this page open in one tab until you finish. Your link is made in this browser and nothing you enter here is sent to us.</p>
     </div>
@@ -200,17 +203,15 @@
         <button class="btn alt" type="button" id="link-copy" aria-disabled="true">Copy private setup link</button>
       </div>
       <input id="link-field" type="text" readonly hidden aria-label="Private setup link" style="margin-top:10px">
-      <ul class="ticks" style="--c: var(--teal); margin-top: 16px">
-        <li>The install takes several minutes after the server is created (an estimate). If the page does not load, wait and retry.</li>
-        <li>A certificate warning means stop. A working install never shows one.</li>
-        <li>The link works once and for 24 hours. Treat it like a password.</li>
-        <li>Use this same browser tab: reloading keeps your link, a new tab or window makes a different one. A second server needs New server above.</li>
-      </ul>
+      <p class="warn">A certificate warning means stop. A working install never shows one.</p>
+      <p>The install takes about 10 minutes after the server is created; it varies with the server. If the page does not load, wait and retry.</p>
+      <p>The link works once and for 24 hours. Treat it like a password.</p>
+      <p>Use this same browser tab: reloading keeps your link, a new tab or window makes a different one. A second server needs New server above.</p>
     </div>
 
     <div class="step">
       <h2>If it never loads</h2>
-      <ul class="ticks" style="--c: var(--amber)">
+      <ul class="plain">
         <li>Check the provider's firewall allows TCP 22, 443 and 8447.</li>
         <li>Still nothing? Delete the server, press New server above and make it again with the new script.</li>
       </ul>
@@ -306,8 +307,6 @@
   render(); renderIp();
 }());
 </script>
-
-<!--#include cta-->
 
 </main>
 <!--#include footer-->

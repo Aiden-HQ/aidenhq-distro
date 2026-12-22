@@ -68,7 +68,7 @@ An AI model: You connect it in the chat after setup: an OpenRouter key, or a Cha
 
 An authenticator app: Any app that makes six-digit sign-in codes on your phone.
 
-Time: The install runs by itself and takes several minutes (an estimate). The first mail connection takes longer than the rest.
+Time: The install runs by itself and takes about 10 minutes; it varies with the server. The first mail connection takes longer than the rest.
 
 Money: AidenHQ is free and open source. You pay for the server and the model. New AI calls stop when recorded use reaches $50 a day, until you change the limit.
 

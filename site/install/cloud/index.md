@@ -4,7 +4,7 @@
 
 The interactive guide is at https://aidenhq.ai/install/cloud/ . It makes a private setup token in your browser (32 random bytes, base64url), fills the SHA-256 hex of that token, your email and your optional name into the script below, and builds your link `https://<server ipv4>/setup?token=<token>`. Nothing is sent to aidenhq.ai. The script you paste carries your email, your name and the hash, and your provider stores it; only the raw token stays out of it. A second server needs a fresh token (the guide's New server button).
 
-You need: a cloud account, an email address, an authenticator app on your phone, and some time while the server installs.
+You need: a cloud account, an email address, an authenticator app on your phone, and about 10 minutes while the server installs.
 
 The script (the guide fills `{{EMAIL}}`, `{{NAME}}` (your optional name, quote-escaped, empty when left blank) and `{{HASH}}`):
 
@@ -32,7 +32,7 @@ It needs a terminal: connect over SSH and use the command on https://aidenhq.ai/
 
 ## Open your link
 
-Enter the server's IPv4 address in the guide, then Open setup. The install takes several minutes after the server is created (an estimate); if the page does not load, wait and retry. A certificate warning means stop: a working install never shows one. The link works once and for 24 hours.
+Enter the server's IPv4 address in the guide, then Open setup. The install takes about 10 minutes after the server is created (it varies with the server); if the page does not load, wait and retry. A certificate warning means stop: a working install never shows one. The link works once and for 24 hours.
 
 If it never loads: check the provider's firewall, or delete the server and make it again with a new link.
 

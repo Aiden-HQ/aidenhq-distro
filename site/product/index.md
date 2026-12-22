@@ -32,7 +32,7 @@ I’ve asked Tess. She will draft the follow-ups for you to send.
 
 Tess
 
-- Kit Alvarez: Signed quote. Draft ready.
+- Ari Novak: Signed contract. Draft ready.
 - Morgan Lee: Seat count. Draft ready.
 
 ## Where you work
