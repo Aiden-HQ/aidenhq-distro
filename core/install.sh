@@ -233,11 +233,18 @@ read_journal() {
 # legacy's Drive index, which the new core keys by account, behind instead of rolling the move back (AidenHQ #4882).
 RECUTS="${RECUTS-core-2026.12.10.22=core-2026.12.10.24}"
 
-# The re-cut of cutover release $1 for legacy product $2, when one is published and imports that product; else $1.
+# Whether core release $1 sorts after $2 (core-YYYY.M.D[.N], each part numeric).
+core_after() { # a b
+  printf '%s %s\n' "${1#core-}" "${2#core-}" | awk '{ n = split($1, a, "."); m = split($2, b, "."); for (i = 1; i <= 4; i++) { x = (i <= n) ? a[i] + 0 : -1; y = (i <= m) ? b[i] + 0 : -1; if (x != y) exit !(x > y) } exit 1 }'
+}
+
+# The re-cut of cutover release $1 for legacy product $2, when one is published, imports that product and is no newer than the
+# requested release ($NAME: a host is never moved past it); else $1.
 recut_of() { # cut applied-product
   for pair in $RECUTS; do
     [ "${pair%%=*}" = "$1" ] || continue
     re="${pair#*=}"
+    ! core_after "$re" "$NAME" || break
     curl -fsSL --retry 3 --retry-delay 2 -o "$WORK/$re.json" "https://github.com/$REPO/releases/download/$re/$re.json" 2>/dev/null || { rm -f "$WORK/$re.json"; break; }
     [ "$(sed -n 's/^  "legacy": "\([0-9a-f]\{40\}\)",\{0,1\}$/\1/p' "$WORK/$re.json" | head -n 1)" = "$2" ] || break
     printf '%s\n' "$re"; return 0

@@ -349,6 +349,11 @@ else bad "re-cut move: $(cat "$work/out") / bin: $(cat "$work/log/bin" 2>/dev/nu
 sed "s/\"legacy\": \"$LSHA\"/\"legacy\": \"$(printf '%040d' 7)\"/" "$work/assets/$CUT.json" | sed "s/\"release\": \"$CUT\",/\"release\": \"$RE\",/" >"$work/assets/$RE.json"
 fresh_legacy
 if INSTALLER="$work/install-past.sh" legacy && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin"; then ok "a re-cut that imports another product leaves the move on the cutover release"; else bad "re-cut, other product: $(cat "$work/out")"; fi
+# A legacy host that names a release older than the re-cut is moved through the cutover release, never past what it asked for.
+sed "s/\"release\": \"$CUT\",/\"release\": \"$RE\",/" "$work/assets/$CUT.json" >"$work/assets/$RE.json"
+fresh_legacy; : >"$work/st/stops"
+sed "s/\"release\": \"$REL\"/\"release\": \"$BR\",\n  \"min_from\": \"$CUT\"/" "$work/$REL.json" >"$work/before-re.json"
+if legacy --release "$BR" --release-file "$work/before-re.json" && grep -qx "cutover --legacy-root $LROOT --release $CUT" "$work/log/bin"; then ok "a requested release older than the re-cut is moved through the cutover release, never past it"; else bad "requested release before the re-cut: $(cat "$work/out")"; fi
 rm -f "$work/assets/$RE.json"
 
 # The dry run on a legacy host says what a real run does, and changes nothing (no tag read, no updater, no move, no install).

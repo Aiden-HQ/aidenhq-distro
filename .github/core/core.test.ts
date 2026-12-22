@@ -587,12 +587,16 @@ test("signedText returns a statement's text only for the file it names and only 
 test("a re-cut is named after every release of its base's day, carries only the image and updater's code, and keeps the base's manifest", async () => {
   const { recutManifest, recutName, recutPaths } = await import("./recut.ts");
   const cut = ["core-2026.12.10.21", "core-2026.12.10.22", "core-2026.12.10.23", "core-2026.12.11"];
-  expect(() => recutName("core-2026.12.10.22", "core-2026.12.10.24", cut)).not.toThrow();
-  expect(() => recutName("core-2026.12.10.22", "core-2026.12.10.23", cut)).toThrow(/after core-2026.12.10.23/);
-  expect(() => recutName("core-2026.12.10.22", "core-2026.12.22.1", cut)).toThrow(/day/);
-  expect(() => recutName("core-2026.12.10.9", "core-2026.12.10.24", cut)).toThrow(/no manifest/);
-  expect(() => recutPaths(["core/src/cutover/warehouse.ts", "core/test/flows/cutover-warehouse.test.ts", "core/AGENTS.md", "core/bin/updater.ts"])).not.toThrow();
-  for (const f of ["core/migrations/x.sql", "core/sdk/package.json", "core/modules/telegram/adapter/Dockerfile", "core/Dockerfile", "core/package.json"]) expect(() => recutPaths([f])).toThrow(/aidenhq image or the updater only/);
+  expect(() => recutName("core-2026.12.10.22", "core-2026.12.10.24", cut, "core-2026.12.21")).not.toThrow();
+  expect(() => recutName("core-2026.12.11", "core-2026.12.11.1", cut, "core-2026.12.11")).toThrow(/before the stable channel/);
+  expect(() => recutName("core-2026.12.10.22", "core-2026.12.10.23", cut, "core-2026.12.21")).toThrow(/after core-2026.12.10.23/);
+  expect(() => recutName("core-2026.12.10.22", "core-2026.12.22.1", cut, "core-2026.12.21")).toThrow(/day/);
+  expect(() => recutName("core-2026.12.10.9", "core-2026.12.10.24", cut, "core-2026.12.21")).toThrow(/no manifest/);
+  const files = (...f: string[]) => f.map((filename) => ({ filename }));
+  expect(() => recutPaths(files("core/src/cutover/warehouse.ts", "core/test/flows/cutover-warehouse.test.ts", "core/AGENTS.md", "core/bin/updater.ts"))).not.toThrow();
+  for (const f of ["core/migrations/x.sql", "core/sdk/package.json", "core/modules/telegram/adapter/Dockerfile", "core/Dockerfile", "core/package.json"]) expect(() => recutPaths(files(f))).toThrow(/aidenhq image or the updater only/);
+  expect(() => recutPaths([{ filename: "core/src/x.ts", previous_filename: "core/migrations/x.sql" }])).toThrow(/core\/migrations\/x.sql/);
+  expect(() => recutPaths(files(...Array.from({ length: 300 }, (_, i) => `core/src/f${i}.ts`)))).toThrow(/300 files/);
 
   const base = { ...validateManifest({ ...inputs({ release: "core-2026.12.10.22" }), format: 1, foreign: {}, min_from: "core-2026.12.10.1", upgrade: "auto", checkpoint: true }), legacy: h("9", 40) } as ReturnType<typeof validateManifest>;
   const image = `ghcr.io/aiden-hq/aidenhq@sha256:${h("f")}`;
