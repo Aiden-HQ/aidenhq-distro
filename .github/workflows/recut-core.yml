@@ -1,0 +1,304 @@
+# A re-cut of a published core release (.github/core/recut.ts): a release is never edited, so a fix that must reach hosts through one
+# exact release (the cutover release legacy installs move through; core/install.sh RECUTS points the move at the re-cut) ships as a
+# new release of that release's own day. Run workflow on main with:
+#   base     the published release to re-cut (its manifest on main)
+#   release  the re-cut's name: <base's day>.<N> after every release cut that day
+#   kernel   the fix: a product commit that builds on the base's kernel, ci-required green on it (a pull request's head into a
+#            release/<base> branch), changing only what the aidenhq image and the updater are built from
+#   notes    one per line
+# It builds the aidenhq image (with the base's `legacy` product baked in, as the base's own cut did) and the updater from `kernel`,
+# keeps every other image and field of the base, signs the manifest through sign-core.yml, lands it and its bundle on main, tags
+# it with this run's token (which starts no release-core tag run) and publishes a pre-release that is never latest. It is not added
+# to the stable channel and never graduates: it sorts before the channel's newest, so no core host is offered it.
+name: recut-core
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "The published core release to re-cut, e.g. core-2026.12.10.22"
+        required: true
+      release:
+        description: "The re-cut's name: the base's day, numbered after every release cut that day (e.g. core-2026.12.10.24)"
+        required: true
+      kernel:
+        description: "The product commit (full sha) carrying the fix on top of the base's kernel, ci-required green"
+        required: true
+      notes:
+        description: "Release notes, one per line"
+        required: true
+permissions: {}
+concurrency:
+  group: recut-core
+  cancel-in-progress: false
+env:
+  BASE: ${{ inputs.base }}
+  REL: ${{ inputs.release }}
+  KERNEL: ${{ inputs.kernel }}
+jobs:
+  decide:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      legacy: ${{ steps.base.outputs.legacy }}
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - name: The names, the fix's files and its CI
+        run: |
+          printf '%s' "$KERNEL" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::kernel must be a full 40-hex sha"; exit 1; }
+          bun .github/core/recut.ts check . "$BASE" "$REL" "$KERNEL"
+          printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" \
+            | curl -fsS -H @- "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$BASE" | jq -e '.draft == false' >/dev/null \
+            || { echo "::error::$BASE is not a published release"; exit 1; }
+      - id: base
+        run: echo "legacy=$(jq -r '.legacy // ""' "core/releases/$BASE.json")" >> "$GITHUB_OUTPUT"
+
+  image:
+    needs: decide
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Aiden-HQ/AidenHQ
+          ref: ${{ inputs.kernel }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
+          driver-opts: image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # The base's legacy product, baked as its own cut baked it (core/Dockerfile LEGACY_SHA): the importer reads only that product.
+      - name: Build and push this platform's image
+        env:
+          ARCH: ${{ matrix.arch }}
+          LEGACY_SHA: ${{ needs.decide.outputs.legacy }}
+        run: |
+          docker buildx build --platform "linux/$ARCH" --file core/Dockerfile --provenance=false --sbom=false \
+            --label "org.opencontainers.image.revision=$KERNEL" \
+            --build-arg "LEGACY_SHA=$LEGACY_SHA" --build-arg "SECURITY_REFRESH=$(date -u +%G-W%V)" \
+            --tag "ghcr.io/aiden-hq/aidenhq:$REL-$ARCH" --push .
+
+  merge:
+    needs: [decide, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: One multi-arch image, its digest and packaged schema
+        run: |
+          repo=ghcr.io/aiden-hq/aidenhq
+          docker buildx imagetools create --tag "$repo:$REL" "$repo:$REL-amd64" "$repo:$REL-arm64"
+          sleep 5
+          digest=$(docker buildx imagetools inspect "$repo:$REL" --format '{{json .Manifest}}' | jq -er .digest)
+          ref="$repo@$digest"
+          archs=$(docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
+          [ "$archs" = "amd64,arm64" ] || { echo "::error::$ref has linux platforms '$archs'"; exit 1; }
+          schema=$(docker run --rm "$ref" schema --packaged)
+          printf '%s' "$schema" | grep -Eqx '[0-9]+' || { echo "::error::schema --packaged printed '$schema'"; exit 1; }
+          mkdir -p out
+          jq -n --arg ref "$ref" --argjson schema "$schema" '{images: {aidenhq: $ref}, schema: $schema}' > out/image-inputs.json
+          cat out/image-inputs.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-inputs
+          path: out/image-inputs.json
+          retention-days: 1
+
+  updater:
+    needs: decide
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Aiden-HQ/AidenHQ
+          ref: ${{ inputs.kernel }}
+          path: product
+          persist-credentials: false
+      - name: Compile the updater for both architectures
+        run: |
+          (cd product/core && bun install --frozen-lockfile)
+          mkdir -p out
+          for a in amd64:x64 arm64:arm64; do
+            bun build --compile --target="bun-linux-${a#*:}" --outfile "out/aidenhq-updater-linux-${a%%:*}" product/core/bin/updater.ts
+          done
+          for a in amd64 arm64; do echo "linux-$a sha256:$(sha256sum "out/aidenhq-updater-linux-$a" | cut -d' ' -f1)"; done \
+            | jq -Rn '[inputs | split(" ") | {(.[0]): .[1]}] | add' > out/updater.json
+          cat out/updater.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: updater
+          path: out
+          retention-days: 1
+
+  # The rebuilt image: only a known-exploited (CISA KEV) finding stops the re-cut, as for a cut (.github/core/scan-release-images.sh).
+  image-scan:
+    needs: merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-inputs
+          path: ${{ runner.temp }}/in
+      - name: Install grype
+        run: sh .github/core/install-grype.sh
+      - name: Scan the rebuilt image
+        run: bash .github/core/scan-release-images.sh "$RUNNER_TEMP/in/image-inputs.json"
+
+  manifest:
+    needs: [merge, updater, image-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-inputs
+          path: ${{ runner.temp }}/in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: updater
+          path: ${{ runner.temp }}/in
+      - name: The base's manifest with the re-cut's kernel, image, updater and notes
+        run: |
+          jq -n --arg release "$REL" --arg kernel "$KERNEL" --arg notes "$NOTES" --slurpfile i "$RUNNER_TEMP/in/image-inputs.json" --slurpfile u "$RUNNER_TEMP/in/updater.json" \
+            '{release: $release, kernel: $kernel, image: $i[0].images.aidenhq, schema: $i[0].schema, updater: $u[0], notes: ($notes | split("\n") | map(select(length > 0)))}' > "$RUNNER_TEMP/inputs.json"
+          bun .github/core/recut.ts manifest . "$BASE" "$RUNNER_TEMP/inputs.json" "$RUNNER_TEMP/out"
+          cat "$RUNNER_TEMP/out/core/releases/$REL.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifest
+          path: ${{ runner.temp }}/out/core/releases/${{ inputs.release }}.json
+          retention-days: 1
+
+  sign:
+    needs: manifest
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/sign-core.yml
+    with:
+      artifact: manifest
+
+  publish:
+    needs: [decide, updater, manifest, sign]
+    # The App's secrets live in this environment, which only main can use.
+    environment: releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Bun
+        run: sh .github/core/install-bun.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: updater
+          path: ${{ runner.temp }}/in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
+          path: core/releases
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-manifest
+          path: core/releases
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.PRODUCT_RELEASE_APP_ID }}
+          private-key: ${{ secrets.PRODUCT_RELEASE_APP_KEY }}
+          permission-contents: write
+      # The manifest and its bundle on main, the tag on the bundle's commit, then the pre-release with the updater binaries and the
+      # stamped manifest. Tokens go to curl on stdin.
+      - name: Land on main, tag, publish as a pre-release, never latest
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -eu
+          api() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$@"; }
+          R="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
+          [ -s "core/releases/$REL.json.sigstore.json" ] || { echo "::error::sign-core returned no bundle for $REL.json"; exit 1; }
+          # Drafts are listed only to a token that can write: the name is checked again here, before anything lands.
+          for page in 1 2 3 4 5 6 7 8 9 10; do
+            rows=$(api "$R/releases?per_page=100&page=$page")
+            ! printf '%s' "$rows" | jq -e --arg t "$REL" 'any(.[]; .tag_name == $t)' >/dev/null || { echo "::error::$REL is already a release or draft"; exit 1; }
+            [ "$(printf '%s' "$rows" | jq length)" = 100 ] || break
+          done
+          for a in amd64 arm64; do
+            [ "sha256:$(sha256sum "$RUNNER_TEMP/in/aidenhq-updater-linux-$a" | cut -d' ' -f1)" = "$(jq -er --arg k "linux-$a" '.updater[$k]' "core/releases/$REL.json")" ] \
+              || { echo "::error::aidenhq-updater-linux-$a is not the binary $REL names"; exit 1; }
+          done
+          put() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$APP_TOKEN" | curl -fsS -H @- -X PUT "$R/contents/core/releases/$1" \
+            -d "$(jq -n --arg m "chore(release): $2" --arg c "$(base64 -w0 "core/releases/$1")" '{message: $m, content: $c, branch: "main"}')" | jq -er .commit.sha; }
+          put "$REL.json" "$REL (re-cut of $BASE)" >/dev/null
+          sha=$(put "$REL.json.sigstore.json" "sign $REL")
+          # GITHUB_TOKEN's tag starts no workflow, so release-core's tag stage (which would graduate it) never runs for a re-cut.
+          api -X POST "$R/git/refs" -d "$(jq -n --arg r "refs/tags/$REL" --arg s "$sha" '{ref: $r, sha: $s}')" >/dev/null
+          mkdir -p dist
+          bun .github/core/tag.ts stamp "core/releases/$REL.json" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "dist/$REL.json"
+          body="Re-cut of $BASE: $(jq -r '.notes | join(" ")' "core/releases/$REL.json")"$'\n\n'"Tested: $(jq -r .tested "dist/$REL.json")"
+          id=$(api -X POST "$R/releases" -d "$(jq -n --arg t "$REL" --arg b "$body" '{tag_name: $t, name: "AidenHQ \($t)", body: $b, draft: true, prerelease: true, make_latest: "false"}')" | jq -er .id)
+          for f in "$RUNNER_TEMP/in/aidenhq-updater-linux-amd64" "$RUNNER_TEMP/in/aidenhq-updater-linux-arm64" "dist/$REL.json"; do
+            api -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$(basename "$f")" >/dev/null
+          done
+          api -X PATCH "$R/releases/$id" -d '{"draft": false, "prerelease": true, "make_latest": "false"}' >/dev/null
+          bun .github/core/promote.ts assert-latest "$REL"
+          echo "published $REL (re-cut of $BASE) as a pre-release on $sha" | tee -a "$GITHUB_STEP_SUMMARY"

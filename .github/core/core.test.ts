@@ -582,3 +582,42 @@ test("signedText returns a statement's text only for the file it names and only 
   expect(signedText(bundle("stable.json", (st) => { st.predicate.text = "{}"; }), "stable.json")).toBeNull();
   expect(signedText("nope", "stable.json")).toBeNull();
 });
+
+// ---- recut-core: a fixed copy of a published release, on that release's own day
+test("a re-cut is named after every release of its base's day, carries only the image and updater's code, and keeps the base's manifest", async () => {
+  const { recutManifest, recutName, recutPaths } = await import("./recut.ts");
+  const cut = ["core-2026.12.10.21", "core-2026.12.10.22", "core-2026.12.10.23", "core-2026.12.11"];
+  expect(() => recutName("core-2026.12.10.22", "core-2026.12.10.24", cut, "core-2026.12.21")).not.toThrow();
+  expect(() => recutName("core-2026.12.11", "core-2026.12.11.1", cut, "core-2026.12.11")).toThrow(/before the stable channel/);
+  expect(() => recutName("core-2026.12.10.22", "core-2026.12.10.23", cut, "core-2026.12.21")).toThrow(/after core-2026.12.10.23/);
+  expect(() => recutName("core-2026.12.10.22", "core-2026.12.22.1", cut, "core-2026.12.21")).toThrow(/day/);
+  expect(() => recutName("core-2026.12.10.9", "core-2026.12.10.24", cut, "core-2026.12.21")).toThrow(/no manifest/);
+  const files = (...f: string[]) => f.map((filename) => ({ filename }));
+  expect(() => recutPaths(files("core/src/cutover/warehouse.ts", "core/test/flows/cutover-warehouse.test.ts", "core/AGENTS.md", "core/bin/updater.ts"))).not.toThrow();
+  for (const f of ["core/migrations/x.sql", "core/sdk/package.json", "core/modules/telegram/adapter/Dockerfile", "core/Dockerfile", "core/package.json"]) expect(() => recutPaths(files(f))).toThrow(/aidenhq image or the updater only/);
+  expect(() => recutPaths([{ filename: "core/src/x.ts", previous_filename: "core/migrations/x.sql" }])).toThrow(/core\/migrations\/x.sql/);
+  expect(() => recutPaths(files(...Array.from({ length: 300 }, (_, i) => `core/src/f${i}.ts`)))).toThrow(/300 files/);
+
+  const base = { ...validateManifest({ ...inputs({ release: "core-2026.12.10.22" }), format: 1, foreign: {}, min_from: "core-2026.12.10.1", upgrade: "auto", checkpoint: true }), legacy: h("9", 40) } as ReturnType<typeof validateManifest>;
+  const image = `ghcr.io/aiden-hq/aidenhq@sha256:${h("f")}`;
+  const updater = { "linux-amd64": `sha256:${h("7")}`, "linux-arm64": `sha256:${h("8")}` };
+  const m = recutManifest(base, { release: "core-2026.12.10.24", kernel: h("2", 40), image, schema: 17, updater, notes: ["Fixed: the move"] }) as Record<string, unknown>;
+  expect(m).toMatchObject({ release: "core-2026.12.10.24", kernel: h("2", 40), legacy: h("9", 40), min_from: "core-2026.12.10.1", updater, notes: ["Fixed: the move"], schema: 17 });
+  expect((m.images as Record<string, string>).aidenhq).toBe(image);
+  expect((m.images as Record<string, string>).postgres).toBe(base.images.postgres!);
+  expect("checkpoint" in m).toBe(false);
+  expect(() => recutManifest(base, { release: "core-2026.12.10.24", kernel: h("2", 40), image, schema: 18, updater, notes: [] })).toThrow(/adds no migration/);
+  expect(() => recutManifest(base, { release: "core-2026.12.10.24", kernel: base.kernel, image, schema: 17, updater, notes: [] })).toThrow(/other than the base's/);
+});
+
+test("recut-core.yml: dispatch on main only, signs through sign-core, never latest, never graduates, starts no tag run", () => {
+  const text = readFileSync(join(import.meta.dir, "../workflows/recut-core.yml"), "utf8");
+  const wf = Bun.YAML.parse(text) as { on: Record<string, unknown>; jobs: Record<string, { uses?: string; if?: string }> };
+  expect(Object.keys(wf.on)).toEqual(["workflow_dispatch"]);
+  expect(wf.jobs.sign!.uses).toBe("./.github/workflows/sign-core.yml");
+  expect(text).toContain('make_latest: "false"');
+  expect(text).not.toMatch(/make_latest["']?\s*[:=]\s*["']?true/);
+  expect(text).not.toContain("graduate-core");
+  // The tag is made with the run's own token: a tag pushed with GITHUB_TOKEN starts no release-core tag run.
+  expect(text).toMatch(/git\/refs[\s\S]*GITHUB_TOKEN|GITHUB_TOKEN[\s\S]*git\/refs/);
+});

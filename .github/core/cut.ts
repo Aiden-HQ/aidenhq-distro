@@ -72,6 +72,11 @@ const sortKeys = (v: unknown): unknown => Array.isArray(v) ? v.map(sortKeys) : v
 export async function kernelOk(get: (path: string) => Promise<any>, sha: string): Promise<void> {
   const cmp = await get(`repos/${PRODUCT}/compare/${sha}...main`);
   if (cmp.status !== "ahead" && cmp.status !== "identical") throw new Error(`${sha} is not on ${PRODUCT} main`);
+  await ciGreen(get, sha);
+}
+
+/** `ci-required`'s newest run on the product's `sha` completed green. */
+export async function ciGreen(get: (path: string) => Promise<any>, sha: string): Promise<void> {
   const runs = (await get(`repos/${PRODUCT}/commits/${sha}/check-runs?check_name=${CHECK}&per_page=20`)).check_runs as { status: string; conclusion: string | null; started_at: string }[];
   const latest = [...runs].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
   if (!latest || latest.status !== "completed" || latest.conclusion !== "success") throw new Error(`${CHECK} on ${PRODUCT}@${sha.slice(0, 12)} is not green`);
