@@ -276,6 +276,12 @@ jobs:
           api() { printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GITHUB_TOKEN" | curl -fsS -H @- "$@"; }
           R="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
           [ -s "core/releases/$REL.json.sigstore.json" ] || { echo "::error::sign-core returned no bundle for $REL.json"; exit 1; }
+          # Drafts are listed only to a token that can write: the name is checked again here, before anything lands.
+          for page in 1 2 3 4 5 6 7 8 9 10; do
+            rows=$(api "$R/releases?per_page=100&page=$page")
+            ! printf '%s' "$rows" | jq -e --arg t "$REL" 'any(.[]; .tag_name == $t)' >/dev/null || { echo "::error::$REL is already a release or draft"; exit 1; }
+            [ "$(printf '%s' "$rows" | jq length)" = 100 ] || break
+          done
           for a in amd64 arm64; do
             [ "sha256:$(sha256sum "$RUNNER_TEMP/in/aidenhq-updater-linux-$a" | cut -d' ' -f1)" = "$(jq -er --arg k "linux-$a" '.updater[$k]' "core/releases/$REL.json")" ] \
               || { echo "::error::aidenhq-updater-linux-$a is not the binary $REL names"; exit 1; }
