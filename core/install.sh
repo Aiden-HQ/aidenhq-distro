@@ -229,9 +229,10 @@ read_journal() {
 }
 
 # Cutover releases re-cut with a fix (recut-core.yml; a published release is never edited), as `<cut>=<re-cut>` pairs: a move found
-# to go through <cut> goes through <re-cut> once that is published and names the same legacy product. core-2026.12.10.24 leaves
-# legacy's Drive index, which the new core keys by account, behind instead of rolling the move back (AidenHQ #4882).
-RECUTS="${RECUTS-core-2026.12.10.22=core-2026.12.10.24}"
+# to go through <cut> goes through <re-cut> once that is published and names the same legacy product. core-2026.12.10.25 leaves
+# legacy's Drive index, which the new core keys by account, behind instead of rolling the move back, and no longer restarts a
+# module that waits on a slow data copy.
+RECUTS="${RECUTS-core-2026.12.10.22=core-2026.12.10.25}"
 
 # Whether core release $1 sorts after $2 (core-YYYY.M.D[.N], each part numeric).
 core_after() { # a b

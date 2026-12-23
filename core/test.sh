@@ -340,7 +340,7 @@ if legacy --release "$BR" --release-file "$work/assets/$BR.json" && grep -qx "cu
 
 # A published re-cut of the cutover release (RECUTS) that imports the same product is the one moved through; one that imports another
 # product, or is not published yet, leaves the move on the cutover release itself.
-RE=core-2026.12.10.24
+RE=core-2026.12.10.25
 sed "s/\"release\": \"$CUT\",/\"release\": \"$RE\",/" "$work/assets/$CUT.json" >"$work/assets/$RE.json"
 fresh_legacy
 if INSTALLER="$work/install-past.sh" legacy && grep -qx "cutover --legacy-root $LROOT --release $RE" "$work/log/bin" && grep -q "refs/tags/$RE" "$work/log/git" \
