@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkpointProblem, validateManifest } from "./manifest.ts";
-import { decide, noteLines, type Deps as NightlyDeps } from "./nightly.ts";
+import { decide, noteLines, unfinished, type Deps as NightlyDeps } from "./nightly.ts";
 import { type CutDeps, type CutInputs, cut, kernelOk, moduleApi, writeManifest } from "./cut.ts";
 import { CHANNEL, CORE_NAME, compareCore, manifestPath, nameFor, stopIn } from "./names.ts";
 import { type Api, type Channel, assertLatest, channelText, parseChannel, promote, promoted, proposed, select, unreachable } from "./promote.ts";
@@ -528,6 +528,10 @@ test("the daily cut: newest green commit, never the same kernel twice, never in 
   expect((await decide(d({ recent: async () => [C, A] }))).skip).toContain("already cut as core-2026.12.9");
   await expect(decide(d({ green: async () => { throw new Error("GET x: 502"); } }))).rejects.toThrow("502");
   expect((await decide(d({ busy: async () => 1 }))).skip).toContain("in progress");
+  // Only runs returned and unfinished count, whatever `total_count` says.
+  const runs = (returned: Record<string, string[]>) => unfinished(async (path) => ({ total_count: 8, workflow_runs: (returned[/status=(\w+)/.exec(path)![1]!] ?? []).map((status) => ({ status })) }), "o/r");
+  expect(await runs({})).toBe(0);
+  expect(await runs({ queued: ["completed"], in_progress: ["in_progress", "completed"], pending: ["pending"] })).toBe(2);
   expect((await decide(d({ recent: async () => [N], green: async () => { throw new Error("ci-required is not green"); } }))).skip).toContain("not green");
   expect(noteLines(Array.from({ length: 40 }, (_, i) => `n${i}`))).toHaveLength(30);
   const wf = (f: string) => readFileSync(join(import.meta.dir, "../workflows", f), "utf8");

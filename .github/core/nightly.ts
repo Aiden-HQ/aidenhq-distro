@@ -12,13 +12,24 @@ export type Deps = {
   recent(): Promise<string[]>;
   /** Every core release's `release` and `kernel`, from the manifests on main (a failed cut's file stays there too). */
   releases(): { release: string; kernel: string }[];
-  /** release-core runs that are queued, waiting or in progress: a manual cut or a tag run counts. */
+  /** release-core runs that are queued, pending, waiting or in progress: a manual cut or a tag run counts. */
   busy(): Promise<number>;
   /** Throws unless `ci-required` completed green on `sha`, which is on product main. */
   green(sha: string): Promise<void>;
   /** The product's commit subjects after `base` up to `sha`, oldest first. */
   subjects(base: string, sha: string): Promise<string[]>;
 };
+
+/** release-core runs that are queued, pending, waiting or in progress, counted from the runs returned: a status query's `total_count` can
+ * be stale with no run behind it. Asked by status, so a re-run of an old run is found too. */
+export async function unfinished(get: (path: string) => Promise<any>, repo: string): Promise<number> {
+  let n = 0;
+  for (const s of ["queued", "pending", "waiting", "in_progress"]) {
+    const { workflow_runs } = await get(`repos/${repo}/actions/workflows/release-core.yml/runs?status=${s}&per_page=100`);
+    n += (workflow_runs as { status: string }[]).filter((r) => r.status !== "completed").length;
+  }
+  return n;
+}
 
 /** Cut the newest commit of product main whose `ci-required` is green (the head is often still in CI), walking back past commits
  * whose check failed or is pending, and stopping at the first one already cut: nothing newer is ready. Never the same kernel twice
@@ -54,11 +65,7 @@ if (import.meta.main) {
     recent: async () => ((await ghGet(`repos/${PRODUCT}/commits?sha=main&per_page=30`)) as { sha: string }[]).map((c) => c.sha),
     releases: () => readdirSync(CORE_MANIFEST_DIR).map((f) => f.replace(/\.json$/, "")).filter((n) => CORE_NAME.test(n))
       .map((n) => ({ release: n, kernel: (JSON.parse(readFileSync(`${CORE_MANIFEST_DIR}/${n}.json`, "utf8")) as { kernel: string }).kernel })),
-    busy: async () => {
-      let n = 0;
-      for (const s of ["queued", "waiting", "in_progress"]) n += (await ghGet(`repos/${repo}/actions/workflows/release-core.yml/runs?status=${s}&per_page=1`)).total_count as number;
-      return n;
-    },
+    busy: () => unfinished(ghGet, repo),
     green: (sha) => kernelOk(ghGet, sha),
     subjects: async (base, sha) => ((await ghGet(`repos/${PRODUCT}/compare/${base}...${sha}`)).commits as { commit: { message: string } }[]).map((c) => c.commit.message.split("\n")[0]!),
   });
