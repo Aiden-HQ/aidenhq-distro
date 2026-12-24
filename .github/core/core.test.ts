@@ -531,7 +531,7 @@ test("the daily cut: newest green commit, never the same kernel twice, never in 
   // Only runs returned and unfinished count, whatever `total_count` says.
   const runs = (returned: Record<string, string[]>) => unfinished(async (path) => ({ total_count: 8, workflow_runs: (returned[/status=(\w+)/.exec(path)![1]!] ?? []).map((status) => ({ status })) }), "o/r");
   expect(await runs({})).toBe(0);
-  expect(await runs({ queued: ["completed"], in_progress: ["in_progress", "completed"], waiting: ["waiting"] })).toBe(2);
+  expect(await runs({ queued: ["completed"], in_progress: ["in_progress", "completed"], pending: ["pending"] })).toBe(2);
   expect((await decide(d({ recent: async () => [N], green: async () => { throw new Error("ci-required is not green"); } }))).skip).toContain("not green");
   expect(noteLines(Array.from({ length: 40 }, (_, i) => `n${i}`))).toHaveLength(30);
   const wf = (f: string) => readFileSync(join(import.meta.dir, "../workflows", f), "utf8");

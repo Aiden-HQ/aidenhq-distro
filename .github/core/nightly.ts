@@ -12,7 +12,7 @@ export type Deps = {
   recent(): Promise<string[]>;
   /** Every core release's `release` and `kernel`, from the manifests on main (a failed cut's file stays there too). */
   releases(): { release: string; kernel: string }[];
-  /** release-core runs that are queued, waiting or in progress: a manual cut or a tag run counts. */
+  /** release-core runs that are queued, pending, waiting or in progress: a manual cut or a tag run counts. */
   busy(): Promise<number>;
   /** Throws unless `ci-required` completed green on `sha`, which is on product main. */
   green(sha: string): Promise<void>;
@@ -20,11 +20,11 @@ export type Deps = {
   subjects(base: string, sha: string): Promise<string[]>;
 };
 
-/** release-core runs that are queued, waiting or in progress, counted from the runs returned: a status query's `total_count` can
+/** release-core runs that are queued, pending, waiting or in progress, counted from the runs returned: a status query's `total_count` can
  * be stale with no run behind it. Asked by status, so a re-run of an old run is found too. */
 export async function unfinished(get: (path: string) => Promise<any>, repo: string): Promise<number> {
   let n = 0;
-  for (const s of ["queued", "waiting", "in_progress"]) {
+  for (const s of ["queued", "pending", "waiting", "in_progress"]) {
     const { workflow_runs } = await get(`repos/${repo}/actions/workflows/release-core.yml/runs?status=${s}&per_page=100`);
     n += (workflow_runs as { status: string }[]).filter((r) => r.status !== "completed").length;
   }
