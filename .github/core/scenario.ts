@@ -124,12 +124,15 @@ export async function chat(label: string): Promise<{ ok: boolean; note: string }
 }
 
 type Proof = { cause: string; task: string; number: number; verdict: "pass" | "failed" | "inconclusive" | null; detail: string | null };
-type ProofRound = { ok: boolean | null; note: string; skipped?: string[]; causes?: string[] };
-// The kernel's verdict for a run whose box path worked (catalog served, envelope closed) but whose model never made the proof's one call.
-const SKIPPED = "model_skipped_call";
-
-/** One ask of the release proof: files or joins a proof per route and waits for each. `skipped`: the routes that failed only as a skipped call. */
-async function proofRound(s: Session, release: string): Promise<ProofRound> {
+/**
+ * The release proof (the product's `/api/box-proof`): one real agent run per route this install's agents take, on the release that
+ * runs. `ok` true only when the routes it named are non-empty and every one of those exact proofs passed; false when one failed;
+ * null (unjudged: it blocks promotion without rejecting the candidate) when one was inconclusive, the provider is not set up, or the
+ * server runs another release. It waits as long as the proofs run: the job's own deadline bounds it.
+ */
+export async function boxProof(release: string): Promise<{ ok: boolean | null; note: string }> {
+  want(existsSync(FILE), "no owner session (first run didn't finish)");
+  const s = load();
   const asked = await owner(s, "POST", "/api/box-proof", { release });
   if (asked.status === 409) return { ok: null, note: `the server runs another release: ${JSON.stringify(asked.json).slice(0, 160)}` };
   want(asked.status === 200, `asking for the release proof: ${asked.status} ${JSON.stringify(asked.json).slice(0, 200)}`);
@@ -142,37 +145,11 @@ async function proofRound(s: Session, release: string): Promise<ProofRound> {
     if (r.status !== 200) continue;
     const mine = (r.json.routes as Proof[]).filter((p) => expected.includes(p.task));
     const failed = mine.filter((p) => p.verdict === "failed");
-    // A skipped call waits for the other routes to settle: only then is it known to be the one failure.
-    if (failed.length && (failed.some((p) => p.detail !== SKIPPED) || (mine.length === expected.length && mine.every((p) => p.verdict !== null)))) {
-      return { ok: false, note: failed.map((p) => `${p.cause}: ${p.detail}`).join("; "), ...(failed.every((p) => p.detail === SKIPPED) ? { skipped: failed.map((p) => p.cause) } : {}) };
-    }
+    if (failed.length) return { ok: false, note: failed.map((p) => `${p.cause}: ${p.detail}`).join("; ") };
     if (mine.length < expected.length || mine.some((p) => p.verdict === null)) continue;
     const open = mine.filter((p) => p.verdict !== "pass");
-    const causes = mine.map((p) => p.cause);
-    return open.length ? { ok: null, note: open.map((p) => `${p.cause}: ${p.verdict} (${p.detail})`).join("; "), causes } : { ok: true, note: `${mine.length} route(s) passed: ${causes.join(", ")}`, causes };
+    return open.length ? { ok: null, note: open.map((p) => `${p.cause}: ${p.verdict} (${p.detail})`).join("; ") } : { ok: true, note: `${mine.length} route(s) passed: ${mine.map((p) => p.cause).join(", ")}` };
   }
-}
-
-/**
- * The release proof (the product's `/api/box-proof`): one real agent run per route this install's agents take, on the release that
- * runs. `ok` true only when the routes it named are non-empty and every one of those exact proofs passed; false when one failed;
- * null (unjudged: it blocks promotion without rejecting the candidate) when one was inconclusive, the provider is not set up, or the
- * server runs another release. It waits as long as the proofs run: the job's own deadline bounds it.
- * A model that skips its one call is the model's behaviour, not the box's (its tools were listed and its run closed cleanly): when
- * that is the only failure, the proof is asked once more and the first skip is recorded in the note. Any other failure, or a
- * second skip, fails.
- */
-export async function boxProof(release: string): Promise<{ ok: boolean | null; note: string }> {
-  want(existsSync(FILE), "no owner session (first run didn't finish)");
-  const s = load();
-  const first = await proofRound(s, release);
-  if (!first.skipped) return first;
-  log(`release proof: ${first.note}; asking once more`);
-  const again = await proofRound(s, release);
-  // A route that skipped must be proved by the retry itself: an inventory that changed between the asks cannot pass it by omission.
-  const missing = first.skipped.filter((c) => !again.causes?.includes(c));
-  if (again.ok !== false && missing.length) return { ok: false, note: `the retry did not prove ${missing.join(", ")}, which skipped the call` };
-  return { ok: again.ok, note: `${again.note} (first try skipped the call: ${first.skipped.join(", ")})` };
 }
 
 if (import.meta.main) {
