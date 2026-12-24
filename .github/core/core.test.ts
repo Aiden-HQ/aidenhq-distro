@@ -528,9 +528,10 @@ test("the daily cut: newest green commit, never the same kernel twice, never in 
   expect((await decide(d({ recent: async () => [C, A] }))).skip).toContain("already cut as core-2026.12.9");
   await expect(decide(d({ green: async () => { throw new Error("GET x: 502"); } }))).rejects.toThrow("502");
   expect((await decide(d({ busy: async () => 1 }))).skip).toContain("in progress");
-  const runs = (...statuses: string[]) => unfinished(async () => ({ total_count: 8, workflow_runs: statuses.map((status) => ({ status })) }), "o/r");
-  expect(await runs()).toBe(0);
-  expect(await runs("completed", "queued", "in_progress", "waiting", "completed")).toBe(3);
+  // Only runs returned and unfinished count, whatever `total_count` says.
+  const runs = (returned: Record<string, string[]>) => unfinished(async (path) => ({ total_count: 8, workflow_runs: (returned[/status=(\w+)/.exec(path)![1]!] ?? []).map((status) => ({ status })) }), "o/r");
+  expect(await runs({})).toBe(0);
+  expect(await runs({ queued: ["completed"], in_progress: ["in_progress", "completed"], waiting: ["waiting"] })).toBe(2);
   expect((await decide(d({ recent: async () => [N], green: async () => { throw new Error("ci-required is not green"); } }))).skip).toContain("not green");
   expect(noteLines(Array.from({ length: 40 }, (_, i) => `n${i}`))).toHaveLength(30);
   const wf = (f: string) => readFileSync(join(import.meta.dir, "../workflows", f), "utf8");
