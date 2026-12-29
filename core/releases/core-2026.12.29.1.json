@@ -1,0 +1,395 @@
+{
+  "foreign": {
+    "browser": {
+      "owners": {
+        "profile": "1000:1000"
+      },
+      "services": {
+        "browser": {
+          "credential": true,
+          "healthcheck": {
+            "interval": "10s",
+            "retries": 6,
+            "test": [
+              "CMD",
+              "bun",
+              "/app/browser/service/src/health.ts"
+            ],
+            "timeout": "8s"
+          },
+          "image": "browser",
+          "isolated": {
+            "bridge": "ahq-browser",
+            "subnet": "10.231.11.0/24"
+          },
+          "limits": {
+            "cpus": 2,
+            "memory": "2g",
+            "pids": 512
+          },
+          "shm": "512m",
+          "tmp": "512m",
+          "volumes": [
+            "profile:/data"
+          ]
+        }
+      }
+    },
+    "calls": {
+      "owners": {
+        "profile": "1000:1000"
+      },
+      "services": {
+        "meet": {
+          "command": [
+            "bun",
+            "/app/calls/service/src/main.ts"
+          ],
+          "credential": true,
+          "healthcheck": {
+            "interval": "10s",
+            "retries": 6,
+            "test": [
+              "CMD",
+              "bun",
+              "/app/browser/service/src/health.ts",
+              "/status"
+            ],
+            "timeout": "8s"
+          },
+          "image": "browser",
+          "isolated": {
+            "bridge": "ahq-calls",
+            "subnet": "10.231.12.0/24"
+          },
+          "limits": {
+            "memory": "4g",
+            "pids": 1024
+          },
+          "shm": "512m",
+          "tmp": "512m",
+          "volumes": [
+            "profile:/data"
+          ]
+        }
+      }
+    },
+    "monitoring": {
+      "empty": [
+        "grafana_service_account_token"
+      ],
+      "generated": [
+        "grafana_admin_password"
+      ],
+      "services": {
+        "cadvisor": {
+          "command": [
+            "--docker_only=false",
+            "--raw_cgroup_prefix_whitelist=/system.slice/docker-,/system.slice/docker.service,/system.slice/containerd.service,/user.slice",
+            "--housekeeping_interval=30s",
+            "--store_container_labels=false",
+            "--enable_metrics=cpu,memory,diskIO,pressure"
+          ],
+          "host_mounts": [
+            "/sys:/sys:ro",
+            "/proc:/rootfs/proc:ro"
+          ],
+          "image": "monitoring-cadvisor",
+          "limits": {
+            "cpus": 1,
+            "memory": "512m"
+          }
+        },
+        "grafana": {
+          "env": {
+            "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES": "false",
+            "GF_ANALYTICS_CHECK_FOR_UPDATES": "false",
+            "GF_ANALYTICS_REPORTING_ENABLED": "false",
+            "GF_AUTH_ANONYMOUS_ENABLED": "false",
+            "GF_AUTH_DISABLE_SIGNOUT_MENU": "false",
+            "GF_NEWS_NEWS_FEED_ENABLED": "false",
+            "GF_PATHS_PROVISIONING": "/etc/grafana/provisioning",
+            "GF_PLUGINS_PREINSTALL_DISABLED": "true",
+            "GF_SECURITY_ADMIN_PASSWORD__FILE": "/run/secrets/grafana_admin_password",
+            "GF_SECURITY_ADMIN_USER": "admin",
+            "GF_SECURITY_COOKIE_SECURE": "true",
+            "GF_SECURITY_DISABLE_GRAVATAR": "true",
+            "GF_SERVER_ROOT_URL": "${settings.grafana_root_url}",
+            "GF_USERS_ALLOW_SIGN_UP": "false"
+          },
+          "image": "monitoring-grafana",
+          "limits": {
+            "cpus": 1,
+            "memory": "512m"
+          },
+          "publish": "127.0.0.1:3131:3000",
+          "secrets": [
+            "grafana_admin_password"
+          ],
+          "tmp": "64m",
+          "volumes": [
+            "grafana:/var/lib/grafana"
+          ]
+        },
+        "mcp-grafana": {
+          "entrypoint": [
+            "/app/mcp-grafana",
+            "--transport",
+            "streamable-http",
+            "--address",
+            "0.0.0.0:8000",
+            "--endpoint-path",
+            "/mcp",
+            "--allowed-hosts",
+            "aidenhq-monitoring-mcp-grafana-c0342eb0cf6cfd16:8000",
+            "--disable-write"
+          ],
+          "env": {
+            "GRAFANA_SERVICE_ACCOUNT_TOKEN_FILE": "/run/secrets/grafana_service_account_token",
+            "GRAFANA_URL": "http://grafana:3000"
+          },
+          "image": "monitoring-mcp-grafana",
+          "limits": {
+            "cpus": 0.5,
+            "memory": "128m"
+          },
+          "secrets": [
+            "grafana_service_account_token"
+          ]
+        },
+        "node-exporter": {
+          "command": [
+            "--path.rootfs=/host",
+            "--path.procfs=/host/proc",
+            "--path.sysfs=/host/sys",
+            "--collector.textfile.directory=/textfile",
+            "--collector.filesystem.mount-points-exclude=^/(dev|proc|run|sys|var/lib/docker/.+|var/lib/containerd/.+|home/.+/\\.config/aidenhq)($|/)"
+          ],
+          "host_mounts": [
+            "/:/host:ro,rslave"
+          ],
+          "image": "monitoring-node-exporter",
+          "limits": {
+            "cpus": 0.5,
+            "memory": "128m"
+          },
+          "user": "65534:65534",
+          "volumes": [
+            "textfile:/textfile:ro"
+          ]
+        },
+        "prometheus": {
+          "command": [
+            "--config.file=/etc/prometheus/prometheus.yml",
+            "--storage.tsdb.path=/prometheus",
+            "--storage.tsdb.retention.time=30d",
+            "--web.listen-address=:9090"
+          ],
+          "image": "monitoring-prometheus",
+          "limits": {
+            "cpus": 1,
+            "memory": "1g"
+          },
+          "volumes": [
+            "prometheus:/prometheus"
+          ]
+        }
+      }
+    },
+    "primer": {
+      "generated": [
+        "primer_connector_token",
+        "primer_db_password"
+      ],
+      "owners": {
+        "blobs": "1000:1000",
+        "db": "999:999"
+      },
+      "services": {
+        "primer-db": {
+          "env": {
+            "PGDATA": "/var/lib/postgresql/data/pgdata",
+            "POSTGRES_DB": "primer",
+            "POSTGRES_PASSWORD_FILE": "/run/secrets/primer_db_password",
+            "POSTGRES_USER": "primer"
+          },
+          "healthcheck": {
+            "interval": "10s",
+            "retries": 10,
+            "test": [
+              "CMD-SHELL",
+              "pg_isready -h 127.0.0.1 -U primer -d primer"
+            ],
+            "timeout": "5s"
+          },
+          "image": "primer-db",
+          "limits": {
+            "cpus": 1,
+            "memory": "512m"
+          },
+          "read_only": false,
+          "secrets": [
+            "primer_db_password"
+          ],
+          "tmp": "64m",
+          "user": "999:999",
+          "volumes": [
+            "db:/var/lib/postgresql/data"
+          ],
+          "when": {
+            "primer_mode": "self-host"
+          }
+        },
+        "primer-server": {
+          "depends_on": [
+            "primer-db"
+          ],
+          "env": {
+            "ADMIN_EMAILS": "${settings.owner_email}",
+            "AIDENHQ_APP": "primer",
+            "AIDENHQ_APP_URL": "${settings.door_url}",
+            "OWNER_EMAIL": "${settings.owner_email}",
+            "OWNER_NAME": "${settings.owner_name}",
+            "PRIMER_CONNECTOR_TOKEN_FILE": "/run/secrets/primer_connector_token",
+            "PRIMER_DB_PASSWORD_FILE": "/run/secrets/primer_db_password"
+          },
+          "image": "primer-server",
+          "limits": {
+            "cpus": 1,
+            "memory": "1g"
+          },
+          "publish": "127.0.0.1:3141:3000",
+          "secrets": [
+            "primer_connector_token",
+            "primer_db_password",
+            "identity/keys.json=AIDENHQ_IDENTITY_KEYS"
+          ],
+          "tmp": "64m",
+          "volumes": [
+            "blobs:/data/blobs"
+          ],
+          "when": {
+            "primer_mode": "self-host"
+          }
+        }
+      }
+    },
+    "server-manager": {
+      "owners": {
+        "state": "1000:1000"
+      },
+      "services": {
+        "ssh": {
+          "env": {
+            "SERVERS_MACHINES": "${settings.servers_machines}",
+            "SERVERS_STATE_DIR": "/data",
+            "SERVERS_TIMEZONE": "${settings.servers_timezone}"
+          },
+          "image": "server-manager-ssh",
+          "limits": {
+            "cpus": 1,
+            "memory": "256m"
+          },
+          "volumes": [
+            "state:/data"
+          ]
+        }
+      }
+    },
+    "telegram": {
+      "adapter": {
+        "env": [
+          "TELEGRAM_EXCLUDE_CHATS"
+        ],
+        "generated": [
+          "telegram_tdlib_key"
+        ],
+        "secrets": [
+          "telegram_api_id",
+          "telegram_api_hash"
+        ],
+        "service": "telegram-live"
+      },
+      "image": "telegram-adapter",
+      "service": {}
+    },
+    "voice": {
+      "services": {
+        "whisper": {
+          "env": {
+            "ASR_ENGINE": "faster_whisper",
+            "ASR_MODEL": "small",
+            "ASR_MODEL_PATH": "/data/whisper",
+            "HOME": "/data/whisper",
+            "MODEL_IDLE_TIMEOUT": "300",
+            "USER": "whisper"
+          },
+          "image": "voice-whisper",
+          "limits": {
+            "cpus": 2,
+            "memory": "2g"
+          },
+          "read_only": false,
+          "volumes": [
+            "whisper:/data/whisper"
+          ],
+          "when": [
+            {
+              "connected_telegram_bot": "true"
+            },
+            {
+              "speech": "server"
+            }
+          ]
+        }
+      }
+    },
+    "whatsapp": {
+      "adapter": {
+        "env": [
+          "WHATSAPP_EXCLUDE_CHATS"
+        ],
+        "generated": [],
+        "secrets": [],
+        "service": "whatsapp-live"
+      },
+      "image": "whatsapp-adapter",
+      "service": {}
+    }
+  },
+  "format": 1,
+  "images": {
+    "aidenhq": "ghcr.io/aiden-hq/aidenhq@sha256:607c0518b083a4fe50eb235be26f77ec845ce7bfafe0734aa5d2a493e84fba28",
+    "browser": "ghcr.io/aiden-hq/browser@sha256:8a9fc3c1b0d70682109dd3020a08b0bdad84a7949c198982922373aa8eab8a56",
+    "caddy": "ghcr.io/aiden-hq/aidenhq-caddy@sha256:e96cae7014ecb1e26a9f3134520f4ce5463974996b49446b9b92b1518bd9a6ac",
+    "ci-runner": "ghcr.io/aiden-hq/ci-runner@sha256:a18165440c91450e10d5a60c49179afe7e749b6dde968be1ae8df41b43bc253d",
+    "computer": "ghcr.io/aiden-hq/aidenhq-computer@sha256:d2952399198d86a5e3ab862189cc4f8479b757487f37dd7f2471af8732dd1e3d",
+    "gate": "ghcr.io/aiden-hq/aidenhq-gate@sha256:89bf63f64f2d627f510efbf811d2a68b99ddfec7806434e4d1acb9556d947370",
+    "monitoring-cadvisor": "ghcr.io/aiden-hq/monitoring-cadvisor@sha256:30b07d144afdf0fb2e88a57b662ac3f4906ad8284cd3816568b1a554ca55bef9",
+    "monitoring-grafana": "ghcr.io/aiden-hq/monitoring-grafana@sha256:2fcc2f52776d6f02afd394390d0a3e69d6e4ddaacc520225f9f1762f634fd91d",
+    "monitoring-mcp-grafana": "ghcr.io/aiden-hq/monitoring-mcp-grafana@sha256:52bf9ae678c3cc38b599874cafd364112b8578f0be59e020ba8f609f146ea46f",
+    "monitoring-node-exporter": "ghcr.io/aiden-hq/monitoring-node-exporter@sha256:40704e3767cb5eb1ec4e1fd6f34ebaf69f93d9176f6d0cc57eafcf21a5961fdb",
+    "monitoring-prometheus": "ghcr.io/aiden-hq/monitoring-prometheus@sha256:0b807b215cc31d3d28baa2de015f93e59138e8d7533306b7e23d5783345ca23d",
+    "postgres": "ghcr.io/aiden-hq/aidenhq-postgres@sha256:d03d20fecf1e73e3349ef036ad8d4c1c1aa2f1daa97e77831dddf7b536e2a4d9",
+    "primer-db": "ghcr.io/aiden-hq/primer-db@sha256:4fa7d67dd232ef09416f4fc8aeaf982b9f1dff117ad7adafd7519494d506cd26",
+    "primer-server": "ghcr.io/aiden-hq/primer-server@sha256:8e8a37e101d01711573ccf1bdf79437f0068039dde10b13fbccdd3a5db28ccf7",
+    "server-manager-ssh": "ghcr.io/aiden-hq/server-manager-ssh@sha256:52aa2ff08d033e76a5c5c3233bd022df828a86da9dd21e871fd3517036bfb8e6",
+    "telegram-adapter": "ghcr.io/aiden-hq/aidenhq-telegram-adapter@sha256:3c15e5bb6083e86f3cc78dc05a72d87df9d8d9ec105bb11dc3158b3bfc9eec13",
+    "voice-whisper": "ghcr.io/aiden-hq/voice-whisper@sha256:bee921b83d8d76b38549daca64f4328ccb326eddc00a62f12fb422c6f2307c05",
+    "whatsapp-adapter": "ghcr.io/aiden-hq/aidenhq-whatsapp-adapter@sha256:0fd9500f6aa8824eeb0d8e5dcd5a96467e7bb41b5b2b5b99471ab3db9ccb4b76"
+  },
+  "kernel": "47e463475fbf3933696d90fc1934e2e775bc98b4",
+  "min_from": "core-2026.12.12.5",
+  "module_api": "3.34.0",
+  "notes": [
+    "Fixed: Update review on clearing data. Releases that set values back to empty or delete rows now show those clearings in the update review, so they are no longer refused as suspicious.",
+    "Under the hood: Made the update reviewer recognise upserts and case-based clearings, and removed a flaky nightly test around shared drafts."
+  ],
+  "release": "core-2026.12.29.1",
+  "schema": 53,
+  "updater": {
+    "linux-amd64": "sha256:08fd61baffd871d16ab53c16460c7b6fba2cfb6f36637a1601c793872b4f391e",
+    "linux-arm64": "sha256:2a5ebc632b557c7a6be37caeab34435be748f4cf03fa4cf1f60308b41721a310"
+  },
+  "upgrade": "auto"
+}
