@@ -83,7 +83,8 @@ jobs:
           registry: ${{ steps.gate.outputs.host }}
           username: oauth2accesstoken
           password: ${{ steps.auth.outputs.access_token }}
-      # Each digest (public pull, ghcr or the pinned upstream) is copied under <repo>/<name>:<release>: imagetools create of one index source copies the
+      # Each digest (public pull, ghcr or the pinned upstream) is copied under <repo>/<its path without the registry>:<release>, the
+      # name hosted core pulls it by (AidenHQ core/src/kube/pods.ts, rewriteImage): imagetools create of one index source copies the
       # manifests and blobs as they are, so the digest is unchanged, and the check below fails the run if it ever isn't.
       - name: Copy every image by digest
         if: steps.gate.outputs.configured == 'true'
@@ -93,7 +94,8 @@ jobs:
           n=0
           while read -r name src; do
             digest=${src##*@}
-            dst="$AR_REPOSITORY/$name"
+            path=${src%%@*}
+            dst="$AR_REPOSITORY/${path#*/}"
             docker buildx imagetools create -t "$dst:$TAG" "$src"
             got=$(docker buildx imagetools inspect "$dst@$digest" --format '{{json .Manifest}}' | jq -er .digest) \
               || { echo "::error::$dst@$digest isn't in Artifact Registry after the copy"; exit 1; }
