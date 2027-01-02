@@ -85,7 +85,8 @@ binaries by digest, its `notes` and, on the published copy, the `tested` stamp:
   bypass of the main ruleset; the tag and the dispatch use `GITHUB_TOKEN`.
 - **Stage 2** verifies the tag, stamps `tested`, bakes `core/install.sh` and publishes a **pre-release** with `make_latest: "false"`,
   then checks that GitHub's latest is still the stable channel's newest. Its last
-  job dispatches graduation. A run that fails before publishing deletes its draft and tag and opens an issue; the name is used up.
+  job dispatches graduation. A run that fails before publishing deletes its draft and tag and opens an issue, which the next release
+  to publish closes; the name is used up.
 - **Every core release has a counterpart on the product repo** (`Aiden-HQ/AidenHQ` releases): the same tag at the release's kernel
   commit, the same title and notes plus a link back here, the same pre-release / latest state. [`mirror-product.yml`](.github/workflows/mirror-product.yml)
   ([`mirror-product.ts`](.github/core/mirror-product.ts), through the releases App, which needs contents and workflows: write on the
