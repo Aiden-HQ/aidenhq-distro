@@ -58,7 +58,8 @@ test("release-core.yml builds each service image of the product's core/src/updat
   expect(text).toContain("jq -er '.[].file' <<<\"$inventory\"");
   expect(text).toContain("map(select(.key != \"aidenhq\"))");
   // The merge step loops over the same list, so no built image is left out of the manifest and none is named that was not built.
-  expect(text).toContain("for image in $(jq -r '.[] | select(.key != \"aidenhq\") | .key' core/src/updater/release-images.json); do");
+  expect(text).toContain("keys=$(jq -er '.[].key' core/src/updater/release-images.json)");
+  expect(text).toContain('merge "$image" "$arepo" > "$done_dir/$image.log" 2>&1 &');
   expect(wf.jobs.merge.steps[0].with["sparse-checkout"]).toContain("core/src/updater/release-images.json");
   // Each build takes its Dockerfile, context and repository from its entry.
   const svc = text.slice(text.indexOf("  service:"), text.indexOf("  merge:"));
