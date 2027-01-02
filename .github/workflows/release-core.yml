@@ -251,32 +251,51 @@ jobs:
             rm -f "$err"
             printf '%s\n' "$out"
           }
-          repo=ghcr.io/aiden-hq/aidenhq
-          docker buildx imagetools create --tag "$repo:$NAME" "$repo:$NAME-amd64" "$repo:$NAME-arm64"
-          digest=$(retry docker buildx imagetools inspect "$repo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
-          ref="$repo@$digest"
-          archs=$(retry docker buildx imagetools inspect --raw "$ref" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
-          [ "$archs" = "amd64,arm64" ] || { echo "::error::$ref has linux platforms '$archs'"; exit 1; }
-          schema=$(retry docker run --rm "$ref" schema --packaged)
-          printf '%s' "$schema" | grep -Eqx '[0-9]+' || { echo "::error::schema --packaged printed '$schema'"; exit 1; }
-          mkdir -p out
           jq -e '.images | has("aidenhq") | not' core/release-pins.json >/dev/null || { echo "::error::core/release-pins.json must not name images.aidenhq: the workflow builds it"; exit 1; }
-          # Each service image built above: its two platforms into one multi-arch image, by digest, keyed by image.
-          services='{}'
-          for image in $(jq -r '.[] | select(.key != "aidenhq") | .key' core/src/updater/release-images.json); do
-            arepo=$(jq -er --arg k "$image" '.[] | select(.key == $k) | .repo' core/src/updater/release-images.json)
+          # One image built above (aidenhq or a service): its two platforms into one multi-arch image, its ref left in $done_dir/<key>.
+          merge() { # <key> <repo>
+            local image=$1 arepo=$2 adigest aarchs pkg tok
             pkg=${arepo#ghcr.io/aiden-hq/}
             docker buildx imagetools create --tag "$arepo:$NAME" "$arepo:$NAME-amd64" "$arepo:$NAME-arm64"
             adigest=$(retry docker buildx imagetools inspect "$arepo:$NAME" --format '{{json .Manifest}}' | jq -er .digest)
             aarchs=$(retry docker buildx imagetools inspect --raw "$arepo@$adigest" | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
             [ "$aarchs" = "amd64,arm64" ] || { echo "::error::$arepo@$adigest has linux platforms '$aarchs'"; exit 1; }
-            # A pin the workflow also builds is stale: the built digest wins below (the product drops such pins in its own PR).
-            jq -e --arg k "$image" '.images | has($k) | not' core/release-pins.json >/dev/null || echo "::warning::core/release-pins.json still names images.$image: ignored, this release builds it"
-            # A new package is private until someone makes it public once; stage 2 reads every image anonymously, so check that now.
-            tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:aiden-hq/$pkg:pull" | jq -er .token)
-            retry curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest" \
-              || { echo "::error::$arepo isn't publicly readable: make the package public (Package settings > Change visibility), then re-run"; exit 1; }
-            services=$(jq -c --arg k "$image" --arg ref "$arepo@$adigest" '. + {($k): $ref}' <<<"$services")
+            if [ "$image" != aidenhq ]; then
+              # A pin the workflow also builds is stale: the built digest wins below (the product drops such pins in its own PR).
+              jq -e --arg k "$image" '.images | has($k) | not' core/release-pins.json >/dev/null || echo "::warning::core/release-pins.json still names images.$image: ignored, this release builds it"
+              # A new package is private until someone makes it public once; stage 2 reads every image anonymously, so check that now.
+              tok=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:aiden-hq/$pkg:pull" | jq -er .token)
+              retry curl -fsS -o /dev/null -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/aiden-hq/$pkg/manifests/$adigest" \
+                || { echo "::error::$arepo isn't publicly readable: make the package public (Package settings > Change visibility), then re-run"; exit 1; }
+            fi
+            echo "$arepo@$adigest" > "$done_dir/$image"
+          }
+          # All at once, each logging to its own file; every one is waited for, so one failure names its image and fails the job.
+          done_dir=$(mktemp -d)
+          keys=$(jq -er '.[].key' core/src/updater/release-images.json)
+          pids=()
+          for image in $keys; do
+            arepo=$(jq -er --arg k "$image" '.[] | select(.key == $k) | .repo' core/src/updater/release-images.json)
+            merge "$image" "$arepo" > "$done_dir/$image.log" 2>&1 &
+            pids+=("$!")
+          done
+          failed=
+          n=0
+          for image in $keys; do
+            rc=0
+            wait "${pids[$n]}" || rc=$?
+            n=$((n+1))
+            echo "::group::$image"; cat "$done_dir/$image.log"; echo "::endgroup::"
+            [ "$rc" = 0 ] || { echo "::error::merging the $image image failed (exit $rc, see its group above)"; failed="$failed $image"; }
+          done
+          [ -z "$failed" ] || { echo "::error::images not merged:$failed"; exit 1; }
+          ref=$(cat "$done_dir/aidenhq")
+          schema=$(retry docker run --rm "$ref" schema --packaged)
+          printf '%s' "$schema" | grep -Eqx '[0-9]+' || { echo "::error::schema --packaged printed '$schema'"; exit 1; }
+          mkdir -p out
+          services='{}'
+          for image in $keys; do
+            [ "$image" = aidenhq ] || services=$(jq -c --arg k "$image" --arg ref "$(cat "$done_dir/$image")" '. + {($k): $ref}' <<<"$services")
           done
           jq --arg ref "$ref" --argjson schema "$schema" --argjson services "$services" '{images: (.images + {aidenhq: $ref} + $services), foreign: (.foreign // {}), schema: $schema}' core/release-pins.json > out/image-inputs.json
           cat out/image-inputs.json
