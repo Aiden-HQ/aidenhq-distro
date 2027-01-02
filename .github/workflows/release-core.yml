@@ -650,6 +650,24 @@ jobs:
           api -X PATCH "$R/releases/$ID" -d "$(jq -n --arg n "$note" '{draft: false, prerelease: true, make_latest: "false", body: $n}')" >/dev/null
           echo "published $TAG as a pre-release" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # A published release settles the failures before it: their "Release … failed" issues (the alert job's) close. Nothing waits on it.
+  resolved:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      issues: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh issue list --state open --limit 100 --json number,title,author \
+            --jq '.[] | select(.author.login == "app/github-actions" and (.title | test("^Release .+ failed$"))) | .number' > "$RUNNER_TEMP/open.txt"
+          while read -r n; do gh issue close "$n" --comment "$TAG published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"; done < "$RUNNER_TEMP/open.txt"
+
   # Its own job so a failure here can be re-run alone, after publish: GitHub's latest is never a release that has not graduated
   # (core updaters from before the channel require this job by name on the tag run).
   latest:
