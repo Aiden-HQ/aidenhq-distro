@@ -369,7 +369,7 @@ jobs:
     needs: decide
     permissions:
       contents: read
-    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@07f1ff451bd87800420e449cad9b40d910138e80 # product main, 2026-12-12 (#4664: ui-review tier gone, per-tier inputs default on)
+    uses: Aiden-HQ/AidenHQ/.github/workflows/tiers.yml@8cc66641bab7fe3f9c4354a2d2b372fbdb96c6e1 # product main, 2027-01-02 (#5657: the browser services have their own tier)
     with:
       sha: ${{ inputs.kernel }}
 
