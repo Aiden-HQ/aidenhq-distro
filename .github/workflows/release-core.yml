@@ -650,7 +650,8 @@ jobs:
           api -X PATCH "$R/releases/$ID" -d "$(jq -n --arg n "$note" '{draft: false, prerelease: true, make_latest: "false", body: $n}')" >/dev/null
           echo "published $TAG as a pre-release" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # A published release settles the failures before it: their "Release … failed" issues (the alert job's) close. Nothing waits on it.
+  # A published release settles the cuts that stopped before publishing: their "Release … failed" issues close. One that failed after
+  # publishing (the alert job's other wordings) still needs someone, so it stays open. Nothing waits on this job.
   resolved:
     needs: publish
     runs-on: ubuntu-latest
@@ -664,8 +665,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - run: |
-          gh issue list --state open --limit 100 --json number,title,author \
-            --jq '.[] | select(.author.login == "app/github-actions" and (.title | test("^Release .+ failed$"))) | .number' > "$RUNNER_TEMP/open.txt"
+          gh issue list --state open --limit 1000 --json number,title,body,author \
+            --jq '.[] | select(.author.login == "app/github-actions" and (.title | test("^Release .+ failed$")) and (.body | contains("nothing was released"))) | .number' > "$RUNNER_TEMP/open.txt"
           while read -r n; do gh issue close "$n" --comment "$TAG published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"; done < "$RUNNER_TEMP/open.txt"
 
   # Its own job so a failure here can be re-run alone, after publish: GitHub's latest is never a release that has not graduated
